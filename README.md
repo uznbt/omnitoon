@@ -178,11 +178,12 @@ publik.
 ## Keamanan
 
 > [!WARNING]
-> APK node berisi token Cloudflare Tunnel yang tertanam. Token dienkripsi di
-> dalam vault, tetapi tetap bisa diekstrak dari perangkat.
+> Rilis `node-data` menyertakan vault token Cloudflare Tunnel yang terenkripsi.
+> Token tidak disimpan sebagai teks, tetapi tetap bisa diekstrak dari perangkat
+> setelah vault dibuka.
 
-- Simpan APK hanya di perangkat tepercaya dan jangan mengunggahnya kembali ke
-  hosting publik. Jika token bocor, segera ganti token tunnel.
+- Simpan salinan komponen node hanya di perangkat tepercaya. Jika vault atau
+  token bocor, segera ganti token tunnel.
 - Tunnel tidak menyala otomatis. Aktifkan mirror node lewat **Pengaturan** saat
   ingin membagikan situs.
 - Ingress Cloudflare harus diarahkan ke `http://127.0.0.1:8080`.
