@@ -1,0 +1,345 @@
+name: Build Node Data
+
+# Workflow manual khusus komponen node. Jangan menambahkan trigger
+# pull_request/pull_request_target: job ini memakai secret tunnel dan release
+# key. Jalankan hanya dari branch utama oleh maintainer.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Versi manifest, contoh 0.1.35"
+        required: true
+        default: "0.1.35"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: omnitoon-node-data
+  cancel-in-progress: false
+
+env:
+  VERSION: ${{ inputs.version }}
+  ANDROID_PLATFORM: "37.0"
+  ANDROID_BUILD_TOOLS: "37.0.0"
+  CLOUDFLARED_VERSION: "2026.11.0"
+  CLOUDFLARED_SHA256_ARM64: "abe54a006acf9faf2d19ee9d953cb0d0804e92f59c5382a162e57b84d086f56f"
+  CLOUDFLARED_SHA256_ARM: "57f6a61df47583ccd5c3507b87964820adccb1f9fd35f311417c7872004dc368"
+  CLOUDFLARED_SHA256_AMD64: "51f7c68b57ed7269164075d7e789efce5b59355982f06392deeb037d982a51fd"
+  CLOUDFLARED_SHA256_WINDOWS: "d5c1d82031da6253dcdcff64c944cd0fe063016edeb2e4fd088075fc9bd52d0a"
+  CLOUDFLARED_SHA256_DARWIN_AMD64: "8a59d51120cebbe902f0a8d6e1b7a7fd4f9a5bb4dcb3e0f05872483e75e7db6b"
+  CLOUDFLARED_SHA256_DARWIN_ARM64: "8c2f90277ef06a6080bb40b964d33f09f1188102f8798f2e344174b6cf41accf"
+  GIT_LFS_SKIP_SMUDGE: "1"
+
+jobs:
+  android-node:
+    name: Aplikasi dukungan node (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    env:
+      OMNITOON_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
+      OMNITOON_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
+      OMNITOON_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: arm64-v8a
+            abi: arm64-v8a
+          - name: armeabi-v7a
+            abi: armeabi-v7a
+          - name: x86_64
+            abi: x86_64
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          lfs: false
+
+      - name: Siapkan Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Siapkan Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Pasang platform dan build-tools
+        run: |
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager --install \
+            "platform-tools" \
+            "platforms;android-$ANDROID_PLATFORM" \
+            "build-tools;$ANDROID_BUILD_TOOLS"
+
+      - name: Unduh cloudflared
+        env:
+          ABI: ${{ matrix.abi }}
+        run: |
+          set -euo pipefail
+          case "$ABI" in
+            arm64-v8a)
+              asset=cloudflared-linux-arm64
+              expected="$CLOUDFLARED_SHA256_ARM64"
+              ;;
+            armeabi-v7a)
+              asset=cloudflared-linux-arm
+              expected="$CLOUDFLARED_SHA256_ARM"
+              ;;
+            x86_64)
+              asset=cloudflared-linux-amd64
+              expected="$CLOUDFLARED_SHA256_AMD64"
+              ;;
+            *)
+              echo "::error::ABI $ABI tidak dikenal."
+              exit 1
+              ;;
+          esac
+          dest="komiku-reader/node-helper/src/main/jniLibs/$ABI"
+          mkdir -p "$dest"
+          curl -fL --retry 3 --retry-delay 2 \
+            "https://github.com/cloudflare/cloudflared/releases/download/${CLOUDFLARED_VERSION}/$asset" \
+            -o "$dest/libcloudflared.so"
+          echo "$expected  $dest/libcloudflared.so" | sha256sum -c -
+          chmod +x "$dest/libcloudflared.so"
+          if [ "$ABI" = "x86_64" ]; then
+            # Runner x86_64 bisa strip dan menjalankan binary linux-amd64.
+            strip --strip-unneeded "$dest/libcloudflared.so"
+            "$dest/libcloudflared.so" --version
+          fi
+          file "$dest/libcloudflared.so"
+          ls -lh "$dest/libcloudflared.so"
+
+      - name: Pulihkan keystore rilis
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_B64 }}
+        run: |
+          set -euo pipefail
+          if [ -z "${KEYSTORE_B64:-}" ]; then
+            echo "::error::Secret ANDROID_RELEASE_KEYSTORE_B64 belum diisi. Aplikasi dukungan node tidak bisa ditandatangani dengan release key."
+            exit 1
+          fi
+          KEYSTORE="$RUNNER_TEMP/omnitoon-release.p12"
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$KEYSTORE"
+          chmod 600 "$KEYSTORE"
+          keytool -list -keystore "$KEYSTORE" -storetype PKCS12 \
+            -storepass "$OMNITOON_ANDROID_KEYSTORE_PASSWORD" \
+            -alias "$OMNITOON_ANDROID_KEY_ALIAS" >/dev/null
+          echo "OMNITOON_ANDROID_KEYSTORE=$KEYSTORE" >> "$GITHUB_ENV"
+
+      - name: Build aplikasi dukungan
+        working-directory: komiku-reader/node-helper
+        env:
+          ABI: ${{ matrix.abi }}
+        run: |
+          set -euo pipefail
+          chmod +x ../src-tauri/gen/android/gradlew
+          ../src-tauri/gen/android/gradlew --no-daemon --stacktrace \
+            assembleRelease "-PomnitoonAbi=$ABI"
+
+      - name: Kumpulkan dan verifikasi APK
+        env:
+          ABI: ${{ matrix.abi }}
+        run: |
+          set -euo pipefail
+          BASE="komiku-reader/node-helper/build/outputs/apk/release"
+          SRC="$(find "$BASE" -type f -name '*.apk' ! -name '*unsigned*' | sort | head -n 1)"
+          test -n "$SRC" || { echo "::error::APK dukungan node $ABI tidak ditemukan."; exit 1; }
+          mkdir -p release
+          APK="release/Omnitoon-node-$ABI.apk"
+          cp "$SRC" "$APK"
+
+          SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          TOOLS="$SDK/build-tools/$ANDROID_BUILD_TOOLS"
+          BADGING="$("$TOOLS/aapt2" dump badging "$APK")"
+          echo "$BADGING" | head -n 3
+          echo "$BADGING" | grep -q "package: name='com.omnitoon.reader.node'" \
+            || { echo "::error::Package name helper salah di $APK."; exit 1; }
+          if echo "$BADGING" | grep -q "launchable-activity"; then
+            echo "::error::$APK punya ikon peluncur; helper harus tidak terlihat di daftar aplikasi."
+            exit 1
+          fi
+          VERSION_NAME="$(echo "$BADGING" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p" | head -n1)"
+          VERSION_CODE="$(echo "$BADGING" | sed -n "s/.*versionCode='\([^']*\)'.*/\1/p" | head -n1)"
+          test -n "$VERSION_NAME"
+          test -n "$VERSION_CODE"
+
+          unzip -Z1 "$APK" | grep -qx "lib/$ABI/libcloudflared.so" \
+            || { echo "::error::$APK tidak memuat cloudflared $ABI."; exit 1; }
+          if unzip -Z1 "$APK" | grep -qE '^assets/vault/|vault\.json$'; then
+            echo "::error::APK dukungan $APK membawa vault; seharusnya diunduh saat kunci dimasukkan."
+            exit 1
+          fi
+          "$TOOLS/apksigner" verify --print-certs "$APK" | grep -q "CN=Omnitoon" \
+            || { echo "::error::$APK tidak ditandatangani release key Omnitoon."; exit 1; }
+
+          printf '{"abi":"%s","versionCode":%s,"versionName":"%s"}\n' \
+            "$ABI" "$VERSION_CODE" "$VERSION_NAME" > "release/Omnitoon-node-$ABI.json"
+          ls -lh "$APK"
+
+      - name: Simpan APK dukungan
+        uses: actions/upload-artifact@v4
+        with:
+          name: node-apk-${{ matrix.name }}
+          path: |
+            release/Omnitoon-node-${{ matrix.abi }}.apk
+            release/Omnitoon-node-${{ matrix.abi }}.json
+          if-no-files-found: error
+
+  node-data:
+    name: Publikasikan data node
+    needs: [android-node]
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          lfs: false
+
+      - name: Siapkan Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Cek versi manifest
+        run: |
+          set -euo pipefail
+          CONFIG_VERSION="$(node -p "require('./komiku-reader/src-tauri/tauri.conf.json').version")"
+          test "${VERSION#v}" = "$CONFIG_VERSION" \
+            || { echo "::error::Input versi (${VERSION#v}) tidak sama dengan tauri.conf.json ($CONFIG_VERSION)."; exit 1; }
+
+      - name: Ambil aplikasi dukungan
+        uses: actions/download-artifact@v4
+        with:
+          pattern: node-apk-*
+          merge-multiple: true
+          path: .node-data
+
+      - name: Unduh cloudflared desktop
+        run: |
+          set -euo pipefail
+          mkdir -p .node-data "$RUNNER_TEMP/mac-amd64" "$RUNNER_TEMP/mac-arm64"
+          curl -fL --retry 3 --retry-delay 2 \
+            "https://github.com/cloudflare/cloudflared/releases/download/${CLOUDFLARED_VERSION}/cloudflared-linux-amd64" \
+            -o .node-data/cloudflared-linux-amd64
+          echo "${CLOUDFLARED_SHA256_AMD64}  .node-data/cloudflared-linux-amd64" | sha256sum -c -
+          curl -fL --retry 3 --retry-delay 2 \
+            "https://github.com/cloudflare/cloudflared/releases/download/${CLOUDFLARED_VERSION}/cloudflared-linux-arm64" \
+            -o .node-data/cloudflared-linux-arm64
+          echo "${CLOUDFLARED_SHA256_ARM64}  .node-data/cloudflared-linux-arm64" | sha256sum -c -
+          curl -fL --retry 3 --retry-delay 2 \
+            "https://github.com/cloudflare/cloudflared/releases/download/${CLOUDFLARED_VERSION}/cloudflared-windows-amd64.exe" \
+            -o .node-data/cloudflared-windows-amd64.exe
+          echo "${CLOUDFLARED_SHA256_WINDOWS}  .node-data/cloudflared-windows-amd64.exe" | sha256sum -c -
+          curl -fL --retry 3 --retry-delay 2 \
+            "https://github.com/cloudflare/cloudflared/releases/download/${CLOUDFLARED_VERSION}/cloudflared-darwin-amd64.tgz" \
+            -o "$RUNNER_TEMP/mac-amd64.tgz"
+          echo "${CLOUDFLARED_SHA256_DARWIN_AMD64}  $RUNNER_TEMP/mac-amd64.tgz" | sha256sum -c -
+          curl -fL --retry 3 --retry-delay 2 \
+            "https://github.com/cloudflare/cloudflared/releases/download/${CLOUDFLARED_VERSION}/cloudflared-darwin-arm64.tgz" \
+            -o "$RUNNER_TEMP/mac-arm64.tgz"
+          echo "${CLOUDFLARED_SHA256_DARWIN_ARM64}  $RUNNER_TEMP/mac-arm64.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/mac-amd64.tgz" -C "$RUNNER_TEMP/mac-amd64"
+          tar -xzf "$RUNNER_TEMP/mac-arm64.tgz" -C "$RUNNER_TEMP/mac-arm64"
+          cp "$RUNNER_TEMP/mac-amd64/cloudflared" .node-data/cloudflared-darwin-amd64
+          cp "$RUNNER_TEMP/mac-arm64/cloudflared" .node-data/cloudflared-darwin-arm64
+          chmod +x .node-data/cloudflared-*
+          strip --strip-unneeded .node-data/cloudflared-linux-amd64
+          .node-data/cloudflared-linux-amd64 --version
+          ls -lh .node-data
+
+      - name: Siapkan vault token
+        env:
+          OMNITOON_TUNNEL_TOKEN: ${{ secrets.OMNITOON_TUNNEL_TOKEN }}
+          OMNITOON_TUNNEL_PASSPHRASE: ${{ secrets.OMNITOON_TUNNEL_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          if [ -z "${OMNITOON_TUNNEL_TOKEN:-}" ] || [ -z "${OMNITOON_TUNNEL_PASSPHRASE:-}" ]; then
+            echo "::error::Secret OMNITOON_TUNNEL_TOKEN dan OMNITOON_TUNNEL_PASSPHRASE wajib diisi untuk node-data."
+            exit 1
+          fi
+          echo "::add-mask::$OMNITOON_TUNNEL_TOKEN"
+          echo "::add-mask::$OMNITOON_TUNNEL_PASSPHRASE"
+          node .github/scripts/embed-tunnel-token.mjs --json .node-data/vault.json
+          test -s .node-data/vault.json
+          grep -q '"kdf": "pbkdf2-sha256"' .node-data/vault.json
+          grep -q '"iterations": 600000' .node-data/vault.json
+          if grep -q -F -- "$OMNITOON_TUNNEL_PASSPHRASE" .node-data/vault.json; then
+            echo "::error::Kunci tunnel bocor ke vault."
+            exit 1
+          fi
+
+      - name: Bangun manifest node
+        run: |
+          set -euo pipefail
+          node .github/scripts/build-node-manifest.mjs \
+            --dir .node-data --version "${VERSION#v}"
+          test -s .node-data/node-manifest.json
+          ls -lh .node-data
+
+      - name: Unggah ke rilis node-data
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: node-data
+        run: |
+          set -euo pipefail
+          ASSETS=(
+            .node-data/vault.json
+            .node-data/node-manifest.json
+            .node-data/cloudflared-linux-amd64
+            .node-data/cloudflared-linux-arm64
+            .node-data/cloudflared-windows-amd64.exe
+            .node-data/cloudflared-darwin-amd64
+            .node-data/cloudflared-darwin-arm64
+            .node-data/Omnitoon-node-arm64-v8a.apk
+            .node-data/Omnitoon-node-armeabi-v7a.apk
+            .node-data/Omnitoon-node-x86_64.apk
+          )
+          for asset in "${ASSETS[@]}"; do test -s "$asset" || { echo "::error::$asset kosong"; exit 1; }; done
+          cat > .node-data/NOTES.md <<'EOF'
+          Data node Omnitoon
+
+          Berisi vault token terenkripsi, cloudflared resmi per platform, dan
+          aplikasi dukungan Android tanpa ikon peluncur. Aplikasi hanya
+          mengunduh isi rilis ini setelah kunci tunnel dimasukkan. Tidak ada
+          token atau kata sandi dalam bentuk teks.
+
+          Periksa node-manifest.json untuk ukuran dan SHA-256 setiap berkas.
+          EOF
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${ASSETS[@]}" --repo "$REPO" --clobber
+            gh release edit "$TAG" --repo "$REPO" --title "Data node Omnitoon" \
+              --notes-file .node-data/NOTES.md --latest=false
+          else
+            gh release create "$TAG" "${ASSETS[@]}" --repo "$REPO" \
+              --title "Data node Omnitoon" --notes-file .node-data/NOTES.md --latest=false
+          fi
+          # `gh release upload` can return success while an asset is still
+          # missing. Verify every name and, when GitHub exposes it, the digest.
+          for asset in "${ASSETS[@]}"; do
+            name="$(basename "$asset")"
+            expected="$(sha256sum "$asset" | cut -d' ' -f1)"
+            found=""
+            remote_digest=""
+            for attempt in 1 2 3 4 5; do
+              release_json="$(gh api "repos/$REPO/releases/tags/$TAG")"
+              found="$(jq -r --arg name "$name" \
+                '.assets[] | select(.name == $name) | .name' <<<"$release_json")"
+              if [ -n "$found" ]; then
+                remote_digest="$(jq -r --arg name "$name" \
+                  '.assets[] | select(.name == $name) | (.digest // "")' <<<"$release_json" \
+                  | sed 's/^sha256://')"
+                break
+              fi
+              sleep 2
+            done
+            test -n "$found" || { echo "::error::Aset $name tidak ditemukan di rilis $TAG."; exit 1; }
+            if [ -n "$remote_digest" ] && [ "$remote_digest" != "$expected" ]; then
+              echo "::error::SHA-256 aset $name tidak cocok."
+              exit 1
+            fi
+          done
+          gh release view "$TAG" --repo "$REPO" --json tagName,isDraft,isPrerelease,url --jq '.'

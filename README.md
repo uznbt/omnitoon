@@ -27,8 +27,9 @@
 </p>
 
 <p align="center">
-  Source reader dan backend tersedia di repositori ini di bawah <b>GPL-3.0</b>.
-  Komponen node tetap terpisah dan tidak termasuk dalam source publik.
+  Source reader, backend, dan aplikasi dukungan node tersedia di repositori ini
+  di bawah <b>GPL-3.0</b>. Binary siap pakai tetap diterbitkan lewat rilis
+  <b>node-data</b>.
 </p>
 
 ## Kenapa Omnitoon?
@@ -204,9 +205,10 @@ membuka `127.0.0.1:8080` untuk cloudflared.
 
 ## Source code
 
-Repositori ini berisi source **reader** (React/Vite + Tauri) dan **backend Rust**.
-Komponen node (APK pendukung, cloudflared, dan vault) tidak ada di sini; binary
-siap pakainya tersedia di rilis [`node-data`](https://github.com/uznbt/omnitoon/releases/tag/node-data).
+Repositori ini berisi source **reader** (React/Vite + Tauri), **backend Rust**,
+dan **aplikasi dukungan node Android**. Binary siap pakai (APK dukungan,
+cloudflared, dan vault) tetap diterbitkan lewat rilis
+[`node-data`](https://github.com/uznbt/omnitoon/releases/tag/node-data).
 
 ### Build dari source
 
@@ -233,6 +235,17 @@ cd rust-server
 cargo run --release
 ```
 
+Aplikasi dukungan node Android dibangun dari `komiku-reader/node-helper`.
+Letakkan cloudflared di `src/main/jniLibs/<abi>/libcloudflared.so`, lalu:
+
+```sh
+cd komiku-reader/node-helper
+../src-tauri/gen/android/gradlew assembleRelease -PomnitoonAbi=arm64-v8a
+```
+
+Build resmi memakai release key dan secret tunnel; instruksi lengkap ada di
+[`komiku-reader/src-tauri/README.md`](komiku-reader/src-tauri/README.md).
+
 Katalog `play.db.omz` sudah disertakan, jadi build tidak perlu mengunduh
 database terpisah. Untuk pengembangan web, jalankan `npm run dev` di
 `komiku-reader` dan backend Rust di port `8080`.
@@ -240,18 +253,20 @@ database terpisah. Untuk pengembangan web, jalankan `npm run dev` di
 ### Struktur repositori
 
 - `komiku-reader/` — frontend React/Vite dan shell Tauri.
+- `komiku-reader/node-helper/` — aplikasi dukungan node Android (tanpa ikon peluncur).
 - `rust-server/` — backend Rust, API, proxy gambar, dan katalog.
 - `run.sh` / `run.bat` — launcher Linux/Windows.
-- `.github/workflows/` — pemeriksaan build dan rilis reader.
+- `.github/workflows/` — pemeriksaan build, rilis reader, dan rilis data node.
 
 ## Lisensi
 
-Source reader dan backend dilisensikan under **GNU General Public License v3.0
-(GPL-3.0)**. Lihat [LICENSE](LICENSE).
+Source reader, backend, dan aplikasi dukungan node dilisensikan under
+**GNU General Public License v3.0 (GPL-3.0)**. Lihat [LICENSE](LICENSE).
 
-Komponen node yang disediakan sebagai binary terpisah di rilis `node-data`
-(APK pendukung, cloudflared, dan vault) bukan bagian dari source repo ini dan
-tidak tercakup lisensi GPL-3.0 untuk source reader. cloudflared adalah karya
-Cloudflare dengan lisensinya sendiri.
+Rilis [`node-data`](https://github.com/uznbt/omnitoon/releases/tag/node-data)
+juga memuat komponen terpisah: binary cloudflared (karya Cloudflare,
+Apache-2.0) dan vault token terenkripsi. APK dukungan node dibangun dari source
+GPL-3.0 di repo ini; cloudflared dan materi pihak ketiga tidak dilisensikan
+ulang di bawah GPL-3.0.
 
 Manga, cover, dan materi pihak ketiga tetap milik sumber masing-masing.

@@ -218,11 +218,12 @@ bisa diikat oleh APK utama rilis.
 APK utama selalu reader-only; tidak ada lagi `OMNITOON_NODE_MODE` atau
 `libcloudflared.so` di proyek `gen/android/app`.
 
-Workflow rilis membuat APK utama untuk `universal`, `arm64-v8a`,
-`armeabi-v7a`, dan `x86_64`. Job `android-node` hanya membangun aplikasi
-dukungan (`arm64-v8a`, `armeabi-v7a`, `x86_64`) dari `node-helper`, lalu job
-`node-data` menggabungkannya dengan vault dan cloudflared desktop menjadi
-rilis `node-data`. APK universal tidak dibuat untuk dukungan karena ukurannya
+Workflow rilis reader (`.github/workflows/release.yml`) membuat APK utama untuk
+`universal`, `arm64-v8a`, `armeabi-v7a`, dan `x86_64`. Workflow
+`.github/workflows/node-release.yml` membangun aplikasi dukungan
+(`arm64-v8a`, `armeabi-v7a`, `x86_64`) dari `node-helper`, lalu
+menggabungkannya dengan vault dan cloudflared desktop menjadi rilis
+`node-data`. APK universal tidak dibuat untuk dukungan karena ukurannya
 akan menggandakan cloudflared arm64 + armv7.
 
 Catatan x86_64: Cloudflare tidak merilis cloudflared Android x86_64, jadi APK
@@ -284,8 +285,8 @@ memanggilnya lewat `window.__TAURI__` karena `tauri.conf.json` menyalakan
 `withGlobalTauri`; capability `default.json` mengizinkan IPC dari origin
 loopback `http://127.0.0.1:47821`.
 
-Build desktop tidak membutuhkan secret. Job `node-data` di
-`.github/workflows/release.yml` yang membuat vault dari
+Build desktop tidak membutuhkan secret. Workflow
+`.github/workflows/node-release.yml` yang membuat vault dari
 `OMNITOON_TUNNEL_TOKEN` + `OMNITOON_TUNNEL_PASSPHRASE`, mengunduh cloudflared
 resmi untuk Linux/Windows/macOS, dan mempublikasikan semuanya ke rilis
 `node-data`. Build lokal tanpa akses ke rilis itu tetap bisa membaca katalog;

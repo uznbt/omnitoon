@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!-- Defined by the reader app so the grant exists before this helper is
+         installed. Both packages must be signed with the same release key. -->
+    <uses-permission android:name="com.omnitoon.reader.permission.CONTROL_NODE" />
+
+    <application
+        android:allowBackup="false"
+        android:extractNativeLibs="true"
+        android:icon="@drawable/ic_node"
+        android:label="@string/app_name"
+        android:usesCleartextTraffic="false">
+
+        <!-- Bound only. The reader app owns the foreground notification and
+             keeps the loopback core alive; this service stops as soon as the
+             reader unbinds or its process dies. -->
+        <service
+            android:name=".NodeTunnelService"
+            android:exported="true"
+            android:permission="com.omnitoon.reader.permission.CONTROL_NODE"
+            android:stopWithTask="true" />
+    </application>
+</manifest>

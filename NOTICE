@@ -1,13 +1,14 @@
 NOTICE
 Copyright (c) 2026 uznbt
 
-Source code in this repository is licensed under GPL-3.0-only. See LICENSE.
+Source code in this repository, including the node support module under
+komiku-reader/node-helper, is licensed under GPL-3.0-only. See LICENSE.
 
-The prebuilt components published in the "node-data" release are separate
-components and are not part of this source repository:
+The "node-data" release also contains separate components:
 - cloudflared binaries (Cloudflare, Apache-2.0)
-- Omnitoon node support APKs
 - encrypted tunnel vault (vault.json)
+- third-party catalog data
 
-Those components are provided for use with Omnitoon and are not relicensed
-under GPL-3.0 by this repository.
+The node support APKs in that release are built from the GPL-3.0 source in this
+repository. cloudflared and third-party content are not relicensed under
+GPL-3.0 by this repository.
