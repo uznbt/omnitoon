@@ -2061,7 +2061,7 @@ h1, h2, h3, h4, .manga-title, .font-display, .hero-title, .brand-name, .feed-tit
 }
 
 .tile-color.is-monochrome .tile-color-fill {
-  background: #d1d5db;
+  background: linear-gradient(90deg, #f4f5f7 50%, #6b7280 50%);
 }
 
 .manga-tile-body {
