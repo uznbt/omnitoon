@@ -67,3 +67,6 @@ keystore.properties
 
 # Database mentah dibuat ulang oleh launcher
 /play.db
+
+# Database lokal yang dibuat saat menjalankan server
+rust-server/play.db
