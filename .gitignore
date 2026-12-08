@@ -1,0 +1,69 @@
+# ============================================
+# Build output
+# ============================================
+node_modules/
+komiku-reader/dist/
+komiku-reader/node_modules/
+komiku-reader/dist/
+dist-ssr/
+rust-server/target/
+komiku-reader/src-tauri/target/
+komiku-reader/src-tauri/gen/schemas/
+komiku-reader/src-tauri/gen/android/app/src/main/assets/
+komiku-reader/src-tauri/gen/android/app/src/main/jniLibs/
+komiku-reader/src-tauri/gen/android/**/build/
+komiku-reader/src-tauri/gen/android/.gradle/
+.kotlin/
+
+# Data node sementara untuk rilis node-data
+.node-data/
+
+# Vault tunnel hasil embed (rahasia), hanya .gitkeep yang dilacak
+komiku-reader/src-tauri/resources/vault/manifest.json
+komiku-reader/src-tauri/resources/vault/tkn_*.bin
+
+# Binary hasil unduhan, bukan source
+ngrok
+ngrok.exe
+cloudflared
+cloudflared.exe
+
+# ============================================
+# Cache, log, dan file sementara
+# ============================================
+cache/
+__pycache__/
+*.pyc
+*.log
+logs/
+.ai/
+play.db.tmp*
+*.db-journal
+*.db-wal
+*.db-shm
+
+# ============================================
+# OS dan editor
+# ============================================
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea
+*.suo
+*.ntvs*
+*.njsproj
+*.sw?
+
+# ============================================
+# Kredensial, tetap jangan di-push
+# ============================================
+.env
+.env.local
+.env.*.local
+local.properties
+key.properties
+keystore.properties
+
+# Database mentah dibuat ulang oleh launcher
+/play.db

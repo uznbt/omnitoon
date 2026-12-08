@@ -1,0 +1,717 @@
+name: Build & Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Tag rilis, contoh v0.1.5"
+        required: true
+        default: "v0.1.5"
+      prerelease:
+        description: "Tandai sebagai pre-release"
+        type: boolean
+        default: false
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: omnitoon-release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  RELEASE_TAG: ${{ inputs.version || github.ref_name }}
+  ANDROID_PLATFORM: "37.0"
+  ANDROID_BUILD_TOOLS: "37.0.0"
+  ANDROID_NDK: "27.2.12479018"
+  GIT_LFS_SKIP_SMUDGE: "1"
+
+jobs:
+  prepare:
+    name: Siapkan rilis
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Buat rilis bila belum ada
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="$RELEASE_TAG"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Rilis $TAG sudah ada."
+            exit 0
+          fi
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
+            --title "Omnitoon $TAG" \
+            --notes "Rilis $TAG sedang diunggah." \
+            --target "$GITHUB_SHA"
+
+  android:
+    name: Android APK (${{ matrix.name }})
+    needs: prepare
+    runs-on: ubuntu-latest
+    env:
+      OMNITOON_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
+      OMNITOON_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
+      OMNITOON_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: universal
+            apk: Omnitoon-universal.apk
+            output: universal
+            targets: aarch64 armv7
+            split: ""
+            abis: arm64-v8a armeabi-v7a
+          - name: arm64-v8a
+            apk: Omnitoon-arm64-v8a.apk
+            output: arm64
+            targets: aarch64
+            split: --split-per-abi
+            abis: arm64-v8a
+          - name: armeabi-v7a
+            apk: Omnitoon-armeabi-v7a.apk
+            output: arm
+            targets: armv7
+            split: --split-per-abi
+            abis: armeabi-v7a
+          - name: x86_64
+            apk: Omnitoon-x86_64.apk
+            output: x86_64
+            targets: x86_64
+            split: --split-per-abi
+            abis: x86_64
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          lfs: false
+
+      - name: Siapkan Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: komiku-reader/package-lock.json
+
+      - name: Siapkan Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+
+      - name: Cache Rust
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: komiku-reader/src-tauri -> target
+          key: android-${{ matrix.name }}
+
+      - name: Siapkan Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Pulihkan keystore rilis
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_B64 }}
+        run: |
+          set -euo pipefail
+          if [ -z "${KEYSTORE_B64:-}" ]; then
+            echo "::error::Secret ANDROID_RELEASE_KEYSTORE_B64 belum diisi. APK tidak bisa ditandatangani dengan release key."
+            exit 1
+          fi
+          KEYSTORE="$RUNNER_TEMP/omnitoon-release.p12"
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$KEYSTORE"
+          chmod 600 "$KEYSTORE"
+          keytool -list -keystore "$KEYSTORE" -storetype PKCS12 \
+            -storepass "$OMNITOON_ANDROID_KEYSTORE_PASSWORD" \
+            -alias "$OMNITOON_ANDROID_KEY_ALIAS" >/dev/null
+          echo "OMNITOON_ANDROID_KEYSTORE=$KEYSTORE" >> "$GITHUB_ENV"
+          echo "Keystore rilis siap."
+
+      - name: Siapkan Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Pasang platform, build-tools, dan NDK
+        run: |
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager --install \
+            "platform-tools" \
+            "platforms;android-$ANDROID_PLATFORM" \
+            "build-tools;$ANDROID_BUILD_TOOLS" \
+            "ndk;$ANDROID_NDK" \
+            "cmake;3.22.1"
+
+      - name: Instal dependensi frontend
+        working-directory: komiku-reader
+        run: npm ci --no-audit --no-fund
+
+      - name: Pastikan katalog terkompresi
+        run: |
+          set -euo pipefail
+          test -s play.db.omz
+          ls -lh play.db.omz
+
+      - name: Build APK ${{ matrix.name }}
+        working-directory: komiku-reader
+        env:
+          CI: "true"
+        run: |
+          export NDK_HOME="$ANDROID_SDK_ROOT/ndk/$ANDROID_NDK"
+          export ANDROID_NDK_HOME="$NDK_HOME"
+          npx tauri android build --apk ${{ matrix.split }} --target ${{ matrix.targets }}
+
+      - name: Kumpulkan APK
+        run: |
+          set -euo pipefail
+          BASE="komiku-reader/src-tauri/gen/android/app/build/outputs/apk"
+          SRC="$(find "$BASE/${{ matrix.output }}/release" -type f -name '*.apk' ! -name '*unsigned*' 2>/dev/null | sort | head -n 1)"
+          if [ -z "$SRC" ]; then
+            echo "::error::APK ${{ matrix.name }} tidak ditemukan."
+            find "$BASE" -type f | head -n 50 || true
+            exit 1
+          fi
+          mkdir -p release
+          cp "$SRC" "release/${{ matrix.apk }}"
+          ls -lh "release/${{ matrix.apk }}"
+
+      - name: Verifikasi APK
+        env:
+          APK: release/${{ matrix.apk }}
+          ABIS: ${{ matrix.abis }}
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          TOOLS="$SDK/build-tools/$ANDROID_BUILD_TOOLS"
+          VERSION="$(node -p "require('./komiku-reader/src-tauri/tauri.conf.json').version")"
+
+          check_badging() {
+            local apk="$1"
+            local badging
+            badging="$("$TOOLS/aapt2" dump badging "$apk")"
+            echo "$badging" | head -n 1
+            echo "$badging" | grep -q "package: name='com.omnitoon.reader'" \
+              || { echo "::error::Package name salah di $apk."; exit 1; }
+            echo "$badging" | grep -q "versionName='$VERSION'" \
+              || { echo "::error::Versi salah di $apk."; exit 1; }
+            local certs
+            certs="$("$TOOLS/apksigner" verify --print-certs "$apk")"
+            echo "$certs" | head -n 3
+            echo "$certs" | grep -q "CN=Omnitoon" \
+              || { echo "::error::$apk tidak ditandatangani release key Omnitoon."; exit 1; }
+          }
+
+          check_reader() {
+            local apk="$1" abi
+            shift
+            if unzip -Z1 "$apk" | grep -qE '^lib/[^/]+/libcloudflared\.so$'; then
+              echo "::error::APK dasar $apk masih membawa cloudflared."
+              exit 1
+            fi
+            if unzip -Z1 "$apk" | grep -qE '^assets/vault/'; then
+              echo "::error::APK dasar $apk masih membawa vault."
+              exit 1
+            fi
+            for abi in "$@"; do
+              unzip -p "$apk" "lib/$abi/libomnitoon_desktop_lib.so" | grep -a -q 'omnitoon-zstd-v1' \
+                || { echo "::error::$apk tidak memuat katalog $abi."; exit 1; }
+            done
+          }
+
+          check_badging "$APK"
+          check_reader "$APK" $ABIS
+
+          echo "APK dasar $APK valid dan bersih untuk ABI: $ABIS."
+
+      - name: Unggah APK ke rilis
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release upload "$RELEASE_TAG" "release/${{ matrix.apk }}" \
+            --repo "$GITHUB_REPOSITORY" --clobber
+
+  linux:
+    name: Linux (deb, rpm, AppImage)
+    needs: prepare
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          lfs: false
+
+      - name: Siapkan Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: komiku-reader/package-lock.json
+
+      - name: Siapkan Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: komiku-reader/src-tauri -> target
+          key: linux-x86_64
+
+      - name: Pasang dependensi Linux
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev \
+            librsvg2-dev libssl-dev patchelf rpm file sqlite3
+
+      - name: Instal dependensi frontend
+        working-directory: komiku-reader
+        run: npm ci --no-audit --no-fund
+
+      - name: Pastikan katalog tersedia
+        run: |
+          set -euo pipefail
+          test -s play.db.omz
+          ls -lh play.db.omz
+
+      - name: Build paket Linux
+        working-directory: komiku-reader
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: npm run tauri -- build --features custom-protocol --bundles deb,rpm,appimage
+
+      - name: Uji katalog tertanam
+        run: |
+          set -euo pipefail
+          BIN="$(find komiku-reader/src-tauri/target/release -maxdepth 1 -type f -executable -name 'omnitoon-desktop*' | head -n1)"
+          test -n "$BIN"
+          echo "binary: $BIN"
+          rm -rf /tmp/omni-seed
+          OMNITOON_SEED_ONLY=1 OMNITOON_BASE_DIR=/tmp/omni-seed "$BIN"
+          test -s /tmp/omni-seed/play.db.omz
+          test -f /tmp/omni-seed/play.db.omz.installed
+          test ! -f /tmp/omni-seed/play.db
+          FORMAT="$(sqlite3 /tmp/omni-seed/play.db.omz "select value from meta where key='format';")"
+          test "$FORMAT" = "omnitoon-zstd-v1"
+          CHECK="$(sqlite3 /tmp/omni-seed/play.db.omz "pragma quick_check;")"
+          test "$CHECK" = "ok"
+          LOGICAL="$(sqlite3 /tmp/omni-seed/play.db.omz "select value from meta where key='logical_size';")"
+          test "$LOGICAL" -gt 100000000
+          ls -lh /tmp/omni-seed/play.db.omz
+          echo "Katalog desktop tertanam dan tersemai dengan benar."
+
+      - name: Kumpulkan paket Linux
+        run: |
+          set -euo pipefail
+          OUT=artifacts/linux
+          mkdir -p "$OUT"
+          BUNDLE=komiku-reader/src-tauri/target/release/bundle
+          find "$BUNDLE/deb" -name '*.deb' -exec cp {} "$OUT/" \;
+          find "$BUNDLE/rpm" -name '*.rpm' -exec cp {} "$OUT/" \;
+          find "$BUNDLE/appimage" -name '*.AppImage' -exec cp {} "$OUT/" \;
+          BIN="$(find komiku-reader/src-tauri/target/release -maxdepth 1 -type f -executable -name 'omnitoon-desktop*' | head -n1)"
+          STAGE="$RUNNER_TEMP/omnitoon-portable"
+          rm -rf "$STAGE"
+          mkdir -p "$STAGE"
+          cp "$BIN" "$STAGE/"
+          tar -C "$STAGE" -czf "$OUT/Omnitoon-${RELEASE_TAG}-linux-x86_64-portable.tar.gz" .
+          ls -lh "$OUT"
+
+      - name: Unggah paket Linux ke rilis
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(artifacts/linux/*)
+          test ${#files[@]} -gt 0
+          gh release upload "$RELEASE_TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+
+  windows:
+    name: Windows (NSIS, MSI)
+    needs: prepare
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          lfs: false
+
+      - name: Siapkan Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: komiku-reader/package-lock.json
+
+      - name: Siapkan Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: komiku-reader/src-tauri -> target
+          key: windows-x86_64
+
+      - name: Instal dependensi frontend
+        working-directory: komiku-reader
+        run: npm ci --no-audit --no-fund
+
+      - name: Pastikan katalog tersedia
+        run: |
+          if (!(Test-Path play.db.omz) -or (Get-Item play.db.omz).Length -lt 1000000) {
+            throw "play.db.omz tidak ada atau tidak lengkap"
+          }
+          Get-Item play.db.omz | Format-List Name,Length
+
+      - name: Build paket Windows
+        working-directory: komiku-reader
+        run: npm run tauri -- build --features custom-protocol --bundles nsis,msi
+
+      - name: Uji katalog tertanam
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $bin = Get-ChildItem komiku-reader/src-tauri/target/release -Filter "omnitoon-desktop*.exe" |
+            Where-Object { -not $_.PSIsContainer } | Select-Object -First 1
+          if (-not $bin) { throw "binary desktop tidak ditemukan" }
+          $base = Join-Path $env:RUNNER_TEMP "omni-seed"
+          Remove-Item -Recurse -Force $base -ErrorAction SilentlyContinue
+          $env:OMNITOON_SEED_ONLY = "1"
+          $env:OMNITOON_BASE_DIR = $base
+          $proc = Start-Process -FilePath $bin.FullName -Wait -PassThru
+          if ($proc.ExitCode -ne 0) { throw "seed katalog gagal (exit $($proc.ExitCode))" }
+          $container = Join-Path $base "play.db.omz"
+          if (!(Test-Path $container)) { throw "play.db.omz tidak tersemai" }
+          $size = (Get-Item $container).Length
+          if ($size -lt 1000000) { throw "container terlalu kecil: $size" }
+          if (!(Test-Path (Join-Path $base "play.db.omz.installed"))) { throw "penanda instalasi tidak ada" }
+          Get-Item $container | Format-List FullName,Length
+          Write-Host "Katalog Windows tertanam dan tersemai dengan benar."
+
+      - name: Kumpulkan paket Windows
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $out = "artifacts/windows"
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          $bundle = "komiku-reader/src-tauri/target/release/bundle"
+          Get-ChildItem "$bundle/nsis" -Filter "*.exe" -File | Copy-Item -Destination $out
+          Get-ChildItem "$bundle/msi" -Filter "*.msi" -File | Copy-Item -Destination $out
+          $bin = Get-ChildItem komiku-reader/src-tauri/target/release -Filter "omnitoon-desktop*.exe" |
+            Where-Object { -not $_.PSIsContainer } | Select-Object -First 1
+          Copy-Item $bin.FullName -Destination $out
+          $stage = Join-Path $env:RUNNER_TEMP "omnitoon-portable"
+          Remove-Item -Recurse -Force $stage -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item $bin.FullName -Destination $stage
+          $zip = Join-Path $out "Omnitoon-${env:RELEASE_TAG}-windows-x64-portable.zip"
+          Compress-Archive -Path (Join-Path $stage "*") -DestinationPath $zip -Force
+          Get-ChildItem $out | Format-Table Name,Length
+
+      - name: Unggah paket Windows ke rilis
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $files = Get-ChildItem artifacts/windows -File
+          if (-not $files) { throw "Tidak ada paket Windows." }
+          gh release upload $env:RELEASE_TAG $files.FullName --repo $env:GITHUB_REPOSITORY --clobber
+          if ($LASTEXITCODE -ne 0) { throw "Unggah rilis gagal." }
+
+  macos:
+    name: macOS (DMG universal)
+    needs: prepare
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          lfs: false
+
+      - name: Siapkan Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: komiku-reader/package-lock.json
+
+      - name: Siapkan Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+          components: llvm-tools-preview
+
+      - name: Cache Rust
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: komiku-reader/src-tauri -> target
+          key: macos-universal
+
+      - name: Instal dependensi frontend
+        working-directory: komiku-reader
+        run: npm ci --no-audit --no-fund
+
+      - name: Pastikan katalog tersedia
+        run: |
+          set -euo pipefail
+          test -s play.db.omz
+          ls -lh play.db.omz
+
+      - name: Build paket macOS
+        working-directory: komiku-reader
+        run: npm run tauri -- build --features custom-protocol --target universal-apple-darwin --bundles app,dmg
+
+      - name: Uji katalog tertanam
+        run: |
+          set -euo pipefail
+          BIN="$(find komiku-reader/src-tauri/target/universal-apple-darwin/release -maxdepth 1 -type f -perm -111 -name 'omnitoon-desktop*' | head -n1)"
+          test -n "$BIN"
+          echo "binary: $BIN"
+          rm -rf /tmp/omni-seed
+          OMNITOON_SEED_ONLY=1 OMNITOON_BASE_DIR=/tmp/omni-seed "$BIN"
+          test -s /tmp/omni-seed/play.db.omz
+          test -f /tmp/omni-seed/play.db.omz.installed
+          test ! -f /tmp/omni-seed/play.db
+          FORMAT="$(sqlite3 /tmp/omni-seed/play.db.omz "select value from meta where key='format';")"
+          test "$FORMAT" = "omnitoon-zstd-v1"
+          CHECK="$(sqlite3 /tmp/omni-seed/play.db.omz "pragma quick_check;")"
+          test "$CHECK" = "ok"
+          LOGICAL="$(sqlite3 /tmp/omni-seed/play.db.omz "select value from meta where key='logical_size';")"
+          test "$LOGICAL" -gt 100000000
+          ls -lh /tmp/omni-seed/play.db.omz
+          echo "Katalog macOS tertanam dan tersemai dengan benar."
+
+      - name: Kumpulkan paket macOS
+        run: |
+          set -euo pipefail
+          OUT=artifacts/macos
+          mkdir -p "$OUT"
+          BUNDLE=komiku-reader/src-tauri/target/universal-apple-darwin/release/bundle
+          DMG="$(find "$BUNDLE/dmg" -maxdepth 1 -type f -name '*.dmg' | head -n1)"
+          test -n "$DMG"
+          cp "$DMG" "$OUT/Omnitoon-${RELEASE_TAG}-macos-universal.dmg"
+          APP="$(find "$BUNDLE/macos" -maxdepth 1 -type d -name '*.app' | head -n1)"
+          test -n "$APP"
+          ditto -c -k --sequesterRsrc --keepParent "$APP" "$OUT/Omnitoon-${RELEASE_TAG}-macos-universal.zip"
+          ls -lh "$OUT"
+
+      - name: Unggah paket macOS ke rilis
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(artifacts/macos/*)
+          test ${#files[@]} -gt 0
+          gh release upload "$RELEASE_TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+
+  arch:
+    name: Arch (pkg.tar.zst)
+    needs: linux
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          lfs: false
+
+      - name: Unduh binary Linux dari rilis
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/linux
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+            --pattern 'Omnitoon-*-linux-x86_64-portable.tar.gz' \
+            --dir artifacts/linux --clobber
+          ls -lh artifacts/linux
+
+      - name: Build paket Arch
+        run: |
+          set -euo pipefail
+          chmod +x .github/scripts/build-arch-package.sh
+          .github/scripts/build-arch-package.sh \
+            artifacts/linux/Omnitoon-*-linux-x86_64-portable.tar.gz \
+            komiku-reader/src-tauri/icons/linux/omnitoon-mark-128.png \
+            komiku-reader/src-tauri/icons/linux/omnitoon-mark-256.png \
+            "${RELEASE_TAG#v}" \
+            artifacts/arch
+
+      - name: Unggah paket Arch ke rilis
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(artifacts/arch/*)
+          test ${#files[@]} -gt 0
+          gh release upload "$RELEASE_TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+
+  release:
+    name: Publikasikan rilis
+    needs: [prepare, android, linux, windows, macos, arch]
+    if: always() && needs.prepare.result == 'success' && needs.android.result == 'success' && needs.linux.result == 'success' && needs.windows.result == 'success' && needs.macos.result == 'success'
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Unduh paket dari draf rilis
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p release-assets
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --dir release-assets --clobber
+          ls -lh release-assets
+
+      - name: Buat atau perbarui rilis
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRERELEASE: ${{ inputs.prerelease || 'false' }}
+        run: |
+          set -euo pipefail
+          TAG="$RELEASE_TAG"
+          shopt -s nullglob
+          rm -f release-assets/SHA256SUMS.txt release-assets/SHA256SUMS-apk.txt
+          (cd release-assets && sha256sum Omnitoon-*.apk > SHA256SUMS-apk.txt && sha256sum * > SHA256SUMS.txt)
+          files=(release-assets/*)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "::error::Tidak ada paket untuk diunggah."
+            exit 1
+          fi
+          ls -lh "${files[@]}"
+          for pattern in \
+            'Omnitoon-universal.apk' \
+            'Omnitoon-arm64-v8a.apk' \
+            'Omnitoon-armeabi-v7a.apk' \
+            'Omnitoon-x86_64.apk' \
+            'Omnitoon-*-windows-x64-portable.zip' \
+            'Omnitoon-*-linux-x86_64-portable.tar.gz' \
+            'Omnitoon-*-macos-universal.dmg' \
+            'Omnitoon-*-macos-universal.zip'; do
+            compgen -G "release-assets/$pattern" >/dev/null \
+              || { echo "::error::Aset $pattern tidak ditemukan di rilis."; exit 1; }
+          done
+
+          cat > NOTES.md <<'EOF'
+          Omnitoon @TAG@
+
+          Satu rilis berisi APK Android dan paket desktop Windows/Linux/macOS.
+          Katalog Komiku/Wurmz/CGBUM tertanam di setiap paket dan disemai ke
+          folder data saat pertama jalan, jadi tidak perlu mengunduh play.db.omz
+          terpisah.
+
+          Android (Android 7.0+, minSdk 24):
+          - APK ditandatangani release key Omnitoon. Jika memperbarui dari
+            v0.1.8 atau lebih lama, uninstall sekali dulu karena sertifikat
+            tanda tangannya berbeda.
+          - APK dasar kini reader-only: cloudflared dan vault tunnel tidak lagi
+            ikut di dalam paket. Ukurannya turun karena beban terbesar ada di
+            connector.
+          - Omnitoon-universal.apk: katalog arm64-v8a + armeabi-v7a untuk
+            hampir semua HP. Pilih ini kalau ragu.
+          - Omnitoon-arm64-v8a.apk / Omnitoon-armeabi-v7a.apk: split per ABI,
+            lebih kecil, hanya untuk perangkat dengan ABI tersebut.
+          - Omnitoon-x86_64.apk: eksperimental untuk emulator x86_64.
+          - Untuk menyalakan tunnel, ketik `kunci <kata sandi>` di kotak
+            pencarian. APK dasar akan mengunduh aplikasi dukungan terpisah
+            (`com.omnitoon.reader.node`) yang cocok dengan perangkat dari rilis
+            `node-data`, lalu membuka pemasang Android. Aplikasi dukungan itu
+            tidak punya ikon peluncur dan hanya berisi cloudflared.
+          - Setelah aplikasi dukungan terpasang, tunnel menyala otomatis;
+            sakelar Mirror node tetap tersedia di Pengaturan. Aplikasi dukungan
+            bisa diperbarui sendiri tanpa menimpa aplikasi utama.
+          - Aplikasi dukungan tidak membawa vault atau token. Vault terenkripsi
+            diunduh terpisah setelah kunci dimasukkan.
+          - Ingress Cloudflare harus mengarah ke http://127.0.0.1:8080.
+          - Tunnel tidak menyala saat boot; koneksi hanya aktif setelah kunci
+            dimasukkan atau sakelar Mirror node dinyalakan.
+          - Setelah kunci tunnel dimasukkan sekali, token disimpan lewat
+            Android Keystore sehingga tidak perlu dimasukkan ulang setelah
+            update atau restart.
+          - /api/apk hanya melayani loopback; request lewat domain publik
+            mendapat 404 dan UI unduhan disembunyikan.
+          - Peringatan: tidak ada token tunnel dalam bentuk teks di APK mana
+            pun.
+
+          Desktop:
+          - Windows: installer NSIS, MSI, dan zip portable.
+          - Debian/Ubuntu/Kali/Linux Mint: .deb
+          - Fedora/openSUSE: .rpm
+          - Arch/Manjaro: .pkg.tar.zst dan AppImage
+          - Semua distro Linux: AppImage dan tar.gz portable.
+          - macOS: DMG universal untuk Intel dan Apple Silicon, plus zip .app.
+          - Aplikasi menjalankan server lokal di 127.0.0.1:47821 dan juga
+            mendengarkan 127.0.0.1:8080 untuk cloudflared/omnitoon.my.id.
+          - Tunnel desktop tidak lagi dibundel. Setelah `kunci <kata sandi>`,
+            aplikasi mengunduh cloudflared resmi dari rilis `node-data`,
+            memeriksa SHA-256, lalu menjalankannya dari folder data aplikasi.
+          - Kunci pertama memerlukan koneksi internet. Setelah itu cloudflared
+            tersimpan sebagai cache dan bisa dipakai lagi tanpa unduh ulang.
+          - Paket desktop belum ditandatangani; Windows SmartScreen dan
+            macOS Gatekeeper mungkin menampilkan peringatan. Di macOS, klik
+            kanan aplikasi lalu pilih Open pada peluncuran pertama.
+
+          Perbaikan:
+          - Badge kartu kini menempel di pojok kiri atas sampul: kotak warna
+            dengan sudut dalam membulat untuk menandai judul berwarna atau
+            monokrom, dengan bendera negara bulat di atasnya. Tidak ada lagi
+            kotak latar atau label teks.
+          - Kartu Peringkat Omni ikut dirapikan: nomor peringkat menempel di
+            pojok kiri atas, sedangkan bendera negara memakai badge kotak warna
+            dengan bendera bulat di tengah dan menempel di pojok kanan atas.
+            Bendera dibuat lebih kecil agar cincin warna di sekelilingnya
+            terlihat simetris.
+          - Ikon sumber situs dihapus dari kartu agar pojok sampul tetap bersih;
+            informasi sumber tetap tersimpan di koleksi dan riwayat.
+          - Semua kartu di beranda, pencarian, koleksi, dan riwayat memakai
+            penanda yang sama, jadi tidak ada badge yang bertabrakan di HP.
+          - Indikator warna memakai gradasi warna untuk judul berwarna dan
+            abu seragam untuk manga monokrom, jadi bendera di tengahnya tidak
+            lagi terlihat miring.
+          - Tombol aplikasi dukungan node tidak lagi selalu bertuliskan
+            "Perbarui". Label mengikuti manifest: "Pasang" bila belum ada,
+            "Perbarui" hanya saat versi baru tersedia, dan "Terbaru" bila
+            sudah mutakhir.
+          - Halaman detail manga menawarkan "Lanjutkan Ch. N" dari chapter
+            terakhir yang dibaca. Kalau chapter itu sudah tuntas, tombol
+            langsung menuju chapter berikutnya.
+          - Koleksi kini punya tab Riwayat dan Lanjutkan di HP maupun desktop.
+            Riwayat membaca menyimpan chapter yang benar-benar sedang dibaca,
+            bukan chapter yang ikut dimuat di bawahnya.
+          - Mencopot aplikasi dukungan node sekarang langsung mematikan tunnel
+            dan notifikasinya. cloudflared tidak lagi tertinggal sebagai proses
+            yatim saat helper di-uninstall.
+          - APK pembaruan yang sudah selesai diunduh dipakai ulang. Kalau
+            pemasang Android ditutup sebelum menekan Install, menekan tombol
+            pembaruan lagi tidak mengunduh ulang berkas yang sama.
+          - Pembaruan aplikasi utama dan aplikasi dukungan node memakai berkas
+            unduhan terpisah, jadi keduanya tidak saling menimpa.
+          - Tautan manga dan chapter kini punya preview WhatsApp/Telegram/X
+            sendiri: judul, deskripsi, dan gambar 1200x630 sesuai judul.
+          - Kartu preview menampilkan sampul, judul, genre, dan nomor chapter.
+            Kartu dirender langsung oleh server Rust tanpa browser, lalu
+            disimpan di cache agar tidak membebani server.
+          - Maskot baru dua tokoh tersedia dalam varian tema gelap dan terang
+            untuk halaman kosong, 404, dan pencarian.
+
+          Periksa SHA256SUMS.txt untuk checksum semua berkas.
+          EOF
+          sed -i "s/@TAG@/$TAG/g" NOTES.md
+
+          gh release upload "$TAG" release-assets/SHA256SUMS.txt release-assets/SHA256SUMS-apk.txt --repo "$GITHUB_REPOSITORY" --clobber
+          edit_args=(release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "Omnitoon $TAG" --notes-file NOTES.md --draft=false)
+          if [ "$PRERELEASE" = "true" ]; then
+            edit_args+=(--prerelease)
+          fi
+          gh "${edit_args[@]}"
+

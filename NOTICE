@@ -1,0 +1,13 @@
+NOTICE
+Copyright (c) 2026 uznbt
+
+Source code in this repository is licensed under GPL-3.0-only. See LICENSE.
+
+The prebuilt components published in the "node-data" release are separate
+components and are not part of this source repository:
+- cloudflared binaries (Cloudflare, Apache-2.0)
+- Omnitoon node support APKs
+- encrypted tunnel vault (vault.json)
+
+Those components are provided for use with Omnitoon and are not relicensed
+under GPL-3.0 by this repository.

@@ -9,6 +9,7 @@
   <img src="https://img.shields.io/badge/Android-7.0%2B-3ddc84?logo=android&logoColor=white" alt="Android 7.0+">
   <img src="https://img.shields.io/badge/Windows-10%2F11-0078d4?logo=windows&logoColor=white" alt="Windows 10/11">
   <img src="https://img.shields.io/badge/Linux-x86__64-fcc624?logo=linux&logoColor=black" alt="Linux x86_64">
+  <img src="https://img.shields.io/badge/Lisensi-GPL--3.0-3b82f6.svg" alt="Lisensi GPL-3.0">
 </p>
 
 <h3 align="center">Rak baca manga dan komik, langsung di perangkatmu.</h3>
@@ -23,6 +24,11 @@
   <a href="https://github.com/uznbt/omnitoon/releases/latest">
     <img src="https://img.shields.io/badge/Unduh_Rilis_Terbaru-ff4e33?style=for-the-badge&logo=github&logoColor=white" alt="Unduh rilis terbaru">
   </a>
+</p>
+
+<p align="center">
+  Source reader dan backend tersedia di repositori ini di bawah <b>GPL-3.0</b>.
+  Komponen node tetap terpisah dan tidak termasuk dalam source publik.
 </p>
 
 ## Kenapa Omnitoon?
@@ -195,16 +201,56 @@ publik.
 Server lokal berjalan di `http://127.0.0.1:47821`. Aplikasi desktop juga
 membuka `127.0.0.1:8080` untuk cloudflared.
 
-## Isi repositori
+## Source code
 
-Repositori ini hanya berisi aset rilis. Setiap tag `v*` di repositori sumber
-dicerminkan ke sini oleh workflow rilis. Jangan menambahkan kode sumber atau
-berkas lain ke repositori ini.
+Repositori ini berisi source **reader** (React/Vite + Tauri) dan **backend Rust**.
+Komponen node (APK pendukung, cloudflared, dan vault) tidak ada di sini; binary
+siap pakainya tersedia di rilis [`node-data`](https://github.com/uznbt/omnitoon/releases/tag/node-data).
+
+### Build dari source
+
+Prasyarat: Node.js 22+, Rust stable, dan dependensi Tauri untuk platformmu.
+
+```sh
+git clone https://github.com/uznbt/omnitoon.git
+cd omnitoon
+
+# Frontend
+cd komiku-reader
+npm ci
+npm run build
+
+# Desktop
+cd src-tauri
+cargo build --release --features custom-protocol
+```
+
+Backend web saja:
+
+```sh
+cd rust-server
+cargo run --release
+```
+
+Katalog `play.db.omz` sudah disertakan, jadi build tidak perlu mengunduh
+database terpisah. Untuk pengembangan web, jalankan `npm run dev` di
+`komiku-reader` dan backend Rust di port `8080`.
+
+### Struktur repositori
+
+- `komiku-reader/` — frontend React/Vite dan shell Tauri.
+- `rust-server/` — backend Rust, API, proxy gambar, dan katalog.
+- `run.sh` / `run.bat` — launcher Linux/Windows.
+- `.github/workflows/` — pemeriksaan build dan rilis reader.
 
 ## Lisensi
 
-Omnitoon adalah perangkat lunak **proprietary** (closed source). Binary boleh
-diunduh dan dipakai untuk penggunaan pribadi; redistribusi, penjualan, dan
-rekayasa balik tidak diizinkan. Ketentuan lengkap ada di [LICENSE](LICENSE).
+Source reader dan backend dilisensikan under **GNU General Public License v3.0
+(GPL-3.0)**. Lihat [LICENSE](LICENSE).
+
+Komponen node yang disediakan sebagai binary terpisah di rilis `node-data`
+(APK pendukung, cloudflared, dan vault) bukan bagian dari source repo ini dan
+tidak tercakup lisensi GPL-3.0 untuk source reader. cloudflared adalah karya
+Cloudflare dengan lisensinya sendiri.
 
 Manga, cover, dan materi pihak ketiga tetap milik sumber masing-masing.
