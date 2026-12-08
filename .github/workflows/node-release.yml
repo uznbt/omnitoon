@@ -10,6 +10,10 @@ on:
         description: "Versi manifest, contoh 0.1.35"
         required: true
         default: "0.1.35"
+      publish:
+        description: "Publikasikan ke rilis node-data"
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -190,6 +194,7 @@ jobs:
   node-data:
     name: Publikasikan data node
     needs: [android-node]
+    if: ${{ inputs.publish }}
     runs-on: ubuntu-22.04
     steps:
       - name: Checkout
