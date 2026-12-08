@@ -1,0 +1,13 @@
+# The desktop window loads the UI from http://127.0.0.1:47821, which Tauri
+# treats as a remote origin. Remote IPC is rejected unless a capability grants
+# the exact command, so the tunnel commands need their own app permission.
+
+[[permission]]
+identifier = "allow-tunnel"
+description = "Izinkan UI membaca status, membuka, mengunci, dan menyalakan tunnel desktop."
+commands.allow = [
+  "tunnel_status",
+  "unlock_tunnel",
+  "lock_tunnel",
+  "set_tunnel_enabled",
+]

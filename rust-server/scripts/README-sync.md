@@ -1,0 +1,116 @@
+# Sync katalog Wurmz & CGBUM
+
+`omnitoon-sync` mengisi tabel `web_manga_detail` di `play.db` dengan metadata
+dan daftar chapter dari Wurmz dan CGBUM. Gambar chapter **tidak** diunduh.
+Daftar chapter langsung ditulis memakai `models::encode_chapters`, jadi
+hasilnya sama dengan format ringkas yang dipakai server dan container.
+Tidak ada dependensi Python.
+
+## Build
+
+```sh
+cd rust-server
+cargo build --release --bin omnitoon-sync
+```
+
+## Pemakaian
+
+Uji beberapa judul:
+
+```sh
+./target/release/omnitoon-sync --source wurmz --source cgbum --limit 20
+```
+
+Atau lewat Cargo:
+
+```sh
+cargo run --release --bin omnitoon-sync -- \
+  --source wurmz --source cgbum --limit 20
+```
+
+Sinkronisasi penuh (resume otomatis, aman dihentikan dengan Ctrl+C):
+
+```sh
+./target/release/omnitoon-sync --source wurmz --source cgbum \
+  --workers 4 --delay 0.25
+```
+
+Coba lagi URL yang gagal:
+
+```sh
+./target/release/omnitoon-sync --source wurmz --source cgbum \
+  --retry-failed
+```
+
+Opsi lain:
+
+- `--db PATH` — database tujuan (default `play.db` di root repo).
+- `--workers N` — jumlah request paralel (default 4). Jangan terlalu tinggi.
+- `--delay D` — jeda dasar antar request (default 0.25 detik).
+- `--refresh-urls` — ambil ulang sitemap, abaikan cache daftar URL.
+- `--limit N` — batasi jumlah URL per sumber untuk uji coba.
+
+Daftar URL disimpan di `cache/catalog/`, status per judul di tabel
+`catalog_sync_state`, dan ringkasan terakhir di `cache/catalog/last_run.json`.
+Program menolak container `play.db.omz`; arahkan `--db` ke database mentah.
+
+## Skema
+
+Program membuat tabel `catalog_sync_state` dan menambahkan dua kolom ke
+`web_manga_detail` bila belum ada:
+
+- `source` — `komiku`, `wurmz`, atau `cgbum`.
+- `external_url` — URL halaman detail asli.
+
+`slug` memakai prefix yang sama dengan API aplikasi:
+
+- Wurmz: `wurmz~<tipe>/<slug>`
+- CGBUM: `cgbum~<slug>`
+
+## Komiku
+
+Komiku belum ditangani di sini karena Cloudflare memblokir akses dari banyak
+jaringan. Setelah akses tersedia, jalankan preloader Rust yang sudah ada:
+
+```sh
+./run.sh --all
+# atau
+cd rust-server && cargo run --release --bin omnitoon-preload -- --all
+```
+
+Preloader menulis ke `play.db` yang sama, sehingga hasilnya otomatis
+bergabung dengan data Wurmz/CGBUM.
+
+## Database terkompresi
+
+Repo menyimpan `play.db` mentah (±104 MB) lewat Git LFS, arsip `play.db.xz`
+(±10 MB), dan container `play.db.omz` (±16 MB) yang dipakai APK. Ketiganya
+memakai daftar chapter ringkas; container memakai chunk zstd 512 KiB dan
+format lama tetap bisa dibaca. Jika clone dilakukan tanpa LFS:
+
+```sh
+GIT_LFS_SKIP_SMUDGE=1 git clone https://github.com/uznbt/omnitoon.git
+cd omnitoon
+xz -dc play.db.xz > play.db
+```
+
+`run.sh` / `run.bat` juga mengekstrak otomatis bila `play.db` belum ada atau
+masih berupa pointer LFS. Setelah data diperbarui, buat arsip dan container
+baru lalu commit ketiganya:
+
+```sh
+cd rust-server
+cargo run --release --bin omnitoon-dbpack -- compact ../play.db
+cargo run --release --bin omnitoon-dbpack -- pack ../play.db ../play.db.omz --level 19
+cargo run --release --bin omnitoon-dbpack -- check ../play.db.omz
+cd ..
+xz -9 -T0 -c play.db > play.db.xz
+git add -f play.db play.db.xz
+git add play.db.omz
+git commit -m "Perbarui katalog"
+```
+
+Container memakai chunk zstd 512 KiB dan dibuka lewat VFS `omnitoon`, jadi
+tidak perlu ekstrak database mentah. Di Android, container disalin ke folder
+data saat pertama dijalankan; saat APK diperbarui, katalog baru dipasang dan
+baris `offline_downloads` lama ikut dipindahkan.

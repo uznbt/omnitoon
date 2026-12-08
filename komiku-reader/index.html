@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/omnitoon-mark.svg" />
+    <link rel="icon" type="image/png" sizes="512x512" href="/favicon.png" />
+    <link rel="apple-touch-icon" sizes="192x192" href="/omnitoon-mark-192.png" />
+    <meta name="theme-color" content="#0d0d0f" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="description" content="Rak baca independen untuk manga, manhwa, dan manhua berbahasa Indonesia. Katalog dari Komiku, Wurmz, dan CGBUM." />
+    <title>Omnitoon — Baca Manga Indonesia</title>
+    <meta property="og:site_name" content="Omnitoon" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="id_ID" />
+    <meta property="og:title" content="Omnitoon — Baca Manga Indonesia" />
+    <meta property="og:description" content="Baca manga, manhwa, dan manhua bahasa Indonesia. Gratis, tanpa akun, langsung dari HP." />
+    <meta property="og:url" content="https://omnitoon.my.id/" />
+    <meta property="og:image" content="https://omnitoon.my.id/omnitoon-share.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Maskot Omnitoon: dua orang berfoto bersama dengan ponsel." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Omnitoon — Baca Manga Indonesia" />
+    <meta name="twitter:description" content="Baca manga, manhwa, dan manhua bahasa Indonesia. Gratis, tanpa akun, langsung dari HP." />
+    <meta name="twitter:image" content="https://omnitoon.my.id/omnitoon-share.jpg" />
+    <meta name="referrer" content="no-referrer" />
+    <script>
+      try {
+        const light = localStorage.getItem('komiku-theme') === 'light';
+        document.documentElement.classList.toggle('light', light);
+        document.documentElement.style.colorScheme = light ? 'light' : 'dark';
+        const meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', light ? '#ffffff' : '#0d0d0f');
+      } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>

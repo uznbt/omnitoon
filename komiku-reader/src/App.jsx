@@ -1,0 +1,206 @@
+import { Routes, Route, useLocation, useNavigate, Link } from 'react-router-dom';
+import { createContext, lazy, Suspense, useEffect, useLayoutEffect, useState } from 'react';
+import Navbar from './components/Navbar';
+import MobileNav from './components/MobileNav';
+import SideRail from './components/SideRail';
+import { isLocalServer, isNativeShell } from './lib/mobileApp';
+import { readHomeCache } from './lib/homeCache';
+
+import AgeGate from './components/AgeGate';
+
+// Lazy load pages agar tidak berat di HP saat pertama kali buka
+const Home = lazy(() => import('./pages/Home'));
+const MangaDetail = lazy(() => import('./pages/MangaDetail'));
+const Reader = lazy(() => import('./pages/Reader'));
+const NotFound = lazy(() => import('./pages/NotFound'));
+const Bookmark = lazy(() => import('./pages/Bookmark'));
+const SearchMobile = lazy(() => import('./pages/SearchMobile'));
+const Downloads = lazy(() => import('./pages/Downloads'));
+const DownloadApp = lazy(() => import('./pages/DownloadApp'));
+
+const PageLoader = () => (
+  <div className="page-loader">
+    <p className="kicker">Omnitoon</p>
+    <p>Menyiapkan rak baca...</p>
+  </div>
+);
+
+// Rail state lives here so expanding or collapsing it never re-renders the
+// route tree (Home carries hundreds of cards).
+function RailChrome() {
+  const [railCollapsed, setRailCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem('omnitoon_rail_collapsed_v2') === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  useLayoutEffect(() => {
+    document.documentElement.classList.toggle('rail-collapsed', railCollapsed);
+    try {
+      localStorage.setItem('omnitoon_rail_collapsed_v2', railCollapsed ? '1' : '0');
+    } catch {
+      /* localStorage can be unavailable; the rail still works for this session. */
+    }
+  }, [railCollapsed]);
+
+  return (
+    <>
+      <SideRail />
+      <Navbar
+        railCollapsed={railCollapsed}
+        onToggleRail={() => setRailCollapsed((value) => !value)}
+      />
+    </>
+  );
+}
+
+function SiteFooter() {
+  const native = isNativeShell();
+  const local = isLocalServer();
+
+  return (
+    <footer className="site-footer">
+      <div className="site-footer-inner">
+        <div>
+          <p className="footer-word">omni<span>toon</span></p>
+          <p className="footer-note">
+            Rak baca manga, manhwa, dan manhua berbahasa Indonesia. Katalog dikumpulkan dari sumber publik; hak cipta tetap milik penerbit dan kreatornya.
+          </p>
+        </div>
+        <div>
+          <nav className="footer-links" aria-label="Tautan footer">
+            <Link to="/pustaka">Pustaka</Link>
+            <Link to="/cari">Cari</Link>
+            <Link to="/bookmark">Koleksi</Link>
+            {!native && local && <Link to="/download">Aplikasi Android</Link>}
+            <Link to="/?mobile_view=settings">Pengaturan</Link>
+          </nav>
+        </div>
+      </div>
+    </footer>
+  );
+}
+
+// Scroll to top on every page navigation
+function ScrollToTop() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+  }, [pathname]);
+  return null;
+}
+
+// Global keyboard shortcuts
+function GlobalShortcuts() {
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      // Cek apakah shortcut pencarian ditekan: '/' atau 'Ctrl+F' / 'Cmd+F'
+      const isSearchShortcut = e.key === '/' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f');
+
+      if (isSearchShortcut && !location.pathname.startsWith('/read')) {
+        e.preventDefault();
+        if (window.innerWidth >= 1024) {
+          const desktopInput = document.getElementById('search-input-desktop');
+          if (desktopInput) {
+            desktopInput.focus();
+            desktopInput.select();
+          }
+        } else if (window.innerWidth >= 768) {
+          const searchBtn = document.getElementById('search-toggle-btn');
+          if (searchBtn) {
+            searchBtn.click();
+            setTimeout(() => {
+              const tabletInput = document.getElementById('search-input-tablet');
+              if (tabletInput) {
+                tabletInput.focus();
+                tabletInput.select();
+              }
+            }, 50);
+          }
+        } else {
+          navigate('/cari');
+        }
+        return;
+      }
+
+      // Jangan trigger shortcut lain jika user sedang mengetik di input/textarea
+      if (['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) {
+        if (e.key === 'Escape') {
+          document.activeElement.blur();
+        }
+        return;
+      }
+
+      // ESC: Kembali
+      if (e.key === 'Escape') {
+        if (location.pathname !== '/') {
+          navigate(-1);
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [navigate, location]);
+
+  return null;
+}
+
+export const MangaCacheContext = createContext(null);
+
+function DeepLinkBridge() {
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    window.__omnitoonNavigate = (route) => navigate(route, { replace: true });
+    const pending = window.__omnitoonTakeDeepLink?.();
+    if (pending) navigate(pending, { replace: true });
+    return () => {
+      delete window.__omnitoonNavigate;
+    };
+  }, [navigate]);
+
+  return null;
+}
+
+export default function App() {
+  const location = useLocation();
+  const isReaderPage = location.pathname.startsWith('/read/');
+  const isDownloadPage = location.pathname === '/download';
+  const isBarePage = isReaderPage || isDownloadPage;
+
+  const [homeCache, setHomeCache] = useState(() => readHomeCache());
+  const [detailCache, setDetailCache] = useState({});
+
+  return (
+    <MangaCacheContext.Provider value={{ homeCache, setHomeCache, detailCache, setDetailCache }}>
+      <div className={`app ${isBarePage ? 'p-0' : 'desktop-shell pt-[61px] md:pt-[65px] pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0'}`}>
+        {!isDownloadPage && <AgeGate />}
+        <ScrollToTop />
+        <DeepLinkBridge />
+        <GlobalShortcuts />
+        {!isBarePage && <RailChrome />}
+        <Suspense fallback={<PageLoader />}>
+          <Routes>
+            <Route path="/" element={<Home />} />
+            <Route path="/pustaka" element={<Home />} />
+            <Route path="/bookmark" element={<Bookmark />} />
+            <Route path="/cari" element={<SearchMobile />} />
+            <Route path="/unduhan" element={<Downloads />} />
+            <Route path="/download" element={<DownloadApp />} />
+            <Route path="/manga/:slug" element={<MangaDetail />} />
+            <Route path="/read/:slug/:chapterUrl" element={<Reader />} />
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+        </Suspense>
+        {!isBarePage && <SiteFooter />}
+        {!isBarePage && <MobileNav />}
+      </div>
+    </MangaCacheContext.Provider>
+  )
+}

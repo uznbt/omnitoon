@@ -1,0 +1,315 @@
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::mpsc;
+use std::sync::Arc;
+use std::sync::Mutex;
+use std::time::Duration;
+
+use omnitoon::CoreConfig;
+use tauri::{Manager, RunEvent};
+use tokio::sync::oneshot;
+
+#[cfg(not(target_os = "android"))]
+mod tunnel;
+
+struct ServerState {
+    shutdown: Mutex<Option<oneshot::Sender<()>>>,
+    thread: Mutex<Option<std::thread::JoinHandle<()>>>,
+}
+
+/// Fixed loopback port so the webview origin (and its localStorage) survives
+/// restarts. Port 0 is used only when this one cannot be bound.
+const PREFERRED_PORT: u16 = 47821;
+
+async fn bind_loopback(port: u16) -> std::io::Result<tokio::net::TcpListener> {
+    match tokio::net::TcpListener::bind(("127.0.0.1", port)).await {
+        Ok(listener) => Ok(listener),
+        Err(_) => tokio::net::TcpListener::bind(("127.0.0.1", 0)).await,
+    }
+}
+
+/// The built frontend lives next to `src-tauri` during development and in
+/// `$RESOURCE/dist` after bundling. Keep both paths working.
+fn resolve_dist_dir(app: &tauri::AppHandle) -> PathBuf {
+    if let Ok(resource) = app
+        .path()
+        .resolve("dist", tauri::path::BaseDirectory::Resource)
+    {
+        if resource.join("index.html").is_file() {
+            return resource;
+        }
+    }
+    // Portable Windows builds ship `dist` next to the executable.
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            let candidate = dir.join("dist");
+            if candidate.join("index.html").is_file() {
+                return candidate;
+            }
+        }
+    }
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .map(|frontend| frontend.join("dist"))
+        .unwrap_or_else(|| PathBuf::from("dist"))
+}
+
+/// Android (and bundled desktop builds) keep the frontend inside the app
+/// binary, unreachable through `tokio::fs`. Expose the embedded files to the
+/// HTTP core so the loopback origin keeps working on every platform.
+fn embedded_assets(app: &tauri::AppHandle) -> omnitoon::util::AssetProvider {
+    let resolver = app.asset_resolver();
+    // `Assets::iter` hands back the raw brotli-compressed payload stored in
+    // the binary. Reading through `get` decompresses it, which is what the
+    // loopback HTTP server (and the WebView) expects.
+    let paths: Vec<String> = resolver
+        .iter()
+        .map(|(path, _)| path.trim_start_matches('/').to_string())
+        .collect();
+    let mut files = HashMap::new();
+    for path in paths {
+        if let Some(asset) = resolver.get(path.clone()) {
+            files.insert(path, asset.bytes);
+        }
+    }
+    let files = Arc::new(files);
+    Arc::new(move |path: &str| files.get(path.trim_start_matches('/')).cloned())
+}
+
+/// The compressed catalog travels inside desktop binaries so the packages work
+/// on a clean machine without a separate `play.db.omz` download. Android keeps
+/// its own copy in the APK and seeds it from the core crate instead.
+#[cfg(not(target_os = "android"))]
+const CATALOG: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../play.db.omz"));
+
+#[cfg(not(target_os = "android"))]
+fn seed_only_requested() -> bool {
+    std::env::var_os("OMNITOON_SEED_ONLY").is_some()
+        || std::env::args().any(|arg| arg == "--seed-only")
+}
+
+fn start_core(app: &tauri::App) -> Result<u16, String> {
+    let data_dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|err| format!("gagal menentukan folder data: {err}"))?;
+    let dist_dir = resolve_dist_dir(app.handle());
+    let assets = embedded_assets(app.handle());
+    // Android recreates the activity after the task is swiped. The new
+    // activity cannot rebuild the Tauri window, so Kotlin reads this file and
+    // attaches a plain WebView to the still-running core instead.
+    #[cfg(target_os = "android")]
+    let port_file = data_dir.join("core.port");
+
+    let config = CoreConfig {
+        base_dir: Some(data_dir),
+        dist_dir: Some(dist_dir),
+        assets: Some(assets),
+        #[cfg(not(target_os = "android"))]
+        catalog: Some(CATALOG),
+        ..Default::default()
+    };
+    omnitoon::init(config)?;
+
+    let (port_tx, port_rx) = mpsc::sync_channel::<Result<u16, String>>(1);
+    let (shutdown_tx, shutdown_rx) = oneshot::channel::<()>();
+
+    let thread = std::thread::Builder::new()
+        .name("omnitoon-core".to_string())
+        .spawn(move || {
+            let runtime = match tokio::runtime::Builder::new_multi_thread()
+                .enable_all()
+                .build()
+            {
+                Ok(runtime) => runtime,
+                Err(err) => {
+                    let _ = port_tx.send(Err(format!("gagal membuat runtime: {err}")));
+                    return;
+                }
+            };
+
+            runtime.block_on(async move {
+                omnitoon::start_background_tasks();
+
+                // A stable origin keeps WebView localStorage (bookmarks,
+                // history, theme) alive between launches. Fall back to a
+                // random port only when the preferred one is taken.
+                let listener = match bind_loopback(PREFERRED_PORT).await {
+                    Ok(listener) => listener,
+                    Err(err) => {
+                        let _ = port_tx.send(Err(format!("gagal bind loopback: {err}")));
+                        return;
+                    }
+                };
+                let port = match listener.local_addr() {
+                    Ok(addr) => addr.port(),
+                    Err(err) => {
+                        let _ = port_tx.send(Err(format!("gagal membaca port: {err}")));
+                        return;
+                    }
+                };
+                #[cfg(target_os = "android")]
+                let _ = std::fs::write(&port_file, port.to_string());
+                let _ = port_tx.send(Ok(port));
+
+                // The core is also a tunnel origin. Cloudflare ingress points
+                // at http://127.0.0.1:8080 while the WebView keeps the stable
+                // 47821 origin. Both listeners share the same router. On
+                // desktop the extra listener lets a local cloudflared serve the
+                // same catalog for `omnitoon.my.id`.
+                let node_listener = match tokio::net::TcpListener::bind(("127.0.0.1", 8080)).await {
+                    Ok(listener) => Some(listener),
+                    Err(err) => {
+                        eprintln!("[OMNITOON] Port 8080 untuk tunnel tidak tersedia: {err}");
+                        None
+                    }
+                };
+
+                let server =
+                    axum::serve(listener, omnitoon::router()).with_graceful_shutdown(async move {
+                        let _ = shutdown_rx.await;
+                    });
+
+                match node_listener {
+                    Some(node_listener) => {
+                        let node_server = axum::serve(node_listener, omnitoon::router());
+                        tokio::select! {
+                            result = server => {
+                                if let Err(err) = result {
+                                    eprintln!("[OMNITOON] Server error: {err}");
+                                }
+                            }
+                            result = node_server => {
+                                if let Err(err) = result {
+                                    eprintln!("[OMNITOON] Node server error: {err}");
+                                }
+                            }
+                        }
+                    }
+                    None => {
+                        if let Err(err) = server.await {
+                            eprintln!("[OMNITOON] Server error: {err}");
+                        }
+                    }
+                }
+            });
+        })
+        .map_err(|err| format!("gagal membuat thread core: {err}"))?;
+
+    let port = match port_rx.recv_timeout(Duration::from_secs(10)) {
+        Ok(Ok(port)) => port,
+        Ok(Err(err)) => {
+            let _ = shutdown_tx.send(());
+            let _ = thread.join();
+            return Err(err);
+        }
+        Err(_) => {
+            let _ = shutdown_tx.send(());
+            let _ = thread.join();
+            return Err("core tidak siap dalam 10 detik".to_string());
+        }
+    };
+
+    app.manage(ServerState {
+        shutdown: Mutex::new(Some(shutdown_tx)),
+        thread: Mutex::new(Some(thread)),
+    });
+    Ok(port)
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    // Headless hook used by CI and by users who want to pre-seed the catalog
+    // before launching the GUI for the first time.
+    #[cfg(not(target_os = "android"))]
+    if seed_only_requested() {
+        let base = std::env::var_os("OMNITOON_BASE_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("."));
+        if let Err(err) = omnitoon::init(CoreConfig {
+            base_dir: Some(base),
+            catalog: Some(CATALOG),
+            ..Default::default()
+        }) {
+            eprintln!("[OMNITOON] {err}");
+            std::process::exit(1);
+        }
+        return;
+    }
+
+    let builder = tauri::Builder::default();
+
+    #[cfg(not(target_os = "android"))]
+    let builder = builder
+        .manage(tunnel::TunnelState::default())
+        .invoke_handler(tauri::generate_handler![
+            tunnel::tunnel_status,
+            tunnel::unlock_tunnel,
+            tunnel::lock_tunnel,
+            tunnel::set_tunnel_enabled,
+        ]);
+
+    builder
+        .setup(|app| {
+            let port = start_core(app).map_err(std::io::Error::other)?;
+            let window = app
+                .get_webview_window("main")
+                .ok_or_else(|| std::io::Error::other("window utama tidak ditemukan"))?;
+            let url = format!("http://127.0.0.1:{port}/");
+            window.navigate(url.parse()?)?;
+            window.show()?;
+
+            // The window config already points at the preferred loopback
+            // origin, but the core can fall back to a random port. Keep
+            // nudging the WebView until it is on the port the core bound.
+            let retry_window = window.clone();
+            let target = url.clone();
+            std::thread::spawn(move || {
+                for _ in 0..6 {
+                    std::thread::sleep(Duration::from_millis(400));
+                    let current = retry_window
+                        .url()
+                        .map(|value| value.to_string())
+                        .unwrap_or_default();
+                    if current.starts_with(&target) {
+                        return;
+                    }
+                    let _ = retry_window.navigate(target.parse().unwrap());
+                }
+            });
+            Ok(())
+        })
+        .build(tauri::generate_context!())
+        .expect("gagal menjalankan Omnitoon")
+        .run(|app, event| {
+            #[cfg(target_os = "android")]
+            if let RunEvent::ExitRequested { api, .. } = &event {
+                // NodeService keeps the process alive after the task is swiped
+                // away. Prevent the Tauri loop and the loopback core from
+                // shutting down with the activity, otherwise the phone stops
+                // serving the tunnel while the foreground service still runs.
+                api.prevent_exit();
+                return;
+            }
+
+            #[cfg(not(target_os = "android"))]
+            if matches!(&event, RunEvent::ExitRequested { .. } | RunEvent::Exit) {
+                if let Some(state) = app.try_state::<tunnel::TunnelState>() {
+                    tunnel::shutdown(&state);
+                }
+            }
+
+            if matches!(&event, RunEvent::ExitRequested { .. } | RunEvent::Exit) {
+                if let Some(state) = app.try_state::<ServerState>() {
+                    if let Some(tx) = state.shutdown.lock().unwrap().take() {
+                        let _ = tx.send(());
+                    }
+                    if matches!(&event, RunEvent::Exit) {
+                        if let Some(thread) = state.thread.lock().unwrap().take() {
+                            let _ = thread.join();
+                        }
+                    }
+                }
+            }
+        });
+}

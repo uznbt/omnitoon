@@ -1,0 +1,790 @@
+/* Home layout: content-first shelves, poster hero, and compact section chrome. */
+
+.home-main {
+  --home-gutter: 0.875rem;
+  width: 100%;
+  max-width: 1180px;
+}
+
+.home-hero {
+  position: relative;
+  display: flex;
+  min-height: 340px;
+  align-items: flex-end;
+  overflow: hidden;
+  margin-bottom: 1.9rem;
+  border-radius: var(--ui-radius-xl);
+  background: #131316;
+  isolation: isolate;
+}
+
+.home-hero-media {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+
+.home-hero-media img {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 14%;
+  transition: transform 0.35s ease;
+}
+
+.home-hero:hover .home-hero-media img {
+  transform: scale(1.025);
+}
+
+.home-hero-scrim {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(180deg, rgba(8, 8, 10, 0) 24%, rgba(8, 8, 10, 0.42) 58%, rgba(8, 8, 10, 0.9) 100%),
+    linear-gradient(90deg, rgba(8, 8, 10, 0.55) 0%, rgba(8, 8, 10, 0) 72%);
+}
+
+.home-hero-copy {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 40rem;
+  padding: 1.15rem 1.15rem 1.25rem;
+  color: #fff;
+}
+
+.home-hero-kicker {
+  color: #ffd0c0;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.home-hero-title {
+  margin-top: 0.35rem;
+  color: #fff;
+  font-size: clamp(1.7rem, 6.4vw, 2.7rem);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1.02;
+  text-wrap: balance;
+}
+
+.home-hero-meta {
+  margin-top: 0.45rem;
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+.home-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+  margin-top: 1rem;
+}
+
+.home-hero-actions .btn-primary {
+  min-height: 2.75rem;
+  padding: 0 1.1rem;
+}
+
+.home-hero-save {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0 0.95rem;
+  border: 1px solid rgba(255, 255, 255, 0.48);
+  border-radius: var(--ui-radius-sm);
+  background: rgba(8, 8, 10, 0.34);
+  color: #fff;
+  font-size: 0.78rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.home-hero-save:hover {
+  border-color: rgba(255, 255, 255, 0.8);
+  background: rgba(8, 8, 10, 0.52);
+}
+
+.home-hero-save svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.home-hero-save:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.home-hero-skeleton {
+  display: flex;
+  width: 100%;
+  min-height: 340px;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 0.6rem;
+  padding: 1.15rem;
+}
+
+.home-hero-skeleton span {
+  display: block;
+  height: 0.8rem;
+  border-radius: var(--ui-radius-xs);
+}
+
+.home-hero-skeleton span:first-child { width: 7rem; }
+.home-hero-skeleton span:nth-child(2) { width: min(22rem, 84%); height: 2.2rem; }
+.home-hero-skeleton span:last-child { width: 9rem; }
+
+/* Section surfaces sit on the page instead of being boxed by rules. */
+.home-main .home-sections:not(.hidden) {
+  display: flex;
+  flex-direction: column;
+  gap: 1.85rem;
+}
+
+.home-main .home-sections > * {
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+}
+
+.home-main .home-sections > * { order: 60; }
+.home-main .home-feed { order: 10; }
+.home-main .home-ranking { order: 20; }
+.home-main .home-rec { order: 30; }
+.home-main #baru-ditambahkan { order: 40; }
+.home-main #genre-index { order: 50; }
+
+.home-main .home-sections .section-head,
+.home-main .home-sections .feed-head {
+  margin-bottom: 0.9rem;
+  padding-top: 0;
+  border-top: 0;
+  align-items: center;
+}
+
+.home-main .home-sections .section-head::before,
+.home-main .home-sections .feed-head::before {
+  display: none;
+}
+
+.home-main .home-sections .section-head .kicker {
+  display: none;
+}
+
+.home-main .home-sections .section-head h2,
+.home-main .home-sections .feed-title {
+  font-size: 1.32rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+
+.home-main .home-sections .feed-head-row {
+  flex-direction: row;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.9rem;
+}
+
+.home-main .home-sections .feed-sub {
+  margin-top: 0.2rem;
+  font-size: 0.8rem;
+}
+
+.home-main .home-sections .section-link {
+  padding: 0;
+  border-bottom: 0;
+  color: var(--ui-muted);
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.home-main .home-sections .section-link:hover {
+  color: var(--ui-accent);
+}
+
+/* The personal shelf keeps the same flat heading as the rest of the feed. */
+.home-main #library-section .section-head {
+  margin-bottom: 0.9rem;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.home-main #library-section .section-head::before { display: none; }
+.home-main #library-section .section-head h2 {
+  font-size: 1.32rem;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1.1;
+}
+
+.home-main .manga-rail {
+  gap: 0.85rem;
+}
+
+.home-main .manga-rail > .manga-tile {
+  width: clamp(142px, 42vw, 188px);
+}
+
+.home-main .home-feed .manga-rail > .manga-tile {
+  width: clamp(152px, 44vw, 196px);
+}
+
+.home-main .home-sections .manga-tile-cover {
+  border: 0;
+  border-radius: var(--ui-radius);
+}
+
+.home-main .home-sections .manga-tile-body {
+  padding-top: 0.6rem;
+}
+
+.home-main .home-sections .manga-tile-title {
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.home-main .home-sections .manga-tile-foot {
+  border-top: 0;
+  padding-top: 0.25rem;
+}
+
+.home-main .home-sections .manga-tile-foot-text {
+  font-size: 0.68rem;
+}
+
+/* Ranking becomes a poster shelf with a real rank badge on each cover. */
+.home-main .home-ranking #ranking-section {
+  display: flex !important;
+  gap: 0.8rem;
+  margin-inline: calc(var(--home-gutter) * -1);
+  padding: 0 var(--home-gutter) 0.4rem;
+  overflow-x: auto;
+  scroll-padding-inline: var(--home-gutter);
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+.home-main .home-ranking #ranking-section::-webkit-scrollbar { display: none; }
+
+.home-main .home-ranking #ranking-section > a {
+  position: relative;
+  display: flex !important;
+  width: clamp(132px, 38vw, 168px);
+  min-height: 0;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0;
+  background: transparent !important;
+  scroll-snap-align: start;
+}
+
+.home-main .home-ranking #ranking-section > a .ranking-rank {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: 0;
+  display: flex;
+  width: 1.7rem;
+  height: 1.7rem;
+  margin: 0;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: var(--ui-radius) 0 50% 0;
+  background: color-mix(in srgb, var(--ui-bg) 90%, transparent);
+  color: var(--ui-text);
+  font-family: "Manrope", sans-serif;
+  font-size: 0.74rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  line-height: 1;
+  text-align: center;
+}
+
+.home-main .home-ranking #ranking-section > a .ranking-rank.is-top {
+  border-color: transparent;
+  background: var(--ui-accent);
+  color: var(--ui-accent-ink);
+}
+
+.home-main .home-ranking #ranking-section > a .ranking-cover {
+  width: 100% !important;
+  height: auto !important;
+  flex: none !important;
+  aspect-ratio: 3 / 4;
+  border: 0;
+  border-radius: var(--ui-radius);
+}
+
+.home-main .home-ranking #ranking-section > a .ranking-badge {
+  justify-content: flex-end;
+}
+
+.home-main .home-ranking #ranking-section > a .ranking-badge .tile-color {
+  border-radius: 0 0 0 50%;
+}
+
+.home-main .home-ranking #ranking-section > a .ranking-badge .cover-origin {
+  width: 0.9rem;
+  min-width: 0.9rem;
+  height: 0.9rem;
+}
+
+
+
+.home-main .home-ranking #ranking-section > a .ranking-body {
+  padding: 0.6rem 0 0 !important;
+}
+
+.home-main .home-ranking #ranking-section > a .ranking-title {
+  min-height: 2.6em;
+  font-size: 0.8rem !important;
+  font-weight: 700 !important;
+  line-height: 1.3 !important;
+}
+
+.home-main .home-ranking #ranking-section > a .ranking-foot {
+  margin-top: 0.2rem;
+}
+
+.home-main .home-ranking #ranking-section > a .ranking-chapter {
+  font-size: 0.65rem;
+}
+
+.home-main .home-ranking #ranking-section > a .ranking-inline-meta,
+.home-main .home-ranking #ranking-section > a .ranking-meta {
+  display: none !important;
+}
+
+@media (min-width: 640px) {
+  .home-main { --home-gutter: 1.5rem; }
+  .home-main .home-sections { gap: 2.4rem; }
+  .home-main .home-sections .section-head h2,
+  .home-main .home-sections .feed-title { font-size: 1.5rem; }
+}
+
+@media (min-width: 768px) {
+  .home-hero { min-height: 360px; }
+  .home-hero-media { inset: 0 0 0 auto; width: 62%; -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 22%); mask-image: linear-gradient(90deg, transparent 0%, #000 22%); }
+  .home-hero-scrim {
+    background:
+      linear-gradient(90deg, #131316 0%, rgba(19, 19, 22, 0.96) 30%, rgba(19, 19, 22, 0.55) 52%, rgba(19, 19, 22, 0) 78%),
+      linear-gradient(0deg, rgba(19, 19, 22, 0.55) 0%, rgba(19, 19, 22, 0) 55%);
+  }
+  .home-hero-copy {
+    max-width: 31rem;
+    padding: 2rem;
+  }
+  .home-hero-title { font-size: clamp(1.9rem, 3.6vw, 2.6rem); }
+}
+
+@media (min-width: 900px) {
+  .home-hero { min-height: 400px; }
+  .home-hero-copy { padding: 2.5rem; }
+  .home-hero-title { font-size: clamp(2.1rem, 3.2vw, 2.9rem); }
+  .home-main .home-ranking #ranking-section > a { width: 180px; }
+}
+
+@media (max-width: 639px) {
+  .home-main .home-hero { min-height: 300px; }
+  .home-main .home-sections > .home-feed { order: -10; }
+  .home-main .home-sections .section-count { display: none; }
+
+  /* Dua tombol hero sejajar, sama lebar, isi terpusat. */
+  .home-main .home-hero-actions {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.55rem;
+    margin-top: 1.1rem;
+  }
+
+  .home-main .home-hero-actions .btn-primary,
+  .home-main .home-hero-actions .home-hero-save {
+    width: 100%;
+    min-height: 2.6rem;
+    justify-content: center;
+    padding: 0 0.6rem;
+    text-align: center;
+  }
+
+  .home-main .home-hero-kicker {
+    font-size: 0.62rem;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    line-height: 1.4;
+    text-transform: uppercase;
+  }
+
+  .home-main .home-hero-meta {
+    font-size: 0.72rem;
+    line-height: 1.45;
+  }
+  /* Phone cards run three-and-a-half up, closer to a comic shelf. */
+  .home-main .home-sections .manga-rail > .manga-tile,
+  .home-main .home-feed .manga-rail > .manga-tile { width: clamp(88px, 23vw, 116px); }
+  .home-main .home-ranking #ranking-section > a { width: clamp(86px, 23vw, 116px); }
+  .home-main .home-sections .manga-rail { gap: 0.6rem; }
+  .home-main .home-sections .manga-tile-title { font-size: 0.74rem; }
+  .home-main .home-sections .manga-tile-desc { font-size: 0.62rem; }
+  .home-main .home-sections .manga-tile-foot-text { font-size: 0.62rem; }
+}
+
+@media (max-width: 479px) {
+  .home-main #baru-ditambahkan .manga-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1rem 0.55rem;
+  }
+  .home-main #baru-ditambahkan .manga-tile-title { font-size: 0.74rem; }
+  .home-main #baru-ditambahkan .manga-tile-desc { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-hero-media img { transition: none; }
+  .home-hero:hover .home-hero-media img { transform: none; }
+}
+
+/* ── Desktop front page ─────────────────────────────────────────────
+   Wide screens get an editorial spread instead of a stretched phone feed:
+   a lead story with a real art plate, then a 12-column front page where the
+   update grid and the ranking index sit side by side. The genre shelves that
+   run as rails on phones collapse into one tabbed browser here. */
+.home-hero-desc,
+.home-genre-browser { display: none; }
+
+@media (min-width: 1024px) {
+  .home-main {
+    --home-gutter: 1.5rem;
+    max-width: 1320px;
+  }
+
+  .home-main .home-hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
+    grid-template-rows: minmax(0, 1fr);
+    height: clamp(360px, 29vw, 430px);
+    min-height: 0;
+    align-items: stretch;
+    margin-bottom: 2.5rem;
+    border: 1px solid var(--ui-line);
+    border-radius: var(--ui-radius-lg);
+    background: var(--ui-surface);
+  }
+
+  .home-main .home-hero-media {
+    position: relative;
+    inset: auto;
+    order: 2;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+    border-left: 1px solid var(--ui-line);
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+
+  .home-main .home-hero-media img {
+    height: 100%;
+    object-position: center 22%;
+  }
+
+  .home-main .home-hero:hover .home-hero-media img { transform: scale(1.015); }
+  .home-main .home-hero-scrim { display: none; }
+
+  .home-main .home-hero-copy {
+    display: flex;
+    order: 1;
+    max-width: none;
+    min-height: 0;
+    flex-direction: column;
+    justify-content: center;
+    padding: clamp(2rem, 3.2vw, 3.25rem);
+    color: var(--ui-text);
+  }
+
+  .home-main .home-hero-kicker {
+    color: var(--ui-accent);
+    font-size: 0.68rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+
+  .home-main .home-hero-title {
+    display: -webkit-box;
+    max-width: 15ch;
+    overflow: hidden;
+    margin-top: 0.75rem;
+    color: var(--ui-text);
+    font-size: clamp(2.4rem, 3.4vw, 3.55rem);
+    line-height: 0.98;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+  }
+
+  .home-main .home-hero-meta {
+    margin-top: 0.95rem;
+    color: var(--ui-muted);
+    font-size: 0.78rem;
+  }
+
+  .home-main .home-hero-desc {
+    display: block;
+    max-width: 42ch;
+    margin-top: 1.25rem;
+    padding-top: 0.95rem;
+    border-top: 1px solid var(--ui-line-soft);
+    color: var(--ui-muted);
+    font-size: 0.82rem;
+    line-height: 1.6;
+  }
+
+  .home-main .home-hero-actions { margin-top: 1.65rem; }
+
+  .home-main .home-hero-save {
+    border-color: var(--ui-line);
+    background: transparent;
+    color: var(--ui-text);
+  }
+
+  .home-main .home-hero-save:hover {
+    border-color: var(--ui-accent);
+    background: var(--ui-accent-soft);
+  }
+
+  .home-main .home-hero-skeleton {
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+  }
+
+  .home-main .home-sections:not(.hidden) {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 2.6rem 1.75rem;
+    align-items: start;
+  }
+
+  .home-main .home-sections > * {
+    grid-column: 1 / -1;
+    order: 80;
+    margin: 0 !important;
+  }
+
+  .home-main .home-sections > .home-feed { grid-column: 1 / 9; order: 10; }
+  .home-main .home-sections > .home-ranking { grid-column: 9 / 13; order: 20; }
+  .home-main .home-sections > #baru-ditambahkan { grid-column: 1 / 9; order: 30; }
+  .home-main .home-sections > #genre-index {
+    grid-column: 9 / 13;
+    order: 40;
+    padding-left: 1.6rem;
+    border-left: 1px solid var(--ui-line);
+  }
+  .home-main .home-sections > .home-rec { order: 50; }
+  .home-main .home-sections > .home-genre-browser { order: 60; }
+  .home-main .home-sections > .home-genre-shelf { display: none; }
+
+  /* Update feed: a poster grid, not a sideways rail. */
+  .home-main .home-feed .manga-rail {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1.6rem 1rem;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+    scroll-snap-type: none;
+  }
+
+  .home-main .home-feed .manga-rail > .manga-tile { width: auto; }
+  .home-main .home-feed .manga-rail > .manga-tile:nth-child(n + 9) { display: none; }
+
+  /* Ranking keeps the poster shelf from phones, but as a two-column grid so
+     the number sits on the cover instead of turning the section into rows. */
+  .home-main .home-ranking {
+    min-width: 0;
+    padding-left: 1.6rem;
+    border-left: 1px solid var(--ui-line);
+  }
+
+  .home-main .home-ranking .section-head { margin-bottom: 0.75rem; }
+  .home-main .home-ranking .segmented { margin-bottom: 0.85rem; }
+
+  .home-main .home-ranking #ranking-section {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 1.15rem 0.85rem;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    scroll-snap-type: none;
+  }
+
+  .home-main .home-ranking #ranking-section > a {
+    width: auto !important;
+    min-width: 0;
+  }
+
+  .home-main .home-ranking #ranking-section > a:nth-child(n + 9) { display: none !important; }
+
+  .home-main .home-ranking #ranking-section > a .ranking-rank {
+    top: 0;
+    left: 0;
+    width: 1.55rem;
+    height: 1.55rem;
+    border-radius: var(--ui-radius-sm) 0 50% 0;
+    font-size: 0.68rem;
+  }
+
+  .home-main .home-ranking #ranking-section > a .ranking-cover {
+    aspect-ratio: 3 / 4;
+    border-radius: var(--ui-radius-sm);
+  }
+
+  .home-main .home-ranking #ranking-section > a .ranking-body {
+    min-width: 0;
+    padding: 0.5rem 0 0 !important;
+  }
+
+  .home-main .home-ranking #ranking-section > a .ranking-title {
+    font-size: 0.78rem !important;
+    line-height: 1.3 !important;
+  }
+
+  /* Genre index: flat rows, numbered like a magazine contents page. */
+  .home-main #genre-index .genre-index {
+    grid-template-columns: 1fr;
+    gap: 0;
+    border-top: 1px solid var(--ui-line-soft);
+  }
+
+  .home-main #genre-index .genre-index-item {
+    grid-template-columns: 2.1rem minmax(0, 1fr) auto;
+    min-height: 2.6rem;
+    padding: 0.55rem 0;
+    border: 0;
+    border-bottom: 1px solid var(--ui-line-soft);
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .home-main #genre-index .genre-index-no {
+    display: block;
+    color: var(--ui-muted);
+    font-size: 0.62rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .home-main #genre-index .genre-index-item:hover {
+    border-color: transparent;
+    border-bottom-color: var(--ui-accent);
+    background: transparent;
+  }
+
+  /* New arrivals keep a four-across grid inside the left column. */
+  .home-main #baru-ditambahkan .manga-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1.6rem 1rem;
+  }
+
+  .home-main #baru-ditambahkan .manga-grid > .manga-tile:nth-child(n + 9) { display: none; }
+
+  /* Remaining shelves become one clean row instead of a scroll strip. */
+  .home-main .home-sections > div:not(.home-feed):not(.home-genre-browser):not(.home-genre-shelf) > .manga-rail {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 1.6rem 1rem;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+    scroll-snap-type: none;
+  }
+
+  .home-main .home-sections > div:not(.home-feed):not(.home-genre-browser):not(.home-genre-shelf) > .manga-rail > .manga-tile { width: auto; }
+
+  .home-main .home-sections > div:not(.home-feed):not(.home-genre-browser):not(.home-genre-shelf) > .manga-rail > .manga-tile:nth-child(n + 7) {
+    display: none;
+  }
+
+  /* One tabbed genre browser replaces thirteen stacked rails. */
+  .home-main .home-genre-browser { display: block; }
+
+  .home-main .home-genre-browser .genre-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.2rem 1.1rem;
+    margin-bottom: 1.2rem;
+    padding-bottom: 0.65rem;
+    border-bottom: 1px solid var(--ui-line);
+  }
+
+  .home-main .home-genre-browser .genre-tabs button {
+    padding: 0.2rem 0;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: transparent;
+    color: var(--ui-muted);
+    font-size: 0.76rem;
+    font-weight: 700;
+    line-height: 1.5;
+  }
+
+  .home-main .home-genre-browser .genre-tabs button:hover { color: var(--ui-text); }
+
+  .home-main .home-genre-browser .genre-tabs button[aria-selected="true"] {
+    color: var(--ui-accent);
+    border-bottom-color: var(--ui-accent);
+  }
+
+  .home-main .home-genre-browser .genre-browser-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 1.6rem 1rem;
+  }
+}
+
+@media (min-width: 1280px) {
+  .home-main #genre-index .genre-index-item { min-height: 3.1rem; }
+
+  /* Wide desktops fit a clean 3 × 3 ranking grid in the right column. */
+  .home-main .home-ranking #ranking-section {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 1.15rem 0.9rem;
+  }
+}
+
+@media (min-width: 1024px) and (max-width: 1279px) {
+  /* The right column is narrow here: keep the genre heading on one line. */
+  .home-main .home-sections > #genre-index .section-head { gap: 0.5rem; }
+  .home-main .home-sections > #genre-index .section-head h2 { font-size: 1.1rem; }
+  .home-main .home-sections > #genre-index .section-link { font-size: 0.68rem; }
+
+  .home-main .home-feed .manga-rail { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .home-main .home-feed .manga-rail > .manga-tile:nth-child(n + 7) { display: none; }
+
+  .home-main #baru-ditambahkan .manga-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .home-main #baru-ditambahkan .manga-grid > .manga-tile:nth-child(n + 7) { display: none; }
+
+  .home-main .home-sections > div:not(.home-feed):not(.home-genre-browser):not(.home-genre-shelf) > .manga-rail {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
+  .home-main .home-sections > div:not(.home-feed):not(.home-genre-browser):not(.home-genre-shelf) > .manga-rail > .manga-tile:nth-child(n + 6) {
+    display: none;
+  }
+
+  .home-main .home-genre-browser .genre-browser-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .home-main .home-genre-browser .genre-browser-grid > .manga-tile:nth-child(n + 6) { display: none; }
+}

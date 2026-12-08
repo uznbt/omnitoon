@@ -1,0 +1,1193 @@
+import { useState, useEffect, useRef, useCallback } from 'react';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
+import { ArrowLeft, ArrowRight, Loader2, Maximize, Minimize, ChevronLeft, ChevronRight, Download, Check, MoreVertical, X, Play, Pause, ExternalLink } from 'lucide-react';
+import { sourceFor } from '../lib/format';
+import { useReaderBack } from '../lib/navigation';
+
+const AUTO_SCROLL_SPEEDS = [30, 45, 60, 90, 120];
+const AUTO_SCROLL_LABELS = ['0.5x', '0.75x', '1x', '1.5x', '2x'];
+
+const historyUrl = (url) => {
+  let short = String(url || '');
+  if (short.includes('komiku.org/')) short = short.split('komiku.org/')[1];
+  return short.replace(/\/$/, '');
+};
+
+const chapterKey = (url) => {
+  const clean = String(url || '').split(/[?#]/)[0].replace(/\/+$/, '');
+  return clean.split('/').filter(Boolean).pop()?.toLowerCase() || '';
+};
+
+export default function Reader() {
+  const { slug, chapterUrl } = useParams();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const goBackToDetail = useReaderBack(slug);
+
+  const [mangaChapters, setMangaChapters] = useState([]);
+  const [loadedChapters, setLoadedChapters] = useState([]); // Array of { url, title, pages }
+  const [activeChapter, setActiveChapter] = useState(null); // { url, title }
+  const [loading, setLoading] = useState(true);
+  const [loadingNext, setLoadingNext] = useState(false);
+  const [error, setError] = useState(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isDownloading, setIsDownloading] = useState(false);
+  const [downloadElapsed, setDownloadElapsed] = useState(0);
+  const [savedDownloads, setSavedDownloads] = useState({});
+  const [downloadNote, setDownloadNote] = useState(null);
+  const noteTimerRef = useRef(null);
+  const [showMobileMenu, setShowMobileMenu] = useState(false);
+  const [isAutoScrolling, setIsAutoScrolling] = useState(false);
+  const [readProgress, setReadProgress] = useState(0);
+  const [autoScrollSpeedIndex, setAutoScrollSpeedIndex] = useState(() => {
+    const saved = parseInt(localStorage.getItem('komiku_autoscroll_speed') || '2', 10);
+    return Number.isInteger(saved) && saved >= 0 && saved < AUTO_SCROLL_SPEEDS.length ? saved : 2;
+  });
+  const observerTarget = useRef(null);
+  const wakeLockRef = useRef(null);
+  const videoRef = useRef(null);
+  const stageRef = useRef(null);
+  const pinchRef = useRef(null);
+  const zoomRef = useRef(1);
+  const readerBackHandlerRef = useRef(null);
+
+  const [mangaInfo, setMangaInfo] = useState(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/downloads')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled || !data) return;
+        const saved = {};
+        (data.downloads || []).forEach((item) => {
+          if (item.chapter_url) saved[item.chapter_url] = true;
+        });
+        setSavedDownloads(saved);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => () => {
+    if (noteTimerRef.current) window.clearTimeout(noteTimerRef.current);
+  }, []);
+
+  const flashDownloadNote = useCallback((message, tone = 'ok', holdMs = 4000) => {
+    if (noteTimerRef.current) window.clearTimeout(noteTimerRef.current);
+    setDownloadNote({ message, tone });
+    if (holdMs > 0) {
+      noteTimerRef.current = window.setTimeout(() => setDownloadNote(null), holdMs);
+    }
+  }, []);
+
+  // A chapter can take a while (one request per page), so show a live counter
+  // instead of leaving the sheet looking frozen.
+  useEffect(() => {
+    if (!isDownloading) {
+      setDownloadElapsed(0);
+      return undefined;
+    }
+    const started = Date.now();
+    const timer = window.setInterval(() => {
+      setDownloadElapsed(Math.floor((Date.now() - started) / 1000));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [isDownloading]);
+
+  const normalizeUrl = (u) => u.replace(/\/$/, '');
+  let currentChapterIndex = -1;
+  if (mangaChapters.length > 0 && activeChapter) {
+    const activeUrl = activeChapter.url;
+    currentChapterIndex = mangaChapters.findIndex(
+      (c) => normalizeUrl(c.url) === normalizeUrl(activeUrl) || normalizeUrl(decodeURIComponent(activeUrl)) === normalizeUrl(c.url)
+    );
+  }
+  const prevChapter = currentChapterIndex > 0 ? mangaChapters[currentChapterIndex - 1] : null;
+  const nextChapter = currentChapterIndex >= 0 && currentChapterIndex < mangaChapters.length - 1 ? mangaChapters[currentChapterIndex + 1] : null;
+
+  const handleNavigateChapter = (chapter) => {
+    if (!chapter) return;
+    setIsAutoScrolling(false);
+    const urlPart = chapter.url.split('/').filter(Boolean).pop();
+    // Replace instead of push: pindah chapter bukan halaman baru. Kalau
+    // di-push, tombol kembali HP akan berjalan mundur lewat chapter lama.
+    navigate(`/read/${encodeURIComponent(slug)}/${urlPart}`, { replace: true, state: location.state });
+  };
+
+  const toggleAutoScroll = useCallback(() => {
+    setIsAutoScrolling(prev => !prev);
+  }, []);
+
+  const selectAutoScrollSpeed = useCallback((index) => {
+    setAutoScrollSpeedIndex(index);
+    localStorage.setItem('komiku_autoscroll_speed', String(index));
+  }, []);
+
+  const cycleAutoScrollSpeed = useCallback(() => {
+    setAutoScrollSpeedIndex(prev => {
+      const next = (prev + 1) % AUTO_SCROLL_SPEEDS.length;
+      localStorage.setItem('komiku_autoscroll_speed', String(next));
+      return next;
+    });
+  }, []);
+
+  const toggleFullscreen = () => {
+    // Android WebView does not implement the Fullscreen API. The native shell
+    // exposes an immersive-mode bridge instead.
+    const nativeBridge = window.OmnitoonNative;
+    if (nativeBridge && typeof nativeBridge.setImmersive === 'function') {
+      const next = !isFullscreen;
+      nativeBridge.setImmersive(next);
+      setIsFullscreen(next);
+      setShowNav(!next);
+      return;
+    }
+
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen().then(() => {
+        setIsFullscreen(true);
+        setShowNav(false);
+      }).catch(err => {
+        console.error(`Error attempting to enable fullscreen: ${err.message}`);
+      });
+    } else {
+      if (document.exitFullscreen) {
+        document.exitFullscreen().then(() => {
+          setIsFullscreen(false);
+          setShowNav(true);
+        });
+      }
+    }
+  };
+
+  // Keep the latest back behaviour available to the native bridge without
+  // re-registering it on every render.
+  readerBackHandlerRef.current = () => {
+    if (showMobileMenu) {
+      setShowMobileMenu(false);
+      return;
+    }
+    if (isFullscreen) {
+      toggleFullscreen();
+      return;
+    }
+    goBackToDetail();
+  };
+
+  useEffect(() => {
+    const bridge = window.OmnitoonNative;
+    window.__omnitoonReaderBack = () => {
+      readerBackHandlerRef.current?.();
+      return true;
+    };
+    if (bridge && typeof bridge.setReaderBack === 'function') {
+      try { bridge.setReaderBack(true); } catch (e) {}
+    }
+    return () => {
+      delete window.__omnitoonReaderBack;
+      if (bridge && typeof bridge.setReaderBack === 'function') {
+        try { bridge.setReaderBack(false); } catch (e) {}
+      }
+    };
+  }, []);
+
+  // Reader-only pinch zoom. The stage is scaled with CSS `zoom` and widened to
+  // match, so the fixed reader bars stay the same size and the zoomed panels
+  // can be panned sideways instead of being clipped at the viewport edge.
+  const applyReaderZoom = useCallback((nextZoom, anchorX, anchorY) => {
+    const stage = stageRef.current;
+    if (!stage) return;
+
+    const clamped = Math.min(3, Math.max(1, nextZoom));
+    const previous = zoomRef.current;
+    if (Math.abs(clamped - previous) < 0.005) return;
+
+    const rect = stage.getBoundingClientRect();
+    const stageLeft = rect.left + window.scrollX;
+    const stageTop = rect.top + window.scrollY;
+    const anchorRatioX = rect.width > 0
+      ? (window.scrollX + anchorX - stageLeft) / rect.width
+      : 0.5;
+    const anchorRatioY = rect.height > 0
+      ? (window.scrollY + anchorY - stageTop) / rect.height
+      : 0.5;
+
+    zoomRef.current = clamped;
+    stage.style.zoom = clamped === 1 ? '' : String(clamped);
+    stage.style.width = clamped === 1 ? '' : `${clamped * 100}%`;
+    document.documentElement.classList.toggle('reader-zoomed', clamped > 1.005);
+
+    const nextRect = stage.getBoundingClientRect();
+    const left = clamped > 1.005
+      ? nextRect.left + window.scrollX + anchorRatioX * nextRect.width - anchorX
+      : 0;
+    const top = nextRect.top + window.scrollY + anchorRatioY * nextRect.height - anchorY;
+    window.scrollTo(Math.max(0, left), Math.max(0, top));
+  }, []);
+
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return undefined;
+
+    const onTouchStart = (event) => {
+      if (event.touches.length !== 2) return;
+      const [a, b] = event.touches;
+      const distance = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+      if (distance < 12) return;
+      pinchRef.current = { distance, zoom: zoomRef.current };
+      setIsAutoScrolling(false);
+      setShowNav(false);
+      event.preventDefault();
+    };
+
+    const onTouchMove = (event) => {
+      const pinch = pinchRef.current;
+      if (!pinch || event.touches.length !== 2) return;
+      const [a, b] = event.touches;
+      const distance = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+      if (distance < 1) return;
+      const anchorX = (a.clientX + b.clientX) / 2;
+      const anchorY = (a.clientY + b.clientY) / 2;
+      applyReaderZoom(pinch.zoom * (distance / pinch.distance), anchorX, anchorY);
+      event.preventDefault();
+    };
+
+    const onTouchEnd = (event) => {
+      if (event.touches.length >= 2) return;
+      pinchRef.current = null;
+      if (zoomRef.current < 1.02) {
+        applyReaderZoom(1, window.innerWidth / 2, window.innerHeight / 2);
+      }
+    };
+
+    stage.addEventListener('touchstart', onTouchStart, { passive: false });
+    stage.addEventListener('touchmove', onTouchMove, { passive: false });
+    stage.addEventListener('touchend', onTouchEnd, { passive: true });
+    stage.addEventListener('touchcancel', onTouchEnd, { passive: true });
+    return () => {
+      stage.removeEventListener('touchstart', onTouchStart);
+      stage.removeEventListener('touchmove', onTouchMove);
+      stage.removeEventListener('touchend', onTouchEnd);
+      stage.removeEventListener('touchcancel', onTouchEnd);
+    };
+  }, [applyReaderZoom, loading, loadedChapters.length]);
+
+  useEffect(() => () => {
+    const nativeBridge = window.OmnitoonNative;
+    if (nativeBridge && typeof nativeBridge.setImmersive === 'function') {
+      nativeBridge.setImmersive(false);
+    }
+    pinchRef.current = null;
+    zoomRef.current = 1;
+    document.documentElement.classList.remove('reader-zoomed');
+    if (stageRef.current) {
+      stageRef.current.style.zoom = '';
+      stageRef.current.style.width = '';
+    }
+    window.scrollTo(0, window.scrollY);
+  }, []);
+
+  // Screen Wake Lock API
+  useEffect(() => {
+    const requestWakeLock = async () => {
+      try {
+        if ('wakeLock' in navigator) {
+          wakeLockRef.current = await navigator.wakeLock.request('screen');
+        }
+      } catch (err) {
+        console.error('Wake Lock error:', err.message);
+      }
+    };
+
+    requestWakeLock();
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        requestWakeLock();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      if (wakeLockRef.current !== null) {
+        wakeLockRef.current.release().then(() => {
+          wakeLockRef.current = null;
+        }).catch(() => { });
+      }
+    };
+  }, []);
+
+  // Auto-hide nav on scroll. Phones start with a clean reading surface; tap
+  // the page to bring the controls back.
+  const [showNav, setShowNav] = useState(
+    () => !window.matchMedia('(max-width: 767px)').matches
+  );
+  const [lastScrollY, setLastScrollY] = useState(0);
+  const [navHovered, setNavHovered] = useState(false);
+
+  // Phones get a clean reading surface: controls show on entry or tap, then
+  // slide away instead of parking over the top of the panels. Desktop keeps
+  // its normal persistent chrome.
+  useEffect(() => {
+    if (!showNav || showMobileMenu || loading) return undefined;
+    if (!window.matchMedia('(max-width: 767px)').matches) return undefined;
+    const timer = window.setTimeout(() => setShowNav(false), 2400);
+    return () => window.clearTimeout(timer);
+  }, [showNav, showMobileMenu, loading, chapterUrl]);
+
+  // Native immersive mode adds the display-cutout inset to the page. Mirror
+  // the state in CSS so the mobile bars only reserve that space when the
+  // WebView really reaches the screen edges.
+  useEffect(() => {
+    document.documentElement.classList.toggle('reader-immersive', isFullscreen);
+    return () => document.documentElement.classList.remove('reader-immersive');
+  }, [isFullscreen]);
+
+  useEffect(() => {
+    const handleScroll = () => {
+      const currentScrollY = window.scrollY;
+      const delta = currentScrollY - lastScrollY;
+      // Ignore the tiny scroll shifts caused by lazy images settling.
+      if (delta > 8) {
+        setShowNav(false); // scroll down
+      } else if (delta < -8) {
+        setShowNav(true); // scroll up
+      }
+      setLastScrollY(currentScrollY);
+    };
+
+    const handleMouseMove = (e) => {
+      if (e.clientY < 80) {
+        setNavHovered(true);
+        setShowNav(true);
+      } else if (e.clientY > 100) {
+        if (navHovered) {
+          setNavHovered(false);
+          // Only auto-hide if we are scrolled down
+          if (window.scrollY > 100) {
+            setShowNav(false);
+          }
+        }
+      }
+    };
+
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    window.addEventListener('mousemove', handleMouseMove, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', handleScroll);
+      window.removeEventListener('mousemove', handleMouseMove);
+    };
+  }, [lastScrollY, navHovered]);
+
+  // Auto-scroll while reading
+  useEffect(() => {
+    if (!isAutoScrolling) return;
+
+    let frameId = null;
+    let lastTime = null;
+    let accumulator = 0;
+    const speed = AUTO_SCROLL_SPEEDS[autoScrollSpeedIndex] || 60;
+
+    const step = (time) => {
+      if (lastTime === null) lastTime = time;
+      const delta = Math.min(time - lastTime, 100);
+      lastTime = time;
+      accumulator += (speed * delta) / 1000;
+
+      const pixels = Math.floor(accumulator);
+      if (pixels > 0) {
+        accumulator -= pixels;
+        window.scrollBy(0, pixels);
+      }
+
+      const atBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
+      if (atBottom && !loadingNext && mangaChapters.length > 0 && !nextChapter) {
+        setIsAutoScrolling(false);
+        return;
+      }
+
+      frameId = window.requestAnimationFrame(step);
+    };
+
+    frameId = window.requestAnimationFrame(step);
+    return () => {
+      if (frameId !== null) window.cancelAnimationFrame(frameId);
+    };
+  }, [isAutoScrolling, autoScrollSpeedIndex, loadingNext, nextChapter, mangaChapters.length]);
+
+  // Pause auto-scroll when the reader is dragged or wheeled manually
+  useEffect(() => {
+    if (!isAutoScrolling) return;
+
+    let touchStartY = null;
+    const stop = () => setIsAutoScrolling(false);
+    const handleWheel = (event) => {
+      if (event.deltaY !== 0) stop();
+    };
+    const handleTouchStart = (event) => {
+      touchStartY = event.touches[0]?.clientY ?? null;
+    };
+    const handleTouchMove = (event) => {
+      const currentY = event.touches[0]?.clientY;
+      if (touchStartY !== null && typeof currentY === 'number' && Math.abs(currentY - touchStartY) > 12) {
+        stop();
+      }
+    };
+
+    window.addEventListener('wheel', handleWheel, { passive: true });
+    window.addEventListener('touchstart', handleTouchStart, { passive: true });
+    window.addEventListener('touchmove', handleTouchMove, { passive: true });
+    return () => {
+      window.removeEventListener('wheel', handleWheel);
+      window.removeEventListener('touchstart', handleTouchStart);
+      window.removeEventListener('touchmove', handleTouchMove);
+    };
+  }, [isAutoScrolling]);
+
+  useEffect(() => {
+    setIsAutoScrolling(false);
+    setReadProgress(0);
+  }, [chapterUrl]);
+
+  useEffect(() => {
+    const handleFullscreenChange = () => setIsFullscreen(!!document.fullscreenElement);
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
+  }, []);
+
+  // Keyboard Shortcuts for Reader
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      // Jangan trigger jika user sedang mengetik di input/textarea
+      if (['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
+
+      if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(e.key)) {
+        setIsAutoScrolling(false);
+      }
+
+      switch (e.key) {
+        case 'ArrowLeft':
+        case 'a':
+        case 'A':
+          if (prevChapter) {
+            handleNavigateChapter(prevChapter);
+          }
+          break;
+        case 'ArrowRight':
+        case 'd':
+        case 'D':
+          if (nextChapter) {
+            handleNavigateChapter(nextChapter);
+          }
+          break;
+        case 'f':
+        case 'F':
+          toggleFullscreen();
+          break;
+        default:
+          break;
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [prevChapter, nextChapter, slug]);
+
+  // 1. Fetch Manga Details to get the chapter list
+  useEffect(() => {
+    const fetchMangaInfo = async () => {
+      try {
+        const res = await fetch(`/api/manga?slug=${encodeURIComponent(slug)}`);
+        const data = await res.json();
+        setMangaInfo(data);
+        if (data.chapters) {
+          const sorted = [...data.chapters].sort((a, b) => a.num - b.num);
+          setMangaChapters(sorted);
+        }
+      } catch (err) {
+        console.error("Failed to fetch manga info", err);
+      }
+    };
+    fetchMangaInfo();
+  }, [slug]);
+
+  // Save the chapter the reader is actually on, not the last chapter that
+  // happened to be prefetched at the bottom. Progress is kept when the same
+  // chapter is reopened and reset when the visible chapter changes.
+  useEffect(() => {
+    if (!mangaInfo || !activeChapter) return;
+    const history = JSON.parse(localStorage.getItem('komiku_history') || '[]');
+    const idx = history.findIndex(item => item.slug === slug);
+    const previous = idx !== -1 ? history[idx] : null;
+    const shortUrl = historyUrl(activeChapter.url);
+    const sameChapter = previous && chapterKey(previous.chapterUrl) === chapterKey(shortUrl);
+
+    const newItem = {
+      slug: slug,
+      title: mangaInfo.title || slug,
+      cover: mangaInfo.cover,
+      chapter: activeChapter.title,
+      chapterUrl: shortUrl,
+      timestamp: Date.now(),
+      progress: sameChapter ? (previous.progress || 0) : 0,
+      genres: mangaInfo.genres || [],
+      type: mangaInfo.metadata?.['Tipe:']?.toLowerCase() || 'manga',
+      source: sourceFor({ source: mangaInfo.source, slug }),
+      sourceLabel: mangaInfo.sourceLabel || ''
+    };
+
+    const filtered = history.filter(item => item.slug !== slug);
+    filtered.unshift(newItem);
+
+    localStorage.setItem('komiku_history', JSON.stringify(filtered.slice(0, 30)));
+  }, [mangaInfo, activeChapter, slug]);
+
+  // Track reading progress
+  useEffect(() => {
+    if (!activeChapter || !slug) return;
+
+    const handleScroll = () => {
+      const container = document.querySelector(`[data-chapter-url="${activeChapter.url}"]`);
+      if (container) {
+        const rect = container.getBoundingClientRect();
+        const windowHeight = window.innerHeight;
+        let progress = 0;
+
+        if (rect.top > windowHeight) {
+          progress = 0;
+        } else if (rect.bottom <= windowHeight) {
+          progress = 100;
+        } else {
+          const scrolled = windowHeight - rect.top;
+          const totalDistance = rect.height;
+          progress = Math.min(100, Math.max(0, (scrolled / totalDistance) * 100));
+        }
+
+        const history = JSON.parse(localStorage.getItem('komiku_history') || '[]');
+        const idx = history.findIndex(item => item.slug === slug);
+        setReadProgress(Math.round(progress));
+        if (idx !== -1) {
+          const currentProgress = history[idx].progress || 0;
+          const newProgress = Math.round(progress);
+          // Only update if changed by at least 1% to reduce localStorage writes
+          if (Math.abs(currentProgress - newProgress) >= 1 || newProgress === 100) {
+            const shortUrl = historyUrl(activeChapter.url);
+            history[idx].chapter = activeChapter.title;
+            history[idx].chapterUrl = shortUrl;
+            history[idx].progress = newProgress;
+            history[idx].timestamp = Date.now();
+            localStorage.setItem('komiku_history', JSON.stringify(history));
+          }
+        }
+      }
+    };
+
+    let ticking = false;
+    const onScroll = () => {
+      if (!ticking) {
+        window.requestAnimationFrame(() => {
+          handleScroll();
+          ticking = false;
+        });
+        ticking = true;
+      }
+    };
+
+    window.addEventListener('scroll', onScroll, { passive: true });
+    // Initial check
+    handleScroll();
+
+    return () => window.removeEventListener('scroll', onScroll);
+  }, [activeChapter, slug]);
+
+  // Helper to fetch a single chapter's data
+  const fetchChapterData = async (url) => {
+    const res = await fetch(`/api/chapter?url=${encodeURIComponent(decodeURIComponent(url))}`);
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+    return { url, ...data };
+  };
+
+  // 2. Initial load of the requested chapter
+  useEffect(() => {
+    const loadInitial = async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const decodedSlug = decodeURIComponent(chapterUrl);
+        let fullUrl = decodedSlug;
+        if (!decodedSlug.startsWith('http')) {
+          if (slug.startsWith('wurmz~')) {
+            const sourceSlug = slug.slice('wurmz~'.length).replaceAll('~', '/');
+            fullUrl = `https://wurmz.net/detail/${sourceSlug}/chapter/${decodedSlug}`;
+          } else if (slug.startsWith('cgbum~')) {
+            const sourceSlug = slug.slice('cgbum~'.length);
+            fullUrl = `https://cgbum.com/baca/${sourceSlug}/chapter/${decodedSlug}`;
+          } else {
+            fullUrl = `https://komiku.org/${decodedSlug}/`;
+          }
+        }
+        const data = await fetchChapterData(fullUrl);
+        setLoadedChapters([data]);
+        setActiveChapter(data);
+        window.scrollTo(0, 0);
+      } catch (err) {
+        setError(err.message);
+      } finally {
+        setLoading(false);
+      }
+    };
+    loadInitial();
+  }, [chapterUrl, slug]);
+
+  // 3. Load the next chapter
+  const loadNextChapter = useCallback(async () => {
+    if (!mangaChapters.length || !loadedChapters.length || loadingNext) return;
+
+    // Find the current last loaded chapter in the mangaChapters list
+    const lastLoadedUrl = loadedChapters[loadedChapters.length - 1].url;
+    // We compare decoded URLs. (Some might have trailing slashes)
+    const normalize = (u) => u.replace(/\/$/, '');
+
+    const currentIndex = mangaChapters.findIndex(
+      (c) => normalize(c.url) === normalize(lastLoadedUrl) || normalize(decodeURIComponent(lastLoadedUrl)) === normalize(c.url)
+    );
+
+    if (currentIndex >= 0 && currentIndex < mangaChapters.length - 1) {
+      const nextChapterUrl = mangaChapters[currentIndex + 1].url;
+      setLoadingNext(true);
+      try {
+        const data = await fetchChapterData(nextChapterUrl);
+        setLoadedChapters(prev => {
+          return [...prev, data];
+        });
+      } catch (err) {
+        console.error("Gagal memuat chapter selanjutnya:", err);
+      } finally {
+        setLoadingNext(false);
+      }
+    }
+  }, [mangaChapters, loadedChapters, loadingNext]);
+
+  // 4. Intersection Observer for Infinite Scroll
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0].isIntersecting) {
+          loadNextChapter();
+        }
+      },
+      { rootMargin: '200px' }
+    );
+
+    if (observerTarget.current) {
+      observer.observe(observerTarget.current);
+    }
+
+    return () => {
+      if (observerTarget.current) {
+        observer.unobserve(observerTarget.current);
+      }
+    };
+  }, [loadNextChapter]);
+
+  // 5. Update URL on Scroll based on visible chapter
+  useEffect(() => {
+    if (loadedChapters.length === 0) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach(entry => {
+          if (entry.isIntersecting) {
+            const url = entry.target.getAttribute('data-chapter-url');
+            if (url) {
+              const urlPart = url.split('/').filter(Boolean).pop();
+              // Pertahankan state React Router (idx/key/usr) saat menyinkronkan
+              // URL dengan chapter yang sedang terlihat. replaceState(null, ...)
+              // menghapus state itu dan membuat tombol kembali kehilangan arah.
+              window.history.replaceState(window.history.state, '', `/read/${encodeURIComponent(slug)}/${urlPart}`);
+
+              const chapterObj = loadedChapters.find(c => c.url === url);
+              if (chapterObj) {
+                setActiveChapter(chapterObj);
+              }
+            }
+          }
+        });
+      },
+      { rootMargin: '-20% 0px -80% 0px' } // Triggers when the top of the chapter reaches the top 20% of viewport
+    );
+
+    const chapterContainers = document.querySelectorAll('.chapter-container');
+    chapterContainers.forEach(c => observer.observe(c));
+
+    return () => observer.disconnect();
+  }, [loadedChapters, slug]);
+
+  const BROKEN_PAGE = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="720" height="1024" viewBox="0 0 720 1024"><rect width="720" height="1024" fill="#18140f"/><text x="360" y="512" fill="#b8a995" font-family="sans-serif" font-size="22" text-anchor="middle">Panel tidak tersedia</text></svg>`
+  )}`;
+
+  if (loading) {
+    return (
+      <div className="reader-state">
+        <p className="kicker">Menyiapkan panel</p>
+        <Loader2 className="reader-spinner" aria-hidden="true" />
+        <p>Mengunduh gambar panel manga...</p>
+        <button type="button" onClick={goBackToDetail} className="btn-text">
+          Kembali ke detail
+        </button>
+      </div>
+    );
+  }
+
+  if (error || !loadedChapters.length) {
+    const cgbumFallbackUrl = mangaInfo?.source === 'cgbum' && slug.startsWith('cgbum~')
+      ? `https://cgbum.com/baca/${slug.slice('cgbum~'.length)}/chapter/${decodeURIComponent(chapterUrl || '')}`
+      : null;
+    return (
+      <div className="reader-state is-error">
+        <p className="kicker">Gagal memuat</p>
+        <h1>Chapter ini tidak bisa dibuka.</h1>
+        <p>{error || 'Halaman kosong atau diblokir oleh sumber.'}</p>
+        <div className="reader-state-actions">
+          <button type="button" onClick={goBackToDetail} className="btn-primary">
+            <ArrowLeft aria-hidden="true" />
+            Kembali ke detail
+          </button>
+          {cgbumFallbackUrl && (
+            <a href={cgbumFallbackUrl} target="_blank" rel="noopener noreferrer" className="btn-secondary">
+              <ExternalLink aria-hidden="true" />
+              Buka di CGBUM
+            </a>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  const handleDownload = async ({ closeSheetOnSuccess = false } = {}) => {
+    if (!activeChapter || isDownloading) return false;
+    setIsDownloading(true);
+    setDownloadElapsed(0);
+    flashDownloadNote(
+      'Menyimpan chapter... biarkan Omnitoon tetap terbuka sampai selesai.',
+      'progress',
+      0
+    );
+
+    try {
+      const query = new URLSearchParams({ url: activeChapter.url });
+      if (slug) query.set('manga_slug', slug);
+      if (mangaInfo?.title) query.set('manga_title', mangaInfo.title);
+      if (activeChapter.title) query.set('chapter_title', activeChapter.title);
+      if (mangaInfo?.cover) query.set('cover', mangaInfo.cover);
+
+      const response = await fetch(`/api/downloads?${query.toString()}`, { method: 'POST' });
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.error || 'Gagal menyimpan chapter.');
+      }
+
+      const data = await response.json();
+      setSavedDownloads((prev) => ({ ...prev, [activeChapter.url]: true }));
+      if (closeSheetOnSuccess) setShowMobileMenu(false);
+      flashDownloadNote(
+        data.already
+          ? 'Chapter ini sudah tersimpan offline.'
+          : 'Chapter tersimpan. Buka halaman Unduhan untuk membacanya offline.',
+        'ok',
+        6000
+      );
+      return true;
+    } catch (err) {
+      console.error(err);
+      flashDownloadNote(err.message || 'Chapter gagal disimpan. Coba lagi.', 'error', 7000);
+      return false;
+    } finally {
+      setIsDownloading(false);
+    }
+  };
+
+  const chapterSaved = Boolean(activeChapter && savedDownloads[activeChapter.url]);
+
+  const currentTitle = activeChapter?.title || loadedChapters[0]?.title || 'Chapter';
+  const chapterPosition = currentChapterIndex >= 0 ? `${currentChapterIndex + 1} / ${mangaChapters.length}` : '';
+  const stopVideoFallback = () => {
+    if (videoRef.current) {
+      videoRef.current.play().catch(() => {});
+    }
+  };
+
+  return (
+    <main className="reader-main">
+      <video
+        ref={videoRef}
+        playsInline
+        autoPlay
+        muted
+        loop
+        style={{ width: '1px', height: '1px', opacity: 0.01, position: 'absolute', pointerEvents: 'none' }}
+      >
+        <source src="data:video/webm;base64,GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAARhxEAAASmQoOBAUKFgQKbgwEAAAAAAAAB2BSBwXgBAAAAAAAASZkHAE8oAQAAAAAAADmBwXgBAAAAAAAASZkGAE8oAQAAAAAAADmBwXgBAAAAAAAASZkFAEkqAQAAAAAAADmBwXgBAAAAAAAASZkEAE8qAQAAAAAAADmBwXgBAAAAAAAASZkEAE8qAQAAAAAAADuBwXgBAAAAAAAASZkEAE8qAQAAAAAAADqBwXgBAAAAAAAASZkD" type="video/webm" />
+      </video>
+
+      <header className={`reader-topbar ${showNav ? '' : 'is-hidden'}`}>
+        <div className="reader-topbar-inner">
+          <button
+            type="button"
+            onClick={goBackToDetail}
+            className="reader-back"
+            title="Kembali ke daftar chapter"
+          >
+            <ArrowLeft aria-hidden="true" />
+            <span>Detail</span>
+          </button>
+
+          <div className="reader-meta">
+            <p className="reader-eyebrow">{mangaInfo?.title || 'Reader'}</p>
+            <h1>{currentTitle}</h1>
+          </div>
+
+          <div className="reader-tools">
+            <div className="reader-autoscroll">
+              <button
+                type="button"
+                onClick={toggleAutoScroll}
+                aria-pressed={isAutoScrolling}
+                aria-label={isAutoScrolling ? 'Jeda scroll otomatis' : 'Mulai scroll otomatis'}
+                title={isAutoScrolling ? 'Jeda scroll otomatis' : 'Mulai scroll otomatis'}
+              >
+                {isAutoScrolling ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
+                <span>{isAutoScrolling ? 'Jeda' : 'Auto'}</span>
+              </button>
+              <span className="reader-divider" aria-hidden="true" />
+              <button
+                type="button"
+                onClick={cycleAutoScrollSpeed}
+                className="reader-speed"
+                title={`Kecepatan scroll: ${AUTO_SCROLL_LABELS[autoScrollSpeedIndex]}`}
+                aria-label={`Kecepatan scroll ${AUTO_SCROLL_LABELS[autoScrollSpeedIndex]}`}
+              >
+                {AUTO_SCROLL_LABELS[autoScrollSpeedIndex]}
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={toggleFullscreen}
+              className="reader-icon-btn"
+              title={isFullscreen ? 'Keluar layar penuh' : 'Layar penuh'}
+              aria-label={isFullscreen ? 'Keluar layar penuh' : 'Layar penuh'}
+            >
+              {isFullscreen ? <Minimize aria-hidden="true" /> : <Maximize aria-hidden="true" />}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleDownload()}
+              disabled={isDownloading}
+              className="reader-icon-btn"
+              title={
+                isDownloading
+                  ? 'Menyimpan chapter...'
+                  : chapterSaved
+                    ? 'Tersimpan offline'
+                    : 'Simpan chapter offline'
+              }
+              aria-label={
+                isDownloading
+                  ? 'Menyimpan chapter'
+                  : chapterSaved
+                    ? 'Chapter tersimpan offline'
+                    : 'Simpan chapter offline'
+              }
+            >
+              {isDownloading ? (
+                <Loader2 className="animate-spin" aria-hidden="true" />
+              ) : chapterSaved ? (
+                <Check aria-hidden="true" />
+              ) : (
+                <Download aria-hidden="true" />
+              )}
+            </button>
+          </div>
+        </div>
+        <div className="reader-progress" aria-hidden="true">
+          <span style={{ width: `${readProgress}%` }} />
+        </div>
+      </header>
+
+      <header className={`reader-mobile-top ${showNav ? '' : 'is-hidden'}`}>
+        <button
+          type="button"
+          onClick={goBackToDetail}
+          className="reader-mobile-back"
+          aria-label="Kembali ke detail komik"
+        >
+          <ArrowLeft aria-hidden="true" />
+        </button>
+        <div className="reader-mobile-meta">
+          <p>{mangaInfo?.title || 'Reader'}</p>
+          <h1>{currentTitle}</h1>
+        </div>
+        <button
+          type="button"
+          onClick={toggleAutoScroll}
+          aria-pressed={isAutoScrolling}
+          aria-label={isAutoScrolling ? 'Jeda scroll otomatis' : 'Mulai scroll otomatis'}
+          className="reader-mobile-icon"
+        >
+          {isAutoScrolling ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
+        </button>
+        <button
+          type="button"
+          onClick={() => setShowMobileMenu(true)}
+          aria-label="Buka pilihan chapter"
+          aria-expanded={showMobileMenu}
+          aria-controls="reader-mobile-menu"
+          className="reader-mobile-icon"
+        >
+          <MoreVertical aria-hidden="true" />
+        </button>
+      </header>
+
+      <nav className={`reader-mobile-bottom ${showNav ? '' : 'is-hidden'}`} aria-label="Navigasi chapter">
+        <button
+          type="button"
+          onClick={() => handleNavigateChapter(prevChapter)}
+          disabled={!prevChapter}
+          className="reader-mobile-nav"
+        >
+          <ChevronLeft aria-hidden="true" />
+          <span>Sebelumnya</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setShowMobileMenu(true)}
+          className="reader-mobile-position"
+          aria-label="Buka daftar pilihan"
+        >
+          {chapterPosition || AUTO_SCROLL_LABELS[autoScrollSpeedIndex]}
+        </button>
+        <button
+          type="button"
+          onClick={() => handleNavigateChapter(nextChapter)}
+          disabled={!nextChapter}
+          className="reader-mobile-nav"
+        >
+          <span>Selanjutnya</span>
+          <ChevronRight aria-hidden="true" />
+        </button>
+      </nav>
+
+      <div
+        className={`reader-sheet-overlay ${showMobileMenu ? 'is-open' : ''}`}
+        onClick={() => setShowMobileMenu(false)}
+        aria-hidden="true"
+      />
+
+      <div
+        id="reader-mobile-menu"
+        className={`mobile-reader-sheet reader-sheet ${showMobileMenu ? 'is-open' : ''}`}
+        role="dialog"
+        aria-modal="true"
+        aria-hidden={!showMobileMenu}
+        aria-labelledby="reader-menu-title"
+      >
+        <div className="mobile-reader-sheet-head">
+          <div className="min-w-0">
+            <p className="kicker">Reader</p>
+            <h3 id="reader-menu-title" className="mt-1">Pilihan</h3>
+            <p className="mobile-reader-sheet-sub">{currentTitle}</p>
+          </div>
+          <button type="button" onClick={() => setShowMobileMenu(false)} aria-label="Tutup pilihan chapter" className="icon-btn">
+            <X aria-hidden="true" />
+          </button>
+        </div>
+
+        <div className="mobile-reader-sheet-body">
+          <button
+            type="button"
+            onClick={() => { toggleFullscreen(); setShowMobileMenu(false); }}
+            className="mobile-reader-row"
+          >
+            {isFullscreen ? <Minimize aria-hidden="true" /> : <Maximize aria-hidden="true" />}
+            <span>
+              <span className="mobile-reader-row-label">{isFullscreen ? 'Keluar layar penuh' : 'Layar penuh'}</span>
+              <span className="mobile-reader-row-meta">Penuhi layar bacaan.</span>
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleDownload({ closeSheetOnSuccess: true })}
+            disabled={isDownloading}
+            className="mobile-reader-row"
+          >
+            {isDownloading ? (
+              <Loader2 className="animate-spin" aria-hidden="true" />
+            ) : chapterSaved ? (
+              <Check aria-hidden="true" />
+            ) : (
+              <Download aria-hidden="true" />
+            )}
+            <span>
+              <span className="mobile-reader-row-label">
+                {isDownloading ? `Menyimpan chapter... ${downloadElapsed}s` : chapterSaved ? 'Tersimpan offline' : 'Simpan chapter'}
+              </span>
+              <span className="mobile-reader-row-meta">
+                {isDownloading
+                  ? 'Jangan tutup aplikasi sampai proses selesai.'
+                  : chapterSaved
+                    ? 'Chapter ini bisa dibaca tanpa koneksi.'
+                    : 'Simpan halaman chapter ke perangkat ini.'}
+              </span>
+            </span>
+          </button>
+
+          <div className="mobile-reader-auto">
+            <div className="mobile-reader-auto-head">
+              <div className="min-w-0">
+                <p>Scroll otomatis</p>
+                <small>Ikuti bacaan tanpa perlu geser layar.</small>
+              </div>
+              <button
+                type="button"
+                onClick={() => { toggleAutoScroll(); setShowMobileMenu(false); }}
+                aria-pressed={isAutoScrolling}
+                className="mobile-reader-auto-btn"
+              >
+                {isAutoScrolling ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
+                {isAutoScrolling ? 'Jeda' : 'Mulai'}
+              </button>
+            </div>
+
+            <div className="mobile-reader-speed">
+              <div className="mobile-reader-speed-head">
+                <span>Kecepatan</span>
+                <span>{AUTO_SCROLL_LABELS[autoScrollSpeedIndex]}</span>
+              </div>
+              <div className="mobile-reader-speed-grid" role="group" aria-label="Kecepatan scroll otomatis">
+                {AUTO_SCROLL_LABELS.map((label, index) => (
+                  <button
+                    key={label}
+                    type="button"
+                    onClick={() => selectAutoScrollSpeed(index)}
+                    aria-pressed={autoScrollSpeedIndex === index}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div
+        ref={stageRef}
+        className="reader-stage"
+        onClick={() => {
+          stopVideoFallback();
+          if (isAutoScrolling) {
+            setIsAutoScrolling(false);
+            setShowNav(true);
+            return;
+          }
+          if (window.innerWidth < 768) setShowNav(prev => !prev);
+        }}
+      >
+        {loadedChapters.map((chapter, cIdx) => (
+          <section key={chapter.url} className="reader-chapter chapter-container" data-chapter-url={chapter.url}>
+            {cIdx > 0 && (
+              <div className="reader-chapter-sep">
+                <span aria-hidden="true" />
+                <div>
+                  <p className="kicker">Chapter baru</p>
+                  <h2>{chapter.title}</h2>
+                </div>
+                <span aria-hidden="true" />
+              </div>
+            )}
+
+            <div className="reader-pages">
+              {chapter.pages.map((imgUrl, i) => (
+                <div key={`${chapter.url}-${i}`} className="reader-page">
+                  <span className="reader-page-loader" aria-hidden="true">
+                    <Loader2 className="animate-spin" />
+                  </span>
+                  <img
+                    src={imgUrl}
+                    alt={`Halaman ${i + 1}`}
+                    loading="lazy"
+                    decoding="async"
+                    referrerPolicy="no-referrer"
+                    onError={(event) => {
+                      event.currentTarget.onerror = null;
+                      event.currentTarget.src = BROKEN_PAGE;
+                    }}
+                  />
+                </div>
+              ))}
+            </div>
+          </section>
+        ))}
+      </div>
+
+      <div ref={observerTarget} className="reader-footer">
+        {loadingNext ? (
+          <div className="reader-loading-next">
+            <Loader2 className="animate-spin" aria-hidden="true" />
+            <span>Memuat chapter selanjutnya...</span>
+          </div>
+        ) : (
+          <div className="reader-end">
+            <p className="kicker">Akhir chapter</p>
+            <h2>{currentTitle}</h2>
+            <p className="reader-end-copy">
+              {nextChapter ? 'Lanjut ke chapter berikutnya, atau kembali ke daftar chapter.' : 'Kamu sudah di chapter terakhir yang tersedia.'}
+            </p>
+            <div className="reader-end-actions">
+              {prevChapter && (
+                <button type="button" onClick={() => handleNavigateChapter(prevChapter)} className="btn-secondary">
+                  <ChevronLeft aria-hidden="true" />
+                  Sebelumnya
+                </button>
+              )}
+              {nextChapter ? (
+                <button type="button" onClick={() => handleNavigateChapter(nextChapter)} className="btn-primary">
+                  Chapter selanjutnya
+                  <ChevronRight aria-hidden="true" />
+                </button>
+              ) : (
+                <button type="button" onClick={goBackToDetail} className="btn-primary">
+                  Selesai membaca
+                  <ArrowRight aria-hidden="true" />
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {downloadNote && (
+        <p
+          className={`reader-toast ${downloadNote.tone === 'error' ? 'is-error' : ''} ${downloadNote.tone === 'progress' ? 'is-progress' : ''}`}
+          role="status"
+        >
+          {downloadNote.tone === 'progress' && <Loader2 className="animate-spin" aria-hidden="true" />}
+          <span>
+            {downloadNote.message}
+            {downloadNote.tone === 'progress' ? ` ${downloadElapsed} detik...` : ''}
+          </span>
+        </p>
+      )}
+    </main>
+  );
+}

@@ -1,0 +1,988 @@
+package com.omnitoon.reader
+
+import android.Manifest
+import android.app.DownloadManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.JavascriptInterface
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.enableEdgeToEdge
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.view.updatePadding
+import java.io.File
+import java.security.MessageDigest
+import org.json.JSONObject
+
+class MainActivity : TauriActivity() {
+  private var chromeColor = "#0f0d0a"
+  private var immersive = false
+  private var barPadding = intArrayOf(0, 0, 0, 0)
+  private var webView: WebView? = null
+  private var jsReady = false
+  private var pendingLink: String? = null
+  private var readerBackActive = false
+  private var pendingUpdate: UpdateRequest? = null
+  private var pendingInstallKind = ""
+  private var updateKind = UPDATE_KIND_READER
+  private var updateDownloadId = -1L
+  private var updateHandled = false
+  private var expectedUpdateSize = 0L
+  private var expectedUpdateDigest = ""
+  private var updateReceiver: BroadcastReceiver? = null
+  private val updateHandler = Handler(Looper.getMainLooper())
+  private var updateProgressTask: Runnable? = null
+
+  /** One APK download, with a stable target file per package. */
+  private data class UpdateRequest(
+    val url: String,
+    val kind: String,
+    val size: Long,
+    val digest: String,
+  )
+
+  override fun onCreate(savedInstanceState: Bundle?) {
+    val recreated = activityWasDestroyed
+    enableEdgeToEdge()
+    super.onCreate(savedInstanceState)
+    TokenVault.restore(this)
+    publishApkPath()
+
+    // Android 15+ draws the app behind the system bars. Keep that edge-to-edge
+    // window, but inset the WebView so the status bar and gesture area sit on a
+    // plain theme-coloured strip instead of covering the page.
+    val root = findViewById<ViewGroup>(android.R.id.content)
+    root.setBackgroundColor(Color.parseColor(chromeColor))
+    ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+      if (!immersive) {
+        val bars = insets.getInsets(
+          WindowInsetsCompat.Type.systemBars()
+            or WindowInsetsCompat.Type.displayCutout()
+            or WindowInsetsCompat.Type.ime()
+        )
+        barPadding = intArrayOf(bars.left, bars.top, bars.right, bars.bottom)
+        applyWindowPadding(view)
+      }
+      insets
+    }
+    applyBarIcons(Color.parseColor(chromeColor))
+    pendingLink = linkFromIntent(intent)
+    registerUpdateReceiver()
+
+    // Tauri destroys its window with the activity and never rebuilds it in the
+    // same process. After a task swipe the core is still alive thanks to the
+    // foreground service, so attach a plain WebView to the loopback origin.
+    if (recreated) {
+      attachFallbackWebView()
+    }
+
+    // The tunnel is opt-in. The settings screen starts it through the native
+    // bridge, so launching the app never opens a Cloudflare connector on its
+    // own.
+  }
+
+  override fun onDestroy() {
+    stopProgressPolling()
+    unregisterUpdateReceiver()
+    // A configuration change keeps the Tauri window. A real destroy leaves the
+    // activity blank until the user opens the app again.
+    if (!isChangingConfigurations) {
+      activityWasDestroyed = true
+    }
+    super.onDestroy()
+  }
+
+  override fun onResume() {
+    super.onResume()
+    maybeStartPendingNode()
+    // The user may have just allowed installs from Omnitoon. Resume the step
+    // that was waiting on that permission instead of asking them to tap again.
+    if (!canInstallPackages()) return
+    val waiting = pendingUpdate ?: loadPendingUpdate()
+    if (waiting != null) {
+      pendingUpdate = null
+      clearPendingUpdate()
+      resumeUpdate(waiting)
+      return
+    }
+    val installKind = pendingInstallKind.ifEmpty { loadPendingInstallKind() }
+    if (installKind.isNotEmpty()) {
+      pendingInstallKind = ""
+      clearPendingInstallKind()
+      installDownloadedApk(installKind)
+    }
+  }
+
+  // After the passphrase opens the vault the reader may hand over to the
+  // system installer for the node helper. When the activity resumes with the
+  // helper installed and the token restored from Keystore, finish what the
+  // user asked for: start the tunnel.
+  private fun maybeStartPendingNode() {
+    val prefs = getSharedPreferences(VAULT_PREFS, Context.MODE_PRIVATE)
+    if (!prefs.getBoolean(PREF_PENDING_START, false)) return
+    TokenVault.restore(this)
+    if (!TokenVault.isUnlocked()) return
+    if (!NodeManifest.installed(this)) return
+    prefs.edit().putBoolean(PREF_PENDING_START, false).apply()
+    requestNodeNotificationPermission()
+    NodeService.start(this)
+  }
+
+  // Mobile-web visitors download the same APK that is installed here. The Rust
+  // server streams this path from /api/apk; it never needs a copy on disk.
+  private fun publishApkPath() {
+    try {
+      File(dataDir, "apk.path").writeText(applicationInfo.sourceDir)
+    } catch (e: Exception) {
+      e.printStackTrace()
+    }
+  }
+
+  private fun attachFallbackWebView() {
+    val view = WebView(this).apply {
+      layoutParams = ViewGroup.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT,
+        ViewGroup.LayoutParams.MATCH_PARENT,
+      )
+      settings.apply {
+        javaScriptEnabled = true
+        domStorageEnabled = true
+        mediaPlaybackRequiresUserGesture = false
+        javaScriptCanOpenWindowsAutomatically = true
+      }
+      webViewClient = object : WebViewClient() {
+        override fun shouldOverrideUrlLoading(
+          view: WebView,
+          request: WebResourceRequest,
+        ): Boolean {
+          val host = request.url.host ?: return false
+          if (host == "127.0.0.1" || host == "localhost") return false
+          return try {
+            startActivity(Intent(Intent.ACTION_VIEW, request.url))
+            true
+          } catch (_: Exception) {
+            true
+          }
+        }
+      }
+    }
+    setContentView(view)
+    configureWebView(view)
+    view.loadUrl("http://127.0.0.1:${corePort()}/")
+  }
+
+  private fun corePort(): Int = try {
+    File(dataDir, "core.port").readText().trim().toInt()
+  } catch (_: Exception) {
+    47821
+  }
+
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    setIntent(intent)
+    val link = linkFromIntent(intent) ?: return
+    pendingLink = link
+    deliverPendingLink()
+  }
+
+  override fun onWebViewCreate(webView: WebView) {
+    configureWebView(webView)
+  }
+
+  private fun configureWebView(webView: WebView) {
+    this.webView = webView
+
+    // The reader tells us when it is on screen and receives the back press
+    // itself, so chapter changes never become browser history entries.
+    // Everywhere else this walks the WebView history like the Tauri shell.
+    onBackPressedDispatcher.addCallback(
+      this,
+      object : OnBackPressedCallback(true) {
+        override fun handleOnBackPressed() {
+          if (readerBackActive) {
+            webView.evaluateJavascript(
+              "window.__omnitoonReaderBack && window.__omnitoonReaderBack();",
+              null,
+            )
+            return
+          }
+          if (webView.canGoBack()) {
+            webView.goBack()
+            return
+          }
+          isEnabled = false
+          onBackPressedDispatcher.onBackPressed()
+          isEnabled = true
+        }
+      },
+    )
+
+    // Page-level pinch zoom is disabled everywhere. The reader implements its
+    // own zoom so the fixed top/bottom bars never scale with the panels.
+    webView.settings.apply {
+      setSupportZoom(false)
+      builtInZoomControls = false
+      displayZoomControls = false
+    }
+
+    // The theme toggle lives in the web app. Let it keep the native strip in
+    // sync without pulling in a full Tauri plugin.
+    webView.addJavascriptInterface(
+      object {
+        @JavascriptInterface
+        fun setChromeColor(value: String) {
+          val parsed = try {
+            Color.parseColor(value)
+          } catch (_: IllegalArgumentException) {
+            return
+          }
+          runOnUiThread {
+            chromeColor = value
+            findViewById<ViewGroup>(android.R.id.content)?.setBackgroundColor(parsed)
+            applyBarIcons(parsed)
+          }
+        }
+
+        // The web app calls this once its deep-link handler is registered, so a
+        // cold start can deliver the link that launched the activity.
+        @JavascriptInterface
+        fun ready() {
+          runOnUiThread {
+            jsReady = true
+            deliverPendingLink()
+          }
+        }
+
+        // The three comic sites belong to other people, so Android cannot verify
+        // them automatically. Take the user to the per-app link settings where
+        // they can approve those domains.
+        @JavascriptInterface
+        fun openLinkSettings() {
+          runOnUiThread {
+            val packageUri = Uri.parse("package:$packageName")
+            try {
+              startActivity(Intent(Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS, packageUri))
+            } catch (_: Exception) {
+              try {
+                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri))
+              } catch (_: Exception) {
+              }
+            }
+          }
+        }
+
+        // The web layer asks Android for the installed version and ABI instead
+        // of guessing them, so the update check always picks a compatible APK.
+        @JavascriptInterface
+        fun appVersion(): String = try {
+          packageManager.getPackageInfo(packageName, 0).versionName ?: ""
+        } catch (_: Exception) {
+          ""
+        }
+
+        @JavascriptInterface
+        fun deviceAbi(): String = Build.SUPPORTED_ABIS.firstOrNull() ?: ""
+
+        // Downloads through DownloadManager so the transfer survives the app
+        // going to the background, then hands the APK to the system installer.
+        // `meta` carries the release asset's size and SHA-256 so a truncated
+        // download is rejected instead of reaching the installer.
+        @JavascriptInterface
+        fun installUpdate(url: String, meta: String) {
+          runOnUiThread { startUpdate(url, meta) }
+        }
+
+        // The tunnel is manual: report the real service state and start or
+        // stop it only when the settings switch is used.
+        @JavascriptInterface
+        fun nodeStatus(): String = JSONObject().apply {
+          TokenVault.restore(this@MainActivity)
+          put("supported", true)
+          put("installed", NodeManifest.installed(this@MainActivity))
+          put("helperVersion", NodeManifest.installedVersion(this@MainActivity))
+          put("running", NodeService.isRunning())
+          put("unlocked", TokenVault.isUnlocked())
+        }.toString()
+
+        // The reader APK has no connector binary. After the passphrase opens
+        // the vault, this reports the signed helper APK for the device ABI so
+        // the WebView can hand it to the system installer.
+        @JavascriptInterface
+        fun nodeSupport(): String = NodeManifest.support(this@MainActivity).toString()
+
+        // The helper updates through node-data independently from the reader
+        // APK, so installing it never replaces the app the user is running.
+        @JavascriptInterface
+        fun nodeUpdate(): String = NodeManifest.update(this@MainActivity).toString()
+
+        // The passphrase never leaves the WebView except for this call. PBKDF2
+        // runs off the UI thread because 600k iterations can take a moment on
+        // older phones. The vault is downloaded here, after the key is typed.
+        @JavascriptInterface
+        fun unlockNode(passphrase: String): String {
+          val error = try {
+            TokenVault.unlock(this@MainActivity, passphrase)
+          } catch (failure: Throwable) {
+            failure.message ?: "gagal membuka vault"
+          }
+          if (error != null) {
+            return JSONObject().put("ok", false).put("error", error).toString()
+          }
+          val install = !NodeManifest.installed(this@MainActivity)
+          if (install) {
+            getSharedPreferences(VAULT_PREFS, Context.MODE_PRIVATE)
+              .edit()
+              .putBoolean(PREF_PENDING_START, true)
+              .apply()
+          }
+          return JSONObject()
+            .put("ok", true)
+            .put("install", install)
+            .toString()
+        }
+
+        @JavascriptInterface
+        fun lockNode(): String {
+          getSharedPreferences(VAULT_PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .remove(PREF_PENDING_START)
+            .apply()
+          NodeService.stop(this@MainActivity)
+          TokenVault.lock(this@MainActivity)
+          return JSONObject().put("ok", true).toString()
+        }
+
+        @JavascriptInterface
+        fun setNodeEnabled(enabled: Boolean): String {
+          if (enabled && !TokenVault.isUnlocked()) {
+            return JSONObject().put("ok", false).put("error", "terkunci").toString()
+          }
+          if (enabled && !NodeManifest.installed(this@MainActivity)) {
+            return JSONObject()
+              .put("ok", false)
+              .put("error", "dukungan tunnel belum terpasang")
+              .toString()
+          }
+          runOnUiThread {
+            if (enabled) {
+              requestNodeNotificationPermission()
+              NodeService.start(this@MainActivity)
+            } else {
+              NodeService.stop(this@MainActivity)
+            }
+          }
+          return JSONObject().put("ok", true).toString()
+        }
+
+        // The reader owns the system back press while it is mounted so chapter
+        // changes never become browser history entries.
+        @JavascriptInterface
+        fun setReaderBack(active: Boolean) {
+          runOnUiThread { readerBackActive = active }
+        }
+
+        // The WebView's Fullscreen API is unavailable on Android, so the reader
+        // uses this bridge for real immersive mode instead.
+        @JavascriptInterface
+        fun setImmersive(enabled: Boolean) {
+          runOnUiThread {
+            immersive = enabled
+            val root = findViewById<ViewGroup>(android.R.id.content) ?: return@runOnUiThread
+            WindowCompat.getInsetsController(window, root).apply {
+              systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+              if (enabled) {
+                hide(WindowInsetsCompat.Type.systemBars())
+              } else {
+                show(WindowInsetsCompat.Type.systemBars())
+              }
+            }
+            applyWindowPadding(root)
+          }
+        }
+      },
+      "OmnitoonNative",
+    )
+  }
+
+  private fun canInstallPackages(): Boolean =
+    Build.VERSION.SDK_INT < Build.VERSION_CODES.O || packageManager.canRequestPackageInstalls()
+
+  /// Updates normally point at the loopback server, which downloads from
+  /// GitHub with resume/retry and then serves the finished APK. A direct
+  /// GitHub URL is still accepted as a fallback for older servers.
+  private fun isAllowedUpdateUrl(url: String): Boolean {
+    val uri = try {
+      Uri.parse(url)
+    } catch (_: Exception) {
+      return false
+    }
+    when (uri.scheme?.lowercase()) {
+      "https" -> return true
+      "http" -> {
+        val host = uri.host?.lowercase() ?: return false
+        return host == "127.0.0.1" || host == "localhost" || host == "::1" || host == "[::1]"
+      }
+      else -> return false
+    }
+  }
+
+  private fun startUpdate(url: String, meta: String) {
+    if (!isAllowedUpdateUrl(url)) {
+      emitUpdateStatus("error", 0, "Alamat pembaruan tidak valid")
+      return
+    }
+    val info = try {
+      JSONObject(meta)
+    } catch (_: Exception) {
+      JSONObject()
+    }
+    val requestedKind = info.optString("kind").trim().lowercase()
+    val kind = when (requestedKind) {
+      UPDATE_KIND_NODE, UPDATE_KIND_READER -> requestedKind
+      else -> inferUpdateKind(url)
+    }
+    val request = UpdateRequest(
+      url = url,
+      kind = kind,
+      size = info.optLong("size", 0L),
+      digest = info.optString("digest", "").trim().lowercase().removePrefix("sha256:"),
+    )
+    resumeUpdate(request)
+  }
+
+  /**
+   * Reuses a finished APK when the user downloaded it but did not complete the
+   * system installer. The old flow deleted the file and downloaded it again on
+   * every tap, which is painful on slow connections.
+   */
+  private fun resumeUpdate(request: UpdateRequest) {
+    updateKind = request.kind
+    expectedUpdateSize = request.size
+    expectedUpdateDigest = request.digest
+    if (reuseDownloadedUpdate(request)) return
+    startUpdateDownload(request)
+  }
+
+  private fun reuseDownloadedUpdate(request: UpdateRequest): Boolean {
+    val file = updateFile(request.kind) ?: return false
+    if (!file.isFile || file.length() == 0L) return false
+    if (request.size > 0 && file.length() != request.size) {
+      deleteUpdateFile(request.kind)
+      return false
+    }
+    if (!looksLikeApk(file)) {
+      deleteUpdateFile(request.kind)
+      return false
+    }
+    val digest = request.digest.removePrefix("sha256:")
+    if (digest.isEmpty() || isVerified(request.kind, digest, file)) {
+      installDownloadedApk(request.kind)
+      return true
+    }
+    emitUpdateStatus("verifying", 0, "")
+    Thread {
+      val actual = try {
+        sha256(file)
+      } catch (_: Exception) {
+        ""
+      }
+      runOnUiThread {
+        if (actual.equals(digest, ignoreCase = true)) {
+          markVerified(request.kind, digest, file)
+          installDownloadedApk(request.kind)
+        } else {
+          deleteUpdateFile(request.kind)
+          startUpdateDownload(request)
+        }
+      }
+    }.start()
+    return true
+  }
+
+  private fun inferUpdateKind(url: String): String {
+    val name = url.substringAfterLast('/').substringBefore('?')
+    return if (url.contains("/node-data/") || name.startsWith("Omnitoon-node-")) {
+      UPDATE_KIND_NODE
+    } else {
+      UPDATE_KIND_READER
+    }
+  }
+
+  private fun openInstallPermission() {
+    val packageUri = Uri.parse("package:$packageName")
+    try {
+      startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, packageUri))
+    } catch (_: Exception) {
+      try {
+        startActivity(Intent(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS))
+      } catch (_: Exception) {
+        emitUpdateStatus("error", 0, "Pengaturan izin pemasangan tidak tersedia")
+      }
+    }
+  }
+
+  private fun startUpdateDownload(request: UpdateRequest) {
+    if (!canInstallPackages()) {
+      pendingUpdate = request
+      savePendingUpdate(request)
+      emitUpdateStatus("permission", 0, "Izinkan pemasangan dari Omnitoon, lalu kembali ke aplikasi")
+      openInstallPermission()
+      return
+    }
+    if (updateDownloadId >= 0) {
+      if (updateKind == request.kind) {
+        emitUpdateStatus("downloading", 0, "")
+        val manager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+        startProgressPolling(manager)
+      } else {
+        emitUpdateStatus("error", 0, "Tunggu unduhan pembaruan yang sedang berjalan")
+      }
+      return
+    }
+    updateKind = request.kind
+    expectedUpdateSize = request.size
+    expectedUpdateDigest = request.digest
+    clearPendingUpdate()
+    pendingUpdate = null
+    try {
+      deleteUpdateFile(request.kind)
+      val title = if (request.kind == UPDATE_KIND_NODE) "Omnitoon Node" else "Omnitoon"
+      val description = if (request.kind == UPDATE_KIND_NODE) {
+        "Mengunduh aplikasi dukungan tunnel"
+      } else {
+        "Mengunduh pembaruan aplikasi"
+      }
+      val download = DownloadManager.Request(Uri.parse(request.url))
+        .setTitle(title)
+        .setDescription(description)
+        .setMimeType(APK_MIME)
+        .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+        .setDestinationInExternalFilesDir(
+          this,
+          Environment.DIRECTORY_DOWNLOADS,
+          updateFileName(request.kind),
+        )
+      val manager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+      updateHandled = false
+      updateDownloadId = manager.enqueue(download)
+      emitUpdateStatus("downloading", 0, "")
+      startProgressPolling(manager)
+    } catch (error: Exception) {
+      emitUpdateStatus("error", 0, error.message ?: "Gagal memulai unduhan")
+    }
+  }
+
+  private fun startProgressPolling(manager: DownloadManager) {
+    stopProgressPolling()
+    val task = object : Runnable {
+      override fun run() {
+        val id = updateDownloadId
+        if (id < 0 || updateHandled) return
+        val cursor = try {
+          manager.query(DownloadManager.Query().setFilterById(id))
+        } catch (_: Exception) {
+          null
+        }
+        if (cursor == null) {
+          updateHandler.postDelayed(this, 500)
+          return
+        }
+        cursor.use {
+          if (!it.moveToFirst()) {
+            updateHandler.postDelayed(this, 500)
+            return
+          }
+          val status = it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+          val downloaded = it.getLong(
+            it.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
+          )
+          val total = it.getLong(it.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+          when (status) {
+            DownloadManager.STATUS_SUCCESSFUL -> handleDownloadFinished(id)
+            DownloadManager.STATUS_FAILED -> failUpdate("Unduhan gagal, coba lagi")
+            DownloadManager.STATUS_PAUSED -> {
+              emitUpdateStatus("paused", percent(downloaded, total), "Menunggu koneksi")
+              updateHandler.postDelayed(this, 1000)
+            }
+            else -> {
+              emitUpdateStatus("downloading", percent(downloaded, total), "")
+              updateHandler.postDelayed(this, 500)
+            }
+          }
+        }
+      }
+    }
+    updateProgressTask = task
+    updateHandler.postDelayed(task, 500)
+  }
+
+  private fun stopProgressPolling() {
+    updateProgressTask?.let { updateHandler.removeCallbacks(it) }
+    updateProgressTask = null
+  }
+
+  private fun percent(downloaded: Long, total: Long): Int =
+    if (total > 0) ((downloaded * 100) / total).toInt().coerceIn(0, 100) else 0
+
+  /// A DownloadManager broadcast fires for failed downloads too, so the final
+  /// status is always re-queried. Installing a half-written file is what makes
+  /// Android report "paket tidak valid".
+  private fun handleDownloadFinished(id: Long) {
+    if (updateHandled) return
+    val manager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+    val status = try {
+      manager.query(DownloadManager.Query().setFilterById(id))?.use { cursor ->
+        if (cursor.moveToFirst()) {
+          cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+        } else {
+          -1
+        }
+      } ?: -1
+    } catch (_: Exception) {
+      -1
+    }
+    if (status != DownloadManager.STATUS_SUCCESSFUL) {
+      failUpdate("Unduhan gagal, coba lagi")
+      return
+    }
+    updateHandled = true
+    stopProgressPolling()
+    updateDownloadId = -1L
+    verifyUpdateFile()
+  }
+
+  private fun verifyUpdateFile() {
+    val file = updateFile(updateKind)
+    if (file == null || !file.isFile || file.length() == 0L) {
+      failUpdate("Berkas pembaruan tidak ditemukan")
+      return
+    }
+    if (expectedUpdateSize > 0 && file.length() != expectedUpdateSize) {
+      failUpdate("Berkas pembaruan tidak lengkap, coba unduh lagi")
+      return
+    }
+    if (!looksLikeApk(file)) {
+      failUpdate("Berkas pembaruan tidak valid, coba unduh lagi")
+      return
+    }
+    val digest = expectedUpdateDigest.removePrefix("sha256:")
+    if (digest.isEmpty()) {
+      installDownloadedApk(updateKind)
+      return
+    }
+    emitUpdateStatus("verifying", 0, "")
+    Thread {
+      val actual = try {
+        sha256(file)
+      } catch (_: Exception) {
+        ""
+      }
+      runOnUiThread {
+        if (actual.equals(digest, ignoreCase = true)) {
+          markVerified(updateKind, digest, file)
+          installDownloadedApk(updateKind)
+        } else {
+          failUpdate("Berkas pembaruan rusak, coba unduh lagi")
+        }
+      }
+    }.start()
+  }
+
+  private fun failUpdate(message: String) {
+    updateHandled = true
+    stopProgressPolling()
+    updateDownloadId = -1L
+    pendingInstallKind = ""
+    clearPendingInstallKind()
+    deleteUpdateFile(updateKind)
+    clearVerified(updateKind)
+    emitUpdateStatus("error", 0, message)
+  }
+
+  private fun updateFileName(kind: String): String =
+    if (kind == UPDATE_KIND_NODE) UPDATE_FILE_NODE else UPDATE_FILE_READER
+
+  private fun updateFile(kind: String = updateKind): File? =
+    getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)?.let {
+      File(it, updateFileName(kind))
+    }
+
+  private fun deleteUpdateFile(kind: String = updateKind) {
+    val directory = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+    try {
+      updateFile(kind)?.delete()
+      // v0.1.27 used one shared file for both the reader and the helper.
+      if (directory != null) File(directory, LEGACY_UPDATE_FILE).delete()
+    } catch (_: Exception) {
+    }
+    clearVerified(kind)
+  }
+
+  private fun isVerified(kind: String, digest: String, file: File): Boolean {
+    val prefs = getSharedPreferences(UPDATE_PREFS, Context.MODE_PRIVATE)
+    return prefs.getString("verified_${kind}_digest", "") == digest &&
+      prefs.getLong("verified_${kind}_size", -1L) == file.length() &&
+      prefs.getLong("verified_${kind}_time", -1L) == file.lastModified()
+  }
+
+  private fun markVerified(kind: String, digest: String, file: File) {
+    getSharedPreferences(UPDATE_PREFS, Context.MODE_PRIVATE).edit()
+      .putString("verified_${kind}_digest", digest)
+      .putLong("verified_${kind}_size", file.length())
+      .putLong("verified_${kind}_time", file.lastModified())
+      .apply()
+  }
+
+  private fun clearVerified(kind: String) {
+    getSharedPreferences(UPDATE_PREFS, Context.MODE_PRIVATE).edit()
+      .remove("verified_${kind}_digest")
+      .remove("verified_${kind}_size")
+      .remove("verified_${kind}_time")
+      .apply()
+  }
+
+  private fun savePendingUpdate(request: UpdateRequest) {
+    getSharedPreferences(UPDATE_PREFS, Context.MODE_PRIVATE).edit()
+      .putString(PREF_PENDING_UPDATE_URL, request.url)
+      .putString(PREF_PENDING_UPDATE_KIND, request.kind)
+      .putLong(PREF_PENDING_UPDATE_SIZE, request.size)
+      .putString(PREF_PENDING_UPDATE_DIGEST, request.digest)
+      .apply()
+  }
+
+  private fun loadPendingUpdate(): UpdateRequest? {
+    val prefs = getSharedPreferences(UPDATE_PREFS, Context.MODE_PRIVATE)
+    val url = prefs.getString(PREF_PENDING_UPDATE_URL, "").orEmpty()
+    if (url.isEmpty()) return null
+    return UpdateRequest(
+      url = url,
+      kind = prefs.getString(PREF_PENDING_UPDATE_KIND, UPDATE_KIND_READER)
+        ?.takeIf { it == UPDATE_KIND_NODE } ?: UPDATE_KIND_READER,
+      size = prefs.getLong(PREF_PENDING_UPDATE_SIZE, 0L),
+      digest = prefs.getString(PREF_PENDING_UPDATE_DIGEST, "").orEmpty(),
+    )
+  }
+
+  private fun clearPendingUpdate() {
+    getSharedPreferences(UPDATE_PREFS, Context.MODE_PRIVATE).edit()
+      .remove(PREF_PENDING_UPDATE_URL)
+      .remove(PREF_PENDING_UPDATE_KIND)
+      .remove(PREF_PENDING_UPDATE_SIZE)
+      .remove(PREF_PENDING_UPDATE_DIGEST)
+      .apply()
+  }
+
+  private fun savePendingInstallKind(kind: String) {
+    getSharedPreferences(UPDATE_PREFS, Context.MODE_PRIVATE).edit()
+      .putString(PREF_PENDING_INSTALL_KIND, kind)
+      .apply()
+  }
+
+  private fun loadPendingInstallKind(): String {
+    val kind = getSharedPreferences(UPDATE_PREFS, Context.MODE_PRIVATE)
+      .getString(PREF_PENDING_INSTALL_KIND, "")
+      .orEmpty()
+    return if (kind == UPDATE_KIND_NODE || kind == UPDATE_KIND_READER) kind else ""
+  }
+
+  private fun clearPendingInstallKind() {
+    getSharedPreferences(UPDATE_PREFS, Context.MODE_PRIVATE).edit()
+      .remove(PREF_PENDING_INSTALL_KIND)
+      .apply()
+  }
+
+  private fun looksLikeApk(file: File): Boolean = try {
+    file.inputStream().use { stream ->
+      val header = ByteArray(2)
+      stream.read(header) == 2 && header[0] == 'P'.code.toByte() && header[1] == 'K'.code.toByte()
+    }
+  } catch (_: Exception) {
+    false
+  }
+
+  private fun sha256(file: File): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    file.inputStream().use { input ->
+      val buffer = ByteArray(1 shl 20)
+      while (true) {
+        val read = input.read(buffer)
+        if (read < 0) break
+        if (read > 0) digest.update(buffer, 0, read)
+      }
+    }
+    return digest.digest().joinToString("") { byte -> "%02x".format(byte) }
+  }
+
+  private fun installDownloadedApk(kind: String) {
+    val file = updateFile(kind)
+    if (file == null || !file.isFile || file.length() == 0L) {
+      updateKind = kind
+      failUpdate("Berkas pembaruan tidak ditemukan")
+      return
+    }
+    if (expectedUpdateSize > 0 && updateKind == kind && file.length() != expectedUpdateSize) {
+      updateKind = kind
+      failUpdate("Berkas pembaruan tidak lengkap, coba unduh lagi")
+      return
+    }
+    if (!canInstallPackages()) {
+      pendingInstallKind = kind
+      savePendingInstallKind(kind)
+      emitUpdateStatus("permission", 0, "Izinkan pemasangan dari Omnitoon, lalu kembali ke aplikasi")
+      openInstallPermission()
+      return
+    }
+    pendingInstallKind = ""
+    clearPendingInstallKind()
+    try {
+      val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+      val intent = Intent(Intent.ACTION_VIEW).apply {
+        setDataAndType(uri, APK_MIME)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+      }
+      emitUpdateStatus("installing", 100, "")
+      startActivity(intent)
+    } catch (_: Exception) {
+      emitUpdateStatus("error", 0, "Gagal membuka pemasang aplikasi")
+    }
+  }
+
+  private fun registerUpdateReceiver() {
+    if (updateReceiver != null) return
+    val receiver = object : BroadcastReceiver() {
+      override fun onReceive(context: Context?, intent: Intent?) {
+        if (intent?.action != DownloadManager.ACTION_DOWNLOAD_COMPLETE) return
+        val id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L)
+        if (id < 0 || id != updateDownloadId) return
+        handleDownloadFinished(id)
+      }
+    }
+    updateReceiver = receiver
+    val filter = IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
+    } else {
+      @Suppress("UnspecifiedRegisterReceiverFlag")
+      registerReceiver(receiver, filter)
+    }
+  }
+
+  private fun unregisterUpdateReceiver() {
+    updateReceiver?.let {
+      try {
+        unregisterReceiver(it)
+      } catch (_: Exception) {
+      }
+    }
+    updateReceiver = null
+  }
+
+  private fun emitUpdateStatus(state: String, progress: Int, message: String) {
+    val payload = JSONObject().apply {
+      put("state", state)
+      put("progress", progress)
+      if (message.isNotEmpty()) put("message", message)
+    }.toString()
+    val view = webView ?: return
+    val quoted = JSONObject.quote(payload)
+    view.post {
+      view.evaluateJavascript(
+        "window.__omnitoonUpdate && window.__omnitoonUpdate($quoted);",
+        null,
+      )
+    }
+  }
+
+  private fun requestNodeNotificationPermission() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+    if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
+      PackageManager.PERMISSION_GRANTED
+    ) {
+      return
+    }
+    requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), NOTIFICATION_REQUEST)
+  }
+
+  private fun linkFromIntent(intent: Intent?): String? {
+    if (intent == null) return null
+    val raw = when (intent.action) {
+      Intent.ACTION_VIEW -> intent.dataString
+      Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)
+        ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
+        ?: intent.getStringExtra(Intent.EXTRA_SUBJECT)
+      else -> null
+    }
+    return raw?.trim()?.takeIf { it.isNotEmpty() }
+  }
+
+  private fun deliverPendingLink() {
+    val view = webView ?: return
+    if (!jsReady) return
+    val link = pendingLink ?: return
+    pendingLink = null
+    val quoted = JSONObject.quote(link)
+    view.post {
+      view.evaluateJavascript(
+        "window.__omnitoonDeepLink && window.__omnitoonDeepLink($quoted);",
+        null,
+      )
+    }
+  }
+
+  private fun applyWindowPadding(view: View) {
+    if (immersive) {
+      view.updatePadding(0, 0, 0, 0)
+    } else {
+      view.updatePadding(barPadding[0], barPadding[1], barPadding[2], barPadding[3])
+    }
+  }
+
+  private fun applyBarIcons(color: Int) {
+    val root = findViewById<ViewGroup>(android.R.id.content) ?: return
+    val luminance = (0.299 * Color.red(color) + 0.587 * Color.green(color) + 0.114 * Color.blue(color)) / 255.0
+    val darkIcons = luminance >= 0.5
+    WindowCompat.getInsetsController(window, root).apply {
+      isAppearanceLightStatusBars = darkIcons
+      isAppearanceLightNavigationBars = darkIcons
+    }
+  }
+
+  companion object {
+    private const val NOTIFICATION_REQUEST = 47822
+    private const val VAULT_PREFS = "omnitoon_tunnel"
+    private const val PREF_PENDING_START = "pending_start"
+    private const val UPDATE_PREFS = "omnitoon_update"
+    private const val UPDATE_KIND_READER = "reader"
+    private const val UPDATE_KIND_NODE = "node"
+    private const val UPDATE_FILE_READER = "omnitoon-reader-update.apk"
+    private const val UPDATE_FILE_NODE = "omnitoon-node-update.apk"
+    private const val LEGACY_UPDATE_FILE = "omnitoon-update.apk"
+    private const val PREF_PENDING_UPDATE_URL = "pending_update_url"
+    private const val PREF_PENDING_UPDATE_KIND = "pending_update_kind"
+    private const val PREF_PENDING_UPDATE_SIZE = "pending_update_size"
+    private const val PREF_PENDING_UPDATE_DIGEST = "pending_update_digest"
+    private const val PREF_PENDING_INSTALL_KIND = "pending_install_kind"
+    private const val APK_MIME = "application/vnd.android.package-archive"
+    private var activityWasDestroyed = false
+  }
+}

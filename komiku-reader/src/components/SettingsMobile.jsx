@@ -1,0 +1,857 @@
+import { useState, useEffect, useRef } from 'react';
+import {
+  AlertCircle,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  Download,
+  ExternalLink,
+  Loader2,
+  RefreshCw,
+} from 'lucide-react';
+import { isLocalServer } from '../lib/mobileApp';
+import {
+  tunnelStatus,
+  setTunnelEnabled,
+  installTunnelSupport,
+  tunnelNodeUpdate,
+} from '../lib/tunnel';
+
+const UPDATE_BUSY_STATES = new Set(['preparing', 'downloading', 'paused', 'verifying']);
+
+function formatReleaseDate(value) {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+}
+
+function resolveInstallUrl(asset) {
+  if (!asset) return '';
+  if (asset.local_url) {
+    try {
+      return new URL(asset.local_url, window.location.href).href;
+    } catch {
+      return asset.local_url;
+    }
+  }
+  return asset.url || '';
+}
+
+function deviceAbi() {
+  try {
+    return window.OmnitoonNative?.deviceAbi?.() || '';
+  } catch {
+    return '';
+  }
+}
+
+const PREPARE_TIMEOUT_MS = 30 * 60 * 1000;
+const PREPARE_POLL_MS = 1500;
+
+export default function SettingsMobile() {
+  const [sensitiveGenres, setSensitiveGenres] = useState(['harem', 'ecchi', 'adult', 'smut', 'doujinshi', 'gore', 'yaoi', 'yuri', 'hentai', 'mature']);
+  const [otherGenres, setOtherGenres] = useState(['action', 'adventure', 'comedy', 'drama', 'fantasy', 'historical', 'horror', 'isekai', 'josei', 'martial arts', 'mecha', 'mystery', 'psychological', 'romance', 'school life', 'sci-fi', 'seinen', 'shoujo', 'shounen', 'slice of life', 'sports', 'supernatural', 'thriller', 'tragedy']);
+  
+  const [inactiveGenres, setInactiveGenres] = useState([]);
+  const [initialGenres, setInitialGenres] = useState(null);
+  const [openGenreSections, setOpenGenreSections] = useState({ sensitive: false, general: false });
+  const [isDark, setIsDark] = useState(document.documentElement.classList.contains('light') === false);
+  const [initialDark, setInitialDark] = useState(document.documentElement.classList.contains('light') === false);
+  const [smartRec, setSmartRec] = useState(true);
+  const [initialSmartRec, setInitialSmartRec] = useState(true);
+  const [age, setAge] = useState(18);
+  const [initialAge, setInitialAge] = useState(18);
+  const [retentionDays, setRetentionDays] = useState('0');
+  const [initialRetentionDays, setInitialRetentionDays] = useState('0');
+  const [canOpenLinks, setCanOpenLinks] = useState(false);
+  const [nodeStatus, setNodeStatus] = useState({
+    supported: false,
+    installed: false,
+    helperVersion: '',
+    unlocked: false,
+    running: false,
+    platform: '',
+  });
+  const [nodeNote, setNodeNote] = useState('');
+  const [nodeInstalling, setNodeInstalling] = useState(false);
+  const [nodeUpdate, setNodeUpdate] = useState(null);
+  const [nodeUpdateChecked, setNodeUpdateChecked] = useState(false);
+  const [updateInfo, setUpdateInfo] = useState(null);
+  const [updateChecking, setUpdateChecking] = useState(false);
+  const [updateStatus, setUpdateStatus] = useState({ state: 'idle', progress: 0, message: '' });
+  const prepareAbort = useRef(null);
+  const [appVersion, setAppVersion] = useState(() => {
+    try {
+      return window.OmnitoonNative?.appVersion?.() || '';
+    } catch {
+      return '';
+    }
+  });
+
+  const nativeUpdate = Boolean(window.OmnitoonNative);
+  const updateSupported = nativeUpdate || isLocalServer();
+  const updateBusy = UPDATE_BUSY_STATES.has(updateStatus.state);
+  // Prefer the local server's resumable copy so a reset connection cannot
+  // leave a truncated APK. Fall back to the GitHub asset on older servers.
+  // Checksum files and stray placeholders can also end in `.apk`; only offer
+  // an install when the release actually ships an APK-sized download.
+  const installableAsset = updateInfo?.asset;
+  const installUrl = resolveInstallUrl(installableAsset);
+  const hasInstallableAsset = Boolean(
+    installUrl
+    && installableAsset?.size > 1_000_000
+    && (
+      installableAsset?.local_url
+      || installUrl.split('?')[0].toLowerCase().endsWith('.apk')
+    )
+  );
+  
+  useEffect(() => {
+    fetch('/api/genres')
+      .then(res => res.json())
+      .then(data => {
+        if (data && data.genres) {
+          const sensitiveList = ['harem', 'ecchi', 'adult', 'smut', 'doujinshi', 'gore', 'yaoi', 'yuri', 'hentai', 'mature'];
+          const sensitiveSet = new Set(sensitiveList);
+          
+          const newSens = [];
+          const newOthers = [];
+          
+          data.genres.forEach(g => {
+            const slug = g.slug.toLowerCase();
+            if (sensitiveSet.has(slug)) {
+              newSens.push(slug);
+            } else {
+              newOthers.push(slug);
+            }
+          });
+          
+          if (newSens.length > 0) setSensitiveGenres(newSens);
+          if (newOthers.length > 0) setOtherGenres(newOthers);
+        }
+      })
+      .catch(err => console.error("Error fetching genres:", err));
+
+    const saved = JSON.parse(localStorage.getItem('hidden_genres') || '["harem","ecchi","adult","smut","doujinshi","gore","yaoi","yuri","hentai","mature"]');
+    setInactiveGenres(saved);
+    setInitialGenres(saved);
+    setInitialDark(document.documentElement.classList.contains('light') === false);
+    setIsDark(document.documentElement.classList.contains('light') === false);
+    const recSaved = localStorage.getItem('komiku_smart_recommendation') !== 'false';
+    setSmartRec(recSaved);
+    setInitialSmartRec(recSaved);
+    const savedAge = parseInt(localStorage.getItem('komiku_user_age') || '18');
+    setAge(savedAge);
+    setInitialAge(savedAge);
+    const savedRetention = localStorage.getItem('omnitoon_download_retention_days') || '0';
+    setRetentionDays(savedRetention);
+    setInitialRetentionDays(savedRetention);
+    setCanOpenLinks(
+      Boolean(window.OmnitoonNative && typeof window.OmnitoonNative.openLinkSettings === 'function')
+    );
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const readNodeStatus = async () => {
+      const status = await tunnelStatus();
+      if (cancelled) return;
+      const next = {
+        supported: status.supported,
+        installed: status.installed,
+        helperVersion: status.helperVersion,
+        unlocked: status.unlocked,
+        running: status.running,
+        platform: status.platform,
+      };
+      setNodeStatus((current) => (
+        current.supported === next.supported
+          && current.installed === next.installed
+          && current.helperVersion === next.helperVersion
+          && current.unlocked === next.unlocked
+          && current.running === next.running
+          && current.platform === next.platform
+          ? current
+          : next
+      ));
+    };
+    readNodeStatus();
+    const timer = setInterval(readNodeStatus, 5000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (nodeStatus.platform !== 'android' || !nodeStatus.installed) {
+      setNodeUpdate(null);
+      setNodeUpdateChecked(false);
+      return undefined;
+    }
+    let cancelled = false;
+    setNodeUpdateChecked(false);
+    // Give the first paint a chance before the synchronous bridge call reads
+    // the cached node-data manifest.
+    const timer = window.setTimeout(() => {
+      const info = tunnelNodeUpdate();
+      if (cancelled) return;
+      setNodeUpdate(info);
+      setNodeUpdateChecked(true);
+    }, 0);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [nodeStatus.platform, nodeStatus.installed, nodeStatus.helperVersion]);
+
+  useEffect(() => {
+    if (!nodeNote) return;
+    const timer = setTimeout(() => setNodeNote(''), 5000);
+    return () => clearTimeout(timer);
+  }, [nodeNote]);
+
+  useEffect(() => {
+    const handler = (payload) => {
+      let data = payload;
+      if (typeof payload === 'string') {
+        try {
+          data = JSON.parse(payload);
+        } catch {
+          return;
+        }
+      }
+      if (!data || !data.state) return;
+      setUpdateStatus({
+        state: data.state,
+        progress: Number(data.progress) || 0,
+        message: data.message || '',
+      });
+    };
+    window.__omnitoonUpdate = handler;
+    return () => {
+      if (window.__omnitoonUpdate === handler) delete window.__omnitoonUpdate;
+      prepareAbort.current?.abort();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!updateSupported) return;
+    checkUpdate();
+    // Only the first render should call GitHub; the check button refreshes it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const hasChanges = initialGenres !== null && (
+    JSON.stringify([...inactiveGenres].sort()) !== JSON.stringify([...initialGenres].sort()) || 
+    isDark !== initialDark ||
+    smartRec !== initialSmartRec ||
+    age !== initialAge ||
+    retentionDays !== initialRetentionDays
+  );
+
+  const toggleGenre = (genre) => {
+    let updated;
+    if (inactiveGenres.includes(genre)) {
+      updated = inactiveGenres.filter(g => g !== genre);
+    } else {
+      updated = [...inactiveGenres, genre];
+    }
+    setInactiveGenres(updated);
+  };
+
+  const toggleSection = (key) => {
+    setOpenGenreSections((open) => ({ ...open, [key]: !open[key] }));
+  };
+
+  const activeGenreCount = (genres) => genres.filter((g) => !inactiveGenres.includes(g)).length;
+
+  const toggleTheme = () => {
+    const newIsDark = !isDark;
+    setIsDark(newIsDark);
+  };
+
+  const Switch = ({ checked, onChange, label }) => (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      onClick={(event) => {
+        event.stopPropagation();
+        onChange();
+      }}
+      className="settings-switch"
+    >
+      <span></span>
+    </button>
+  );
+
+  const ageValid = Number(age) >= 5 && Number(age) <= 100;
+
+  const openLinkSettings = () => {
+    try {
+      window.OmnitoonNative?.openLinkSettings?.();
+    } catch (error) {
+      console.error('Gagal membuka pengaturan tautan', error);
+    }
+  };
+
+  const toggleNode = async () => {
+    if (!nodeStatus.supported) return;
+    const next = !nodeStatus.running;
+    if (next && !nodeStatus.unlocked) {
+      setNodeNote('Mirror node belum siap.');
+      return;
+    }
+    if (next && !nodeStatus.installed) {
+      setNodeNote('Aplikasi dukungan tunnel belum terpasang.');
+      return;
+    }
+    setNodeNote('');
+    const result = await setTunnelEnabled(next);
+    if (!result.ok) {
+      setNodeNote(`Gagal mengubah mirror node: ${result.error}`);
+      return;
+    }
+    setNodeStatus((current) => ({ ...current, running: next }));
+  };
+
+  const installNode = async () => {
+    if (nodeInstalling) return;
+    setNodeInstalling(true);
+    setNodeNote('');
+    try {
+      const result = await installTunnelSupport();
+      if (!result.ok) {
+        setNodeNote(`Gagal memasang dukungan: ${result.error}`);
+        return;
+      }
+      if (result.upToDate) {
+        setNodeUpdate({
+          updateAvailable: false,
+          current: result.versionName || '',
+          version: result.versionName || '',
+        });
+        setNodeUpdateChecked(true);
+      }
+      setNodeNote(
+        result.upToDate
+          ? `Aplikasi dukungan v${result.versionName} sudah versi terbaru.`
+          : 'Pemasang aplikasi dukungan dibuka. Setelah terpasang, nyalakan Mirror node.'
+      );
+    } catch (error) {
+      setNodeNote(`Gagal memasang dukungan: ${String(error)}`);
+    } finally {
+      setNodeInstalling(false);
+    }
+  };
+
+  const checkUpdate = async () => {
+    if (!updateSupported) return;
+    setUpdateChecking(true);
+    setUpdateStatus((current) => (
+      current.state === 'error' ? { state: 'idle', progress: 0, message: '' } : current
+    ));
+    try {
+      const abi = deviceAbi();
+      const response = await fetch(`/api/update?abi=${encodeURIComponent(abi)}`, {
+        cache: 'no-store',
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(data.error || 'Gagal memeriksa pembaruan');
+      }
+      setUpdateInfo(data);
+      if (data.current) setAppVersion((current) => current || data.current);
+    } catch (error) {
+      setUpdateStatus({
+        state: 'error',
+        progress: 0,
+        message: error.message || 'Gagal memeriksa pembaruan',
+      });
+    } finally {
+      setUpdateChecking(false);
+    }
+  };
+
+  // DownloadManager gives up after 20 seconds without a response. Let the
+  // local server fetch and verify the APK first, then hand over a loopback URL
+  // that answers immediately.
+  const waitForPreparedUpdate = async () => {
+    const query = `abi=${encodeURIComponent(deviceAbi())}`;
+    const controller = new AbortController();
+    prepareAbort.current = controller;
+    try {
+      const start = await fetch(`/api/update/prepare?${query}`, {
+        method: 'POST',
+        cache: 'no-store',
+        signal: controller.signal,
+      });
+      const started = await start.json().catch(() => ({}));
+      if (!start.ok) throw new Error(started.error || 'Gagal menyiapkan pembaruan');
+      if (started.error) throw new Error(started.error);
+      if (started.ready) return;
+
+      const deadline = Date.now() + PREPARE_TIMEOUT_MS;
+      while (Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, PREPARE_POLL_MS));
+        const response = await fetch(`/api/update/status?${query}`, {
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || 'Gagal menyiapkan pembaruan');
+        if (data.error) throw new Error(data.error);
+        const progress = data.total > 0
+          ? Math.min(100, Math.floor((Number(data.downloaded) * 100) / data.total))
+          : 0;
+        setUpdateStatus({ state: 'preparing', progress, message: '' });
+        if (data.ready) return;
+      }
+      throw new Error('Unduhan pembaruan terlalu lama, coba lagi');
+    } finally {
+      if (prepareAbort.current === controller) prepareAbort.current = null;
+    }
+  };
+
+  const installUpdate = async () => {
+    const bridge = window.OmnitoonNative;
+    const url = installUrl;
+    if (!bridge || typeof bridge.installUpdate !== 'function' || !url || !hasInstallableAsset) return;
+    setUpdateStatus({ state: 'preparing', progress: 0, message: '' });
+    try {
+      if (installableAsset?.local_url) {
+        await waitForPreparedUpdate();
+      }
+      bridge.installUpdate(url, JSON.stringify({
+        kind: 'reader',
+        size: Number(updateInfo?.asset?.size) || 0,
+        digest: updateInfo?.asset?.digest || '',
+      }));
+    } catch (error) {
+      if (error?.name === 'AbortError') return;
+      setUpdateStatus({
+        state: 'error',
+        progress: 0,
+        message: error.message || 'Gagal memulai pembaruan',
+      });
+    }
+  };
+
+  const updateStatusText = () => {
+    const { state, progress, message } = updateStatus;
+    if (state === 'preparing') {
+      return progress > 0 ? `Menyiapkan pembaruan — ${progress}%` : 'Menyiapkan pembaruan…';
+    }
+    if (state === 'downloading') {
+      return progress > 0 ? `Mengunduh pembaruan — ${progress}%` : 'Mengunduh pembaruan…';
+    }
+    if (state === 'paused') return 'Unduhan tertunda, menunggu koneksi…';
+    if (state === 'verifying') return 'Memeriksa berkas pembaruan…';
+    if (state === 'installing') return 'Membuka pemasang Android…';
+    if (state === 'permission') {
+      return message || 'Izinkan pemasangan dari Omnitoon, lalu kembali ke aplikasi.';
+    }
+    if (state === 'error') return message || 'Terjadi kesalahan.';
+    return '';
+  };
+
+  const handleApplyChanges = () => {
+    const ageNum = parseInt(age);
+    if (!ageNum || ageNum < 5 || ageNum > 100) return;
+
+    localStorage.setItem('komiku_user_age', ageNum.toString());
+
+    // Auto-block sensitive content strictly if age is under 18
+    if (ageNum < 18) {
+      const strictFilter = ["harem","ecchi","adult","smut","doujinshi","gore","yaoi","yuri","mature","seinen","hentai"];
+      const union = Array.from(new Set([...inactiveGenres, ...strictFilter]));
+      localStorage.setItem('hidden_genres', JSON.stringify(union));
+    } else {
+      localStorage.setItem('hidden_genres', JSON.stringify(inactiveGenres));
+    }
+
+    localStorage.setItem('komiku_smart_recommendation', smartRec.toString());
+    localStorage.setItem('omnitoon_download_retention_days', retentionDays);
+
+    const html = document.documentElement;
+    if (isDark) {
+      html.classList.remove('light');
+      localStorage.setItem('komiku-theme', 'dark');
+    } else {
+      html.classList.add('light');
+      localStorage.setItem('komiku-theme', 'light');
+    }
+    html.style.colorScheme = isDark ? 'dark' : 'light';
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', isDark ? '#0f0d0a' : '#f2ece1');
+
+    sessionStorage.clear(); // Clear cached manga items
+    window.location.reload();
+  };
+
+  const nodeActionLabel = nodeInstalling
+    ? 'Menyiapkan…'
+    : !nodeStatus.installed
+      ? 'Pasang'
+      : !nodeUpdateChecked
+        ? 'Memeriksa…'
+        : nodeUpdate?.updateAvailable
+          ? 'Perbarui'
+          : nodeUpdate
+            ? 'Terbaru'
+            : 'Periksa';
+
+  return (
+    <div className="settings-page animate-fade-in">
+      <header className="mb-2">
+        <p className="kicker">Preferensi</p>
+        <h1 className="page-title mt-2">Pengaturan</h1>
+        <p className="page-lede mt-3">
+          Atur tema, filter konten, rekomendasi, dan penyimpanan. Perubahan diterapkan setelah kamu menekan tombol di bawah.
+        </p>
+      </header>
+
+      {updateSupported && (
+        <section className="settings-group" aria-labelledby="settings-pembaruan">
+          <h2 id="settings-pembaruan" className="settings-label">Pembaruan</h2>
+          <div className="settings-update">
+            <div className="settings-update-head">
+              <div>
+                <p className="settings-update-title">
+                  Omnitoon {appVersion ? `v${appVersion}` : ''}
+                </p>
+                <p className="settings-update-copy">
+                  {updateInfo?.update_available
+                    ? `Versi v${updateInfo.latest} sudah tersedia di GitHub.`
+                    : 'Periksa rilis terbaru langsung dari GitHub.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="settings-update-check"
+                onClick={checkUpdate}
+                disabled={updateChecking || updateBusy}
+              >
+                {updateChecking
+                  ? <Loader2 className="animate-spin" aria-hidden="true" />
+                  : <RefreshCw aria-hidden="true" />}
+                {updateChecking ? 'Memeriksa' : 'Periksa'}
+              </button>
+            </div>
+
+            {updateInfo?.update_available && (
+              <>
+                <div className="settings-update-meta">
+                  <span>Terbaru v{updateInfo.latest}</span>
+                  {formatReleaseDate(updateInfo.published_at) && (
+                    <span>{formatReleaseDate(updateInfo.published_at)}</span>
+                  )}
+                </div>
+                {updateInfo.notes && (
+                  <div className="settings-update-notes">{updateInfo.notes}</div>
+                )}
+                {nativeUpdate && hasInstallableAsset ? (
+                  <button
+                    type="button"
+                    className="settings-links-btn"
+                    onClick={installUpdate}
+                    disabled={updateBusy}
+                  >
+                    <Download aria-hidden="true" />
+                    {updateBusy ? 'Memproses…' : 'Perbarui sekarang'}
+                  </button>
+                ) : (
+                  <a
+                    className="settings-links-btn"
+                    href={updateInfo.page_url}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    <ExternalLink aria-hidden="true" />
+                    Buka halaman rilis
+                  </a>
+                )}
+              </>
+            )}
+
+            {updateInfo && !updateInfo.update_available && (
+              <p className="settings-update-ok">
+                <CheckCircle2 aria-hidden="true" />
+                Kamu sudah memakai versi terbaru.
+              </p>
+            )}
+
+            {updateStatus.state !== 'idle' && (
+              <p className={`settings-update-status${updateStatus.state === 'error' ? ' is-error' : ''}`}>
+                {updateStatus.state === 'error' && <AlertCircle aria-hidden="true" />}
+                {updateStatusText()}
+              </p>
+            )}
+
+            {(updateStatus.state === 'downloading' || updateStatus.state === 'preparing') && (
+              <div
+                className="settings-update-progress"
+                role="progressbar"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                aria-valuenow={updateStatus.progress}
+              >
+                <span style={{ width: `${updateStatus.progress}%` }} />
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+
+      <section className="settings-group" aria-labelledby="settings-tampilan">
+        <h2 id="settings-tampilan" className="settings-label">Tampilan & fitur</h2>
+        <div className="settings-list">
+          <div className="settings-row" onClick={toggleTheme}>
+            <div>
+              <p className="font-semibold">Mode gelap</p>
+              <p className="mt-0.5 text-[11px] text-slate-500">Ink hitam pekat, nyaman untuk membaca malam.</p>
+            </div>
+            <Switch checked={isDark} onChange={toggleTheme} label="Mode gelap" />
+          </div>
+          <div className="settings-row" onClick={() => setSmartRec(value => !value)}>
+            <div>
+              <p className="font-semibold">Rekomendasi pintar</p>
+              <p className="mt-0.5 text-[11px] text-slate-500">Sesuaikan saran dengan judul yang pernah dibuka.</p>
+            </div>
+            <Switch checked={smartRec} onChange={() => setSmartRec(value => !value)} label="Rekomendasi pintar" />
+          </div>
+          <div className="settings-row">
+            <div>
+              <label htmlFor="settings-age" className="font-semibold">Umur kamu</label>
+              <p className="mt-0.5 text-[11px] text-slate-500">Di bawah 18 otomatis menyaring genre sensitif.</p>
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                id="settings-age"
+                type="number"
+                inputMode="numeric"
+                aria-label="Umur Anda"
+                value={age}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (val === '') {
+                    setAge('');
+                  } else {
+                    const parsed = parseInt(val);
+                    if (!isNaN(parsed)) setAge(parsed);
+                  }
+                }}
+                onBlur={() => {
+                  const val = parseInt(age);
+                  if (isNaN(val) || val < 5) setAge(5);
+                  else if (val > 100) setAge(100);
+                  else setAge(val);
+                }}
+                className="settings-age-input"
+              />
+              <span className="text-xs text-slate-500">tahun</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {canOpenLinks && (
+        <section className="settings-group" aria-labelledby="settings-tautan">
+          <h2 id="settings-tautan" className="settings-label">Buka tautan</h2>
+          <div className="settings-links">
+            <div>
+              <p className="settings-links-title">Link Komiku, Wurmz, dan CGBUM langsung masuk ke Omnitoon.</p>
+              <p className="settings-links-copy">
+                Karena ketiga situs itu bukan milik Omnitoon, Android minta izin sekali.
+                Buka pengaturan di bawah, aktifkan “Buka tautan yang didukung”, lalu centang
+                komiku.org, wurmz.net, dan cgbum.com.
+              </p>
+            </div>
+            <button type="button" className="settings-links-btn" onClick={openLinkSettings}>
+              <ExternalLink aria-hidden="true" />
+              Buka pengaturan tautan
+            </button>
+            <p className="settings-links-hint">
+              Bisa juga dari WhatsApp: tahan pesan berisi link, pilih Bagikan, lalu pilih Omnitoon.
+            </p>
+          </div>
+        </section>
+      )}
+
+      {nodeStatus.supported && nodeStatus.unlocked && (
+        <section className="settings-group" aria-labelledby="settings-node">
+          <h2 id="settings-node" className="settings-label">Mirror node</h2>
+          <div className="settings-list">
+            {nodeStatus.platform === 'android' && (
+              <div className="settings-row">
+                <div>
+                  <p className="font-semibold">Aplikasi dukungan</p>
+                  <p className="mt-0.5 text-[11px] text-slate-500">
+                    {nodeStatus.installed
+                      ? `Terpasang${nodeStatus.helperVersion ? ` v${nodeStatus.helperVersion}` : ''}. Hanya berisi cloudflared, tanpa ikon peluncur.`
+                      : 'Belum terpasang. Aplikasi terpisah tanpa ikon peluncur, hanya berisi cloudflared.'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="settings-links-btn"
+                  onClick={installNode}
+                  disabled={nodeInstalling}
+                >
+                  {nodeActionLabel}
+                </button>
+              </div>
+            )}
+            <div className="settings-row" onClick={toggleNode}>
+              <div>
+                <p className="font-semibold">Aktifkan Cloudflare Tunnel</p>
+                <p className="mt-0.5 text-[11px] text-slate-500">
+                  {nodeStatus.running
+                    ? 'Aktif — HP ini sedang membagikan Omnitoon ke internet.'
+                    : 'Mati — tunnel tidak berjalan dan tidak menyala otomatis.'}
+                </p>
+              </div>
+              <Switch
+                checked={nodeStatus.running}
+                onChange={toggleNode}
+                label="Aktifkan mirror node"
+              />
+            </div>
+          </div>
+          {nodeNote && (
+            <p className="settings-links-hint mt-2 text-amber-400" role="status">{nodeNote}</p>
+          )}
+          <p className="settings-links-hint mt-2">
+            Nyalakan hanya saat HP ini mau dipakai sebagai mirror omnitoon.my.id.
+            Setelah HP reboot atau layanan berhenti, aktifkan lagi dari sini.
+            Mirror memakai kuota internet.
+          </p>
+        </section>
+      )}
+
+      <section className="settings-group" aria-labelledby="settings-penyimpanan">
+        <h2 id="settings-penyimpanan" className="settings-label">Penyimpanan</h2>
+        <div className="settings-list">
+          <div className="settings-row">
+            <div>
+              <label htmlFor="settings-retention" className="font-semibold">Batas unduhan</label>
+              <p className="mt-0.5 text-[11px] text-slate-500">
+                Chapter yang lebih lama dihapus otomatis saat membuka Unduhan. Khusus aplikasi HP/desktop; versi web tidak menyimpan unduhan.
+              </p>
+            </div>
+            <select
+              id="settings-retention"
+              className="settings-select"
+              value={retentionDays}
+              onChange={(event) => setRetentionDays(event.target.value)}
+              aria-label="Batas penyimpanan unduhan"
+            >
+              <option value="0">Selamanya</option>
+              <option value="7">7 hari</option>
+              <option value="30">30 hari</option>
+              <option value="90">90 hari</option>
+            </select>
+          </div>
+        </div>
+      </section>
+
+      <section className="settings-group" aria-labelledby="settings-sensitif">
+        <h2 className="settings-disclosure-heading">
+          <button
+            type="button"
+            id="settings-sensitif"
+            className="settings-disclosure"
+            aria-expanded={openGenreSections.sensitive}
+            aria-controls="settings-sensitif-body"
+            onClick={() => toggleSection('sensitive')}
+          >
+            <span>Konten sensitif</span>
+            <span className="settings-disclosure-count">{activeGenreCount(sensitiveGenres)}/{sensitiveGenres.length} aktif</span>
+            <ChevronDown aria-hidden="true" />
+          </button>
+        </h2>
+        <div
+          id="settings-sensitif-body"
+          className="settings-disclosure-body"
+          hidden={!openGenreSections.sensitive}
+        >
+          <p className="mb-2 text-[11px] leading-relaxed text-slate-500">
+            Nyalakan hanya jika kamu ingin genre ini muncul di beranda dan pencarian.
+          </p>
+          <div className="settings-list">
+            {sensitiveGenres.map((g) => (
+              <div key={g} className="settings-row" onClick={() => toggleGenre(g)}>
+                <span className="font-semibold capitalize text-red-400">{g}</span>
+                <Switch checked={!inactiveGenres.includes(g)} onChange={() => toggleGenre(g)} label={`Tampilkan genre ${g}`} />
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="settings-group" aria-labelledby="settings-umum">
+        <h2 className="settings-disclosure-heading">
+          <button
+            type="button"
+            id="settings-umum"
+            className="settings-disclosure"
+            aria-expanded={openGenreSections.general}
+            aria-controls="settings-umum-body"
+            onClick={() => toggleSection('general')}
+          >
+            <span>Genre umum</span>
+            <span className="settings-disclosure-count">{activeGenreCount(otherGenres)}/{otherGenres.length} aktif</span>
+            <ChevronDown aria-hidden="true" />
+          </button>
+        </h2>
+        <div
+          id="settings-umum-body"
+          className="settings-disclosure-body"
+          hidden={!openGenreSections.general}
+        >
+          <div className="settings-list">
+            {otherGenres.map((g) => (
+              <div key={g} className="settings-row" onClick={() => toggleGenre(g)}>
+                <span className="capitalize">{g}</span>
+                <Switch checked={!inactiveGenres.includes(g)} onChange={() => toggleGenre(g)} label={`Tampilkan genre ${g}`} />
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="settings-group" aria-labelledby="settings-kopi">
+        <h2 id="settings-kopi" className="settings-label">Traktir kopi</h2>
+        <div className="settings-coffee">
+          <div className="settings-coffee-copy">
+            <p className="settings-coffee-title">Omnitoon tetap gratis.</p>
+            <p>
+              Kalau mau mendukung, pindai QRIS ini pakai e-wallet atau m-banking.
+              Sekali scan, secangkir kopi untuk pengembang.
+            </p>
+          </div>
+          <img
+            className="settings-coffee-qr"
+            src="/qris-kopi.jpeg"
+            alt="QRIS untuk traktir kopi pengembang Omnitoon"
+            width="880"
+            height="1239"
+            loading="lazy"
+          />
+        </div>
+      </section>
+
+      {hasChanges && (
+        <div className="settings-apply animate-fade-in-up">
+          <button type="button" onClick={handleApplyChanges} disabled={!ageValid}>
+            <Check className="h-4 w-4 stroke-[3]" />
+            Terapkan perubahan
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

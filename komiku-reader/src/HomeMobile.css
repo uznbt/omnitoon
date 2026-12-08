@@ -1,0 +1,200 @@
+/* Mobile refinements for the editorial home/search layout. */
+
+@media (max-width: 639px) {
+  body {
+    -webkit-tap-highlight-color: transparent;
+    overflow-x: hidden;
+  }
+
+  .home-main {
+    padding: 0.85rem 0.875rem 0 !important;
+  }
+
+  /* Compact app bar: the wordmark stays, the marketing subtitle is gone. */
+  .app-nav {
+    padding-top: 0.4rem !important;
+    padding-bottom: 0.4rem !important;
+  }
+
+  .app-nav .brand-name {
+    font-size: 1.18rem;
+  }
+
+  .app-nav .icon-btn {
+    width: 2.3rem;
+    height: 2.3rem;
+  }
+
+  .app-nav .icon-btn svg {
+    width: 1rem;
+    height: 1rem;
+  }
+
+  /* Latest chapters lead the mobile feed instead of the ranking table. */
+  /* `hidden` must keep winning outside the home view (settings, bookmark,
+     history); a bare `.home-sections` rule would override it. */
+  .home-sections:not(.hidden) {
+    display: flex;
+    flex-direction: column;
+    gap: 1.2rem;
+  }
+
+  .home-sections > * {
+    margin-top: 0 !important;
+  }
+
+  .home-main .home-sections > .home-feed {
+    order: -10;
+    margin-bottom: 0 !important;
+  }
+
+  .home-sections > .home-ranking {
+    order: 30;
+  }
+
+  .home-main .section-head {
+    margin-bottom: 0.9rem !important;
+    padding-bottom: 0 !important;
+  }
+
+  .home-main .section-head h2,
+  .home-main .feed-title {
+    font-size: 1.15rem !important;
+    letter-spacing: -0.03em;
+  }
+
+  .home-main .section-link {
+    font-size: 0.72rem !important;
+  }
+
+  .home-main .segmented {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .home-main .segmented button {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 2.5rem;
+    padding: 0 0.35rem;
+    font-size: 0.72rem;
+  }
+
+  .home-main .feed-head {
+    margin-left: -0.875rem;
+    margin-right: -0.875rem;
+    padding-left: 0.875rem;
+    padding-right: 0.875rem;
+  }
+
+  .home-main .manga-rail {
+    margin-inline: -0.875rem;
+    padding-inline: 0.875rem;
+    scroll-padding-inline: 0.875rem;
+  }
+
+  .home-main .manga-rail > .manga-tile {
+    width: clamp(112px, 33vw, 132px);
+  }
+
+  /* Koleksi mobile mengikuti ritme rak beranda: tiga kolom, kartu kecil,
+     jarak rapat, tipografi sama. */
+  #library-section .manga-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1rem 0.55rem;
+  }
+
+  /* Catalog and search results use the same three-column density as the
+     collection shelf instead of two oversized cards per row. */
+  .manga-grid.is-catalog,
+  .search-main .manga-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1.15rem 0.55rem;
+  }
+
+  .manga-grid.is-catalog .manga-tile-body,
+  .search-main .manga-grid .manga-tile-body { padding-top: 0.35rem; }
+
+  .manga-grid.is-catalog .manga-tile-title,
+  .search-main .manga-grid .manga-tile-title {
+    min-height: 2.6em;
+    font-size: 0.72rem;
+    line-height: 1.3;
+  }
+
+  .manga-grid.is-catalog .manga-tile-desc,
+  .search-main .manga-grid .manga-tile-desc { display: none; }
+
+  .manga-grid.is-catalog .manga-tile-foot,
+  .search-main .manga-grid .manga-tile-foot { padding-top: 0.25rem; }
+
+  .manga-grid.is-catalog .manga-tile-foot-text,
+  .search-main .manga-grid .manga-tile-foot-text { font-size: 0.6rem; }
+
+  /* Koleksi is a root tab, so its header matches Pengaturan/Unduhan. */
+  .home-main #library-section .section-head {
+    margin-bottom: 1rem !important;
+  }
+
+  .home-main #library-section .section-head h2 {
+    font-size: 1.65rem !important;
+    line-height: 1.02;
+    letter-spacing: -0.04em;
+  }
+
+  #library-section .manga-tile-body { padding-top: 0.35rem; }
+
+  #library-section .manga-tile-title {
+    font-size: 0.74rem;
+    font-weight: 700;
+    line-height: 1.3;
+  }
+
+  #library-section .manga-tile-desc { display: none; }
+
+  #library-section .manga-tile-foot {
+    gap: 0.12rem;
+    padding-top: 0.28rem;
+  }
+
+  #library-section .manga-tile-foot-text { font-size: 0.62rem; }
+
+  /* Empty state ringkas: tanpa padding besar dan tanpa garis pemisah. */
+  #library-section .search-empty {
+    padding: 0.35rem 0 0;
+    border-top: 0;
+  }
+
+  #library-section .search-empty h3 {
+    margin-top: 0.3rem;
+    font-size: 1rem;
+    font-weight: 700;
+  }
+
+  #library-section .search-empty p:not(.kicker) {
+    margin-top: 0.25rem;
+    font-size: 0.8rem;
+    line-height: 1.6;
+  }
+
+  #library-section .library-recs { margin-top: 1rem; }
+  #library-section .library-recs > .kicker { margin-bottom: 0.5rem; }
+
+  /* Feed first, tight headings, then the ranking table further down. */
+  .home-main .feed-head {
+    margin-top: 0;
+    margin-bottom: 0.55rem;
+  }
+
+  .home-main .home-ranking .section-head {
+    margin-bottom: 0.4rem;
+  }
+
+  .home-main .home-ranking .kicker {
+    display: none;
+  }
+
+  .home-main .home-ranking .segmented {
+    margin-bottom: 0.5rem;
+  }
+}

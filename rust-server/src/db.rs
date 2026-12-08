@@ -1,0 +1,1516 @@
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::{Path, PathBuf};
+
+use rusqlite::{Connection, OptionalExtension, params};
+use serde_json::{Value, json};
+
+use crate::models::{Chapter, MangaDetail, decode_chapters, encode_chapters};
+use crate::util;
+
+/// Normalized type used by `idx_web_manga_type_date`. Keep this expression in
+/// sync with the index stored in the bundled container.
+const MANGA_TYPE_EXPR: &str = "lower(coalesce(nullif(json_extract(metadata, '$.Tipe:'), ''), nullif(json_extract(metadata, '$.Tipe'), ''), 'manga'))";
+
+/// `DD/MM/YYYY` -> `YYYY-MM-DD`, matching the ordering used by the API. The
+/// source catalog stores every non-empty date in that format.
+const LATEST_DATE_EXPR: &str = "CASE WHEN json_extract(metadata, '$._latest_chapter_date') GLOB '[0-9][0-9]/[0-9][0-9]/[0-9][0-9][0-9][0-9]' THEN substr(json_extract(metadata, '$._latest_chapter_date'), 7, 4) || '-' || substr(json_extract(metadata, '$._latest_chapter_date'), 4, 2) || '-' || substr(json_extract(metadata, '$._latest_chapter_date'), 1, 2) ELSE '0000-00-00' END";
+
+pub fn parse_metadata(raw: &str) -> BTreeMap<String, String> {
+    let Ok(value) = serde_json::from_str::<Value>(raw) else {
+        return BTreeMap::new();
+    };
+    let mut metadata = BTreeMap::new();
+    if let Value::Object(map) = value {
+        for (key, value) in map {
+            let text = match value {
+                Value::String(text) => text,
+                Value::Null => String::new(),
+                other => other.to_string(),
+            };
+            metadata.insert(key, text);
+        }
+    }
+    metadata
+}
+
+pub(crate) fn metadata_to_json(metadata: &BTreeMap<String, String>) -> Value {
+    let mut map = serde_json::Map::new();
+    for (key, value) in metadata {
+        if key == "_chapter_count" {
+            if let Ok(number) = value.parse::<i64>() {
+                map.insert(key.clone(), json!(number));
+                continue;
+            }
+        }
+        if key == "_last_updated" {
+            if let Ok(number) = value.parse::<i64>() {
+                map.insert(key.clone(), json!(number));
+                continue;
+            }
+            if let Ok(number) = value.parse::<f64>() {
+                map.insert(key.clone(), json!(number));
+                continue;
+            }
+        }
+        map.insert(key.clone(), Value::String(value.clone()));
+    }
+    Value::Object(map)
+}
+
+pub fn open() -> rusqlite::Result<Connection> {
+    let path = util::db_path();
+    open_at(&path)
+}
+
+/// True when `path` is an unhydrated Git LFS pointer instead of a database.
+fn is_lfs_pointer(path: &Path) -> bool {
+    use std::io::Read as _;
+
+    let Ok(mut file) = std::fs::File::open(path) else {
+        return false;
+    };
+    let mut head = [0u8; 13];
+    file.read_exact(&mut head).is_ok() && &head == b"version https"
+}
+
+/// True when `path` should be served from a compressed container instead of a
+/// raw database file. A real raw file wins when both exist; an LFS pointer is
+/// treated as absent so desktop can read and write the container directly.
+pub fn uses_compressed(path: &Path) -> bool {
+    let container = crate::db_vfs::container_path(path);
+    container.is_file() && (!path.exists() || is_lfs_pointer(path))
+}
+
+pub fn open_at(path: &Path) -> rusqlite::Result<Connection> {
+    let compressed = uses_compressed(path);
+    let conn = if compressed {
+        let container = crate::db_vfs::container_path(path);
+        crate::db_vfs::register_compressed(path, &container).map_err(|err| {
+            rusqlite::Error::SqliteFailure(
+                rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_CANTOPEN),
+                Some(err),
+            )
+        })?;
+        Connection::open_with_flags_and_vfs(
+            path,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE | rusqlite::OpenFlags::SQLITE_OPEN_CREATE,
+            crate::db_vfs::VFS_NAME,
+        )?
+    } else {
+        Connection::open(path)?
+    };
+    conn.busy_timeout(std::time::Duration::from_secs(30))?;
+    if compressed {
+        // The container VFS has no shared memory, so rollback journal mode is
+        // mandatory. FULL sync keeps the outer commit on disk before the
+        // journal is removed.
+        let mode: String = conn.query_row("PRAGMA journal_mode=DELETE", [], |row| row.get(0))?;
+        if !mode.eq_ignore_ascii_case("delete") {
+            return Err(rusqlite::Error::SqliteFailure(
+                rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_CANTOPEN),
+                Some(format!(
+                    "container tidak bisa memakai journal mode DELETE: {mode}"
+                )),
+            ));
+        }
+        let _ = conn.pragma_update(None, "synchronous", "FULL");
+    } else {
+        let _ = conn.pragma_update(None, "journal_mode", "WAL");
+    }
+    Ok(conn)
+}
+
+/// Cheap identity for the bundled catalog. Hashing a 200+ MB container on
+/// every launch costs seconds on phones, while the head/tail sample is enough
+/// to notice a new catalog build.
+fn catalog_fingerprint(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+
+    const SAMPLE: usize = 64 * 1024;
+    let mut hasher = Sha256::new();
+    hasher.update(b"omnitoon-catalog-v2");
+    hasher.update((bytes.len() as u64).to_le_bytes());
+    hasher.update(&bytes[..bytes.len().min(SAMPLE)]);
+    hasher.update(&bytes[bytes.len().saturating_sub(SAMPLE)..]);
+    hex::encode(hasher.finalize())
+}
+
+/// Install the bundled catalog container into the writable data directory.
+///
+/// The first launch copies the embedded `play.db.omz`; later launches replace
+/// it only when the bundled catalog changes. Offline downloads from the
+/// previous container (and from an older raw database) are carried over, and a
+/// legacy raw `play.db` is renamed instead of deleted.
+///
+/// Android passes the copy embedded in the APK; desktop shells pass the
+/// container embedded in their own binary.
+pub fn seed_compressed_store_from(embedded: &[u8]) -> Result<(), String> {
+    use std::io::Write as _;
+
+    let db = util::db_path();
+    let container = crate::db_vfs::container_path(&db);
+    let parent = container.parent().unwrap_or_else(|| Path::new("."));
+    std::fs::create_dir_all(parent)
+        .map_err(|err| format!("buat folder data {}: {err}", parent.display()))?;
+
+    let embedded_hash = catalog_fingerprint(embedded);
+    let stamp = container.with_extension("omz.installed");
+    let installed = std::fs::read_to_string(&stamp)
+        .map(|text| text.trim().to_string())
+        .unwrap_or_default();
+    let needs_install = !container.is_file() || installed != embedded_hash;
+
+    if needs_install {
+        let temp = container.with_extension("omz.tmp");
+        {
+            let mut file = std::fs::File::create(&temp)
+                .map_err(|err| format!("tulis container {}: {err}", temp.display()))?;
+            file.write_all(embedded)
+                .map_err(|err| format!("tulis container {}: {err}", temp.display()))?;
+            file.sync_all()
+                .map_err(|err| format!("sync container {}: {err}", temp.display()))?;
+        }
+        // Carry downloads over from the previous container before replacing it.
+        if container.is_file() {
+            let carried = (|| -> Result<Vec<OfflineRow>, String> {
+                let old = crate::db_vfs::open_container_with_flags(
+                    &container,
+                    rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+                )?;
+                read_offline_rows(&old)
+            })();
+            match carried {
+                Ok(rows) if !rows.is_empty() => {
+                    let new = crate::db_vfs::open_container_with_flags(
+                        &temp,
+                        rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE,
+                    )?;
+                    write_offline_rows(&new, &rows)?;
+                }
+                Ok(_) => {}
+                Err(err) => {
+                    let _ = std::fs::remove_file(&temp);
+                    return Err(format!("baca unduhan offline dari container lama: {err}"));
+                }
+            }
+        }
+        std::fs::rename(&temp, &container)
+            .map_err(|err| format!("pasang container {}: {err}", container.display()))?;
+        std::fs::write(&stamp, format!("{embedded_hash}\n"))
+            .map_err(|err| format!("tulis penanda container {}: {err}", stamp.display()))?;
+    }
+
+    // Older installs used a raw database. Import its downloads once and keep
+    // the file as a backup instead of deleting user data.
+    if db.is_file() {
+        migrate_offline_downloads(&db, &container)?;
+        for suffix in ["", "-wal", "-shm"] {
+            let mut name = db.as_os_str().to_os_string();
+            name.push(suffix);
+            let source = PathBuf::from(name);
+            if source.is_file() {
+                let mut backup = source.as_os_str().to_os_string();
+                backup.push(".pre-omz");
+                std::fs::rename(&source, PathBuf::from(backup)).map_err(|err| {
+                    format!("pindahkan database lama {}: {err}", source.display())
+                })?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Android catalog entry point: the container is compiled into the APK.
+#[cfg(target_os = "android")]
+pub fn seed_compressed_store() -> Result<(), String> {
+    let embedded: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../play.db.omz"));
+    seed_compressed_store_from(embedded)
+}
+
+struct OfflineRow {
+    chapter_url: String,
+    manga_slug: String,
+    manga_title: String,
+    chapter_title: String,
+    cover: String,
+    page_count: i64,
+    dir: String,
+    created_at: String,
+}
+
+fn read_offline_rows(conn: &Connection) -> Result<Vec<OfflineRow>, String> {
+    let table: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='offline_downloads'",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(|err| format!("periksa offline_downloads: {err}"))?;
+    if table == 0 {
+        return Ok(Vec::new());
+    }
+    let mut stmt = conn
+        .prepare(
+            "SELECT chapter_url, manga_slug, manga_title, chapter_title,
+                    COALESCE(cover, ''), page_count, dir, created_at
+             FROM offline_downloads",
+        )
+        .map_err(|err| format!("baca offline_downloads: {err}"))?;
+    let rows = stmt
+        .query_map([], |row| {
+            Ok(OfflineRow {
+                chapter_url: row.get(0)?,
+                manga_slug: row.get(1)?,
+                manga_title: row.get(2)?,
+                chapter_title: row.get(3)?,
+                cover: row.get(4)?,
+                page_count: row.get(5)?,
+                dir: row.get(6)?,
+                created_at: row.get(7)?,
+            })
+        })
+        .map_err(|err| format!("query offline_downloads: {err}"))?
+        .collect::<rusqlite::Result<Vec<OfflineRow>>>()
+        .map_err(|err| format!("baca baris offline_downloads: {err}"))?;
+    Ok(rows)
+}
+
+fn write_offline_rows(conn: &Connection, rows: &[OfflineRow]) -> Result<(), String> {
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS offline_downloads (
+            chapter_url TEXT PRIMARY KEY,
+            manga_slug TEXT NOT NULL,
+            manga_title TEXT NOT NULL,
+            chapter_title TEXT NOT NULL,
+            cover TEXT NOT NULL DEFAULT '',
+            page_count INTEGER NOT NULL,
+            dir TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );",
+    )
+    .map_err(|err| format!("siapkan offline_downloads di container: {err}"))?;
+    let tx = conn
+        .unchecked_transaction()
+        .map_err(|err| format!("mulai migrasi offline_downloads: {err}"))?;
+    {
+        let mut insert = tx
+            .prepare(
+                "INSERT INTO offline_downloads
+                    (chapter_url, manga_slug, manga_title, chapter_title, cover, page_count, dir, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                 ON CONFLICT(chapter_url) DO UPDATE SET
+                    manga_slug = excluded.manga_slug,
+                    manga_title = excluded.manga_title,
+                    chapter_title = excluded.chapter_title,
+                    cover = excluded.cover,
+                    page_count = excluded.page_count,
+                    dir = excluded.dir,
+                    created_at = excluded.created_at",
+            )
+            .map_err(|err| format!("siapkan insert migrasi: {err}"))?;
+        for row in rows {
+            insert
+                .execute(params![
+                    row.chapter_url,
+                    row.manga_slug,
+                    row.manga_title,
+                    row.chapter_title,
+                    row.cover,
+                    row.page_count,
+                    row.dir,
+                    row.created_at
+                ])
+                .map_err(|err| format!("migrasi {}: {err}", row.chapter_url))?;
+        }
+    }
+    tx.commit()
+        .map_err(|err| format!("commit migrasi offline_downloads: {err}"))?;
+    Ok(())
+}
+
+fn migrate_offline_downloads(raw: &Path, container: &Path) -> Result<(), String> {
+    let old = Connection::open(raw)
+        .map_err(|err| format!("buka database lama {}: {err}", raw.display()))?;
+    let rows = read_offline_rows(&old)?;
+    drop(old);
+    if rows.is_empty() {
+        return Ok(());
+    }
+    let conn = crate::db_vfs::open_container_with_flags(
+        container,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE,
+    )?;
+    write_offline_rows(&conn, &rows)
+}
+fn table_exists(conn: &Connection, name: &str) -> bool {
+    conn.query_row(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1",
+        [name],
+        |_| Ok(()),
+    )
+    .optional()
+    .ok()
+    .flatten()
+    .is_some()
+}
+
+fn genre_keys(genre: &str) -> [String; 3] {
+    let base = genre
+        .trim_start_matches("genre/")
+        .trim()
+        .to_ascii_lowercase();
+    let spaced = base.replace('-', " ");
+    let dashed = base.replace(' ', "-");
+    [base, spaced, dashed]
+}
+
+fn is_virtual_genre(genre_slug: &str) -> bool {
+    matches!(
+        genre_slug,
+        "statusmanga/end" | "tamat" | "end" | "other/berwarna" | "berwarna"
+    )
+}
+
+/// Build the normalized genre index used by the catalog browser. The bundled
+/// container already carries it; this fills older containers once and keeps
+/// them in sync through triggers when the background sync adds new rows.
+fn ensure_catalog_indexes(conn: &Connection) -> rusqlite::Result<()> {
+    conn.execute_batch(
+        r#"
+        CREATE TABLE IF NOT EXISTS web_manga_genres (
+            slug TEXT NOT NULL,
+            genre TEXT NOT NULL,
+            key TEXT NOT NULL,
+            latest_date TEXT NOT NULL DEFAULT '0000-00-00',
+            PRIMARY KEY (slug, key)
+        ) WITHOUT ROWID;
+        CREATE TABLE IF NOT EXISTS web_catalog_index (
+            id INTEGER PRIMARY KEY CHECK (id = 1),
+            version INTEGER NOT NULL
+        );
+        "#,
+    )?;
+
+    let version: Option<i64> = conn
+        .query_row(
+            "SELECT version FROM web_catalog_index WHERE id = 1",
+            [],
+            |row| row.get(0),
+        )
+        .optional()?;
+    if version.unwrap_or(0) < 1 {
+        let tx = conn.unchecked_transaction()?;
+        tx.execute_batch(&format!(
+            r#"
+            INSERT OR IGNORE INTO web_manga_genres(slug, genre, key, latest_date)
+            SELECT m.slug, trim(j.value), lower(trim(j.value)), {}
+            FROM web_manga_detail m, json_each(m.genres) j
+            WHERE m.genres IS NOT NULL AND trim(j.value) <> '';
+            INSERT OR REPLACE INTO web_catalog_index(id, version) VALUES (1, 1);
+            "#,
+            LATEST_DATE_EXPR.replace("metadata", "m.metadata")
+        ))?;
+        tx.commit()?;
+    }
+
+    conn.execute_batch(&format!(
+        r#"
+        CREATE INDEX IF NOT EXISTS idx_web_manga_genres_key
+            ON web_manga_genres(key, latest_date DESC, slug DESC);
+        CREATE INDEX IF NOT EXISTS idx_web_manga_genres_genre
+            ON web_manga_genres(genre);
+        CREATE INDEX IF NOT EXISTS idx_web_manga_latest
+            ON web_manga_detail({latest_expr} DESC, slug DESC);
+        CREATE INDEX IF NOT EXISTS idx_web_manga_type_date
+            ON web_manga_detail({type_expr}, {latest_expr} DESC, slug DESC);
+        "#,
+        type_expr = MANGA_TYPE_EXPR,
+        latest_expr = LATEST_DATE_EXPR
+    ))?;
+
+    let trigger_body = format!(
+        r#"
+        DELETE FROM web_manga_genres WHERE slug = NEW.slug;
+        INSERT OR IGNORE INTO web_manga_genres(slug, genre, key, latest_date)
+        SELECT NEW.slug, trim(j.value), lower(trim(j.value)), {latest}
+        FROM json_each(NEW.genres) j
+        WHERE NEW.genres IS NOT NULL AND trim(j.value) <> '';
+        "#,
+        latest = LATEST_DATE_EXPR.replace("metadata", "NEW.metadata")
+    );
+    conn.execute_batch(&format!(
+        r#"
+        CREATE TRIGGER IF NOT EXISTS web_manga_detail_genres_ai
+        AFTER INSERT ON web_manga_detail
+        BEGIN {trigger_body} END;
+        CREATE TRIGGER IF NOT EXISTS web_manga_detail_genres_au
+        AFTER UPDATE OF genres, metadata ON web_manga_detail
+        BEGIN {trigger_body} END;
+        CREATE TRIGGER IF NOT EXISTS web_manga_detail_genres_ad
+        AFTER DELETE ON web_manga_detail
+        BEGIN
+            DELETE FROM web_manga_genres WHERE slug = OLD.slug;
+        END;
+        "#,
+        trigger_body = trigger_body
+    ))?;
+    Ok(())
+}
+
+fn ensure_column(
+    conn: &Connection,
+    table: &str,
+    column: &str,
+    ddl: &str,
+) -> rusqlite::Result<()> {
+    let columns: Vec<String> = conn
+        .prepare(&format!("PRAGMA table_info({table})"))?
+        .query_map([], |row| row.get(1))?
+        .collect::<rusqlite::Result<_>>()?;
+    if !columns.iter().any(|name| name == column) {
+        conn.execute_batch(ddl)?;
+    }
+    Ok(())
+}
+
+/// Buka database di `path` dan pastikan seluruh skema katalog tersedia.
+pub fn init_at(path: &Path) -> rusqlite::Result<Connection> {
+    let conn = open_at(path)?;
+    conn.execute_batch(
+        r#"
+        CREATE TABLE IF NOT EXISTS web_manga_detail (
+            slug TEXT PRIMARY KEY,
+            title TEXT,
+            cover TEXT,
+            desc TEXT,
+            genres TEXT,
+            chapters TEXT,
+            metadata TEXT,
+            cached_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            source TEXT DEFAULT 'komiku',
+            external_url TEXT DEFAULT ''
+        );
+        CREATE TABLE IF NOT EXISTS web_chapter_pages (
+            chapter_url TEXT PRIMARY KEY,
+            title TEXT,
+            pages TEXT,
+            cached_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE TABLE IF NOT EXISTS web_home_cache (
+            id TEXT PRIMARY KEY,
+            data TEXT,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE TABLE IF NOT EXISTS web_genre_counts (
+            slug TEXT PRIMARY KEY,
+            count INTEGER NOT NULL,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE TABLE IF NOT EXISTS offline_downloads (
+            chapter_url TEXT PRIMARY KEY,
+            manga_slug TEXT NOT NULL,
+            manga_title TEXT NOT NULL,
+            chapter_title TEXT NOT NULL,
+            cover TEXT NOT NULL DEFAULT '',
+            page_count INTEGER NOT NULL,
+            dir TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS catalog_sync_state (
+            source TEXT NOT NULL,
+            slug TEXT NOT NULL,
+            url TEXT NOT NULL,
+            status TEXT NOT NULL,
+            error TEXT,
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY (source, slug)
+        );
+        "#,
+    )?;
+    ensure_column(
+        &conn,
+        "web_manga_detail",
+        "source",
+        "ALTER TABLE web_manga_detail ADD COLUMN source TEXT DEFAULT 'komiku'",
+    )?;
+    ensure_column(
+        &conn,
+        "web_manga_detail",
+        "external_url",
+        "ALTER TABLE web_manga_detail ADD COLUMN external_url TEXT DEFAULT ''",
+    )?;
+    conn.execute_batch(
+        r#"
+        CREATE INDEX IF NOT EXISTS idx_web_manga_detail_source
+            ON web_manga_detail(source);
+        CREATE INDEX IF NOT EXISTS idx_catalog_sync_status
+            ON catalog_sync_state(source, status);
+        "#,
+    )?;
+    ensure_catalog_indexes(&conn)?;
+    Ok(conn)
+}
+
+pub fn init() -> rusqlite::Result<()> {
+    init_at(&util::db_path()).map(|_| ())
+}
+
+pub fn read_home() -> Option<(Value, f64)> {
+    let conn = open().ok()?;
+    let row: Option<(String, f64)> = conn
+        .query_row(
+            "SELECT data, (julianday('now') - julianday(updated_at)) * 24 * 60 FROM web_home_cache WHERE id='latest'",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()
+        .ok()?;
+    let (raw, age) = row?;
+    let data = serde_json::from_str(&raw).ok()?;
+    Some((data, age))
+}
+
+pub fn write_home(data: &Value) -> Result<(), String> {
+    let conn = open().map_err(|err| err.to_string())?;
+    let raw = serde_json::to_string(data).map_err(|err| err.to_string())?;
+    conn.execute(
+        "INSERT OR REPLACE INTO web_home_cache (id, data, updated_at) VALUES ('latest', ?, CURRENT_TIMESTAMP)",
+        params![raw],
+    )
+    .map_err(|err| err.to_string())?;
+    Ok(())
+}
+
+/// Genre counts fetched from the upstream taxonomy. Persisting them lets a
+/// cold start answer `/api/home` from SQLite instead of waiting on the network.
+pub fn read_genre_counts() -> Option<(HashMap<String, i64>, f64)> {
+    let conn = open().ok()?;
+    let mut stmt = conn
+        .prepare("SELECT slug, count FROM web_genre_counts")
+        .ok()?;
+    let rows = stmt
+        .query_map([], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
+        })
+        .ok()?;
+    let counts: HashMap<String, i64> = rows.flatten().collect();
+    if counts.is_empty() {
+        return None;
+    }
+    let age_minutes: f64 = conn
+        .query_row(
+            "SELECT COALESCE((julianday('now') - julianday(MAX(updated_at))) * 24 * 60, 1e9) FROM web_genre_counts",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap_or(1e9);
+    Some((counts, age_minutes))
+}
+
+pub fn write_genre_counts(counts: &HashMap<String, i64>) -> Result<(), String> {
+    if counts.is_empty() {
+        return Ok(());
+    }
+    let mut conn = open().map_err(|err| err.to_string())?;
+    let tx = conn.transaction().map_err(|err| err.to_string())?;
+    tx.execute("DELETE FROM web_genre_counts", [])
+        .map_err(|err| err.to_string())?;
+    {
+        let mut stmt = tx
+            .prepare("INSERT INTO web_genre_counts (slug, count) VALUES (?, ?)")
+            .map_err(|err| err.to_string())?;
+        for (slug, count) in counts {
+            stmt.execute(params![slug, count])
+                .map_err(|err| err.to_string())?;
+        }
+    }
+    tx.commit().map_err(|err| err.to_string())?;
+    Ok(())
+}
+
+pub fn read_detail(slug: &str) -> Option<MangaDetail> {
+    let conn = open().ok()?;
+    let row: Option<(String, String, String, String, String, String)> = conn
+        .query_row(
+            "SELECT title, cover, desc, genres, chapters, metadata FROM web_manga_detail WHERE slug=?",
+            params![slug],
+            |row| {
+                Ok((
+                    row.get(0)?,
+                    row.get(1)?,
+                    row.get(2)?,
+                    row.get(3)?,
+                    row.get(4)?,
+                    row.get(5)?,
+                ))
+            },
+        )
+        .optional()
+        .ok()?;
+    let (title, cover, desc, genres, chapters, metadata) = row?;
+    Some(MangaDetail {
+        title,
+        cover,
+        desc,
+        genres: serde_json::from_str(&genres).unwrap_or_default(),
+        chapters: decode_chapters(&chapters),
+        metadata: parse_metadata(&metadata),
+        ..Default::default()
+    })
+}
+
+pub fn write_detail(slug: &str, detail: &MangaDetail) -> Result<(), String> {
+    let conn = open().map_err(|err| err.to_string())?;
+    let genres = serde_json::to_string(&detail.genres).map_err(|err| err.to_string())?;
+    let chapters = encode_chapters(&detail.chapters);
+    let metadata = serde_json::to_string(&metadata_to_json(&detail.metadata))
+        .map_err(|err| err.to_string())?;
+    conn.execute(
+        "INSERT OR REPLACE INTO web_manga_detail (slug, title, cover, desc, genres, chapters, metadata) VALUES (?,?,?,?,?,?,?)",
+        params![slug, detail.title, detail.cover, detail.desc, genres, chapters, metadata],
+    )
+    .map_err(|err| err.to_string())?;
+    Ok(())
+}
+
+/// Tulis satu baris hasil sync Wurmz/CGBUM. Daftar chapter memakai format
+/// ringkas yang sama dengan [`write_detail`].
+pub fn upsert_sync_detail(
+    conn: &Connection,
+    row: &crate::catalog_sync::SyncRow,
+) -> rusqlite::Result<()> {
+    let genres = serde_json::to_string(&row.genres)
+        .map_err(|err| rusqlite::Error::ToSqlConversionFailure(Box::new(err)))?;
+    let chapters = encode_chapters(&row.chapters);
+    let metadata = serde_json::to_string(&metadata_to_json(&row.metadata))
+        .map_err(|err| rusqlite::Error::ToSqlConversionFailure(Box::new(err)))?;
+    conn.execute(
+        r#"
+        INSERT INTO web_manga_detail
+            (slug, title, cover, desc, genres, chapters, metadata, cached_at, source, external_url)
+        VALUES
+            (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, ?, ?)
+        ON CONFLICT(slug) DO UPDATE SET
+            title = excluded.title,
+            cover = excluded.cover,
+            desc = excluded.desc,
+            genres = excluded.genres,
+            chapters = excluded.chapters,
+            metadata = excluded.metadata,
+            cached_at = CURRENT_TIMESTAMP,
+            source = excluded.source,
+            external_url = excluded.external_url
+        "#,
+        params![
+            row.slug,
+            row.title,
+            row.cover,
+            row.desc,
+            genres,
+            chapters,
+            metadata,
+            row.source,
+            row.external_url
+        ],
+    )?;
+    Ok(())
+}
+
+pub fn upsert_sync_state(
+    conn: &Connection,
+    source: &str,
+    slug: &str,
+    url: &str,
+    status: &str,
+    error: Option<&str>,
+) -> rusqlite::Result<()> {
+    conn.execute(
+        r#"
+        INSERT INTO catalog_sync_state (source, slug, url, status, error, updated_at)
+        VALUES (?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+        ON CONFLICT(source, slug) DO UPDATE SET
+            url = excluded.url,
+            status = excluded.status,
+            error = excluded.error,
+            updated_at = excluded.updated_at
+        "#,
+        params![source, slug, url, status, error],
+    )?;
+    Ok(())
+}
+
+/// Slug yang sudah selesai diproses. `retry_failed` membiarkan baris `failed`
+/// ikut dicoba lagi, sedangkan `ok`/`gone` selalu dilewati.
+pub fn sync_done(
+    conn: &Connection,
+    source: &str,
+    retry_failed: bool,
+) -> rusqlite::Result<HashSet<String>> {
+    let query = if retry_failed {
+        "SELECT slug FROM catalog_sync_state WHERE source=? AND status IN ('ok', 'gone')"
+    } else {
+        "SELECT slug FROM catalog_sync_state WHERE source=? AND status IN ('ok', 'gone', 'failed')"
+    };
+    let mut stmt = conn.prepare(query)?;
+    stmt.query_map(params![source], |row| row.get::<_, String>(0))?
+        .collect()
+}
+
+pub fn read_chapter_pages(url: &str) -> Option<(String, Vec<String>)> {
+    let conn = open().ok()?;
+    let row: Option<(String, String)> = conn
+        .query_row(
+            "SELECT title, pages FROM web_chapter_pages WHERE chapter_url=?",
+            params![url],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()
+        .ok()?;
+    let (title, pages) = row?;
+    Some((title, serde_json::from_str(&pages).unwrap_or_default()))
+}
+
+pub fn write_chapter_pages(url: &str, title: &str, pages: &[String]) -> Result<(), String> {
+    let conn = open().map_err(|err| err.to_string())?;
+    let pages = serde_json::to_string(pages).map_err(|err| err.to_string())?;
+    conn.execute(
+        "INSERT OR REPLACE INTO web_chapter_pages (chapter_url, title, pages) VALUES (?,?,?)",
+        params![url, title, pages],
+    )
+    .map_err(|err| err.to_string())?;
+    Ok(())
+}
+
+fn manga_info_map(conn: &Connection, slugs: &[String]) -> HashMap<String, Value> {
+    let placeholders = std::iter::repeat_n("?", slugs.len())
+        .collect::<Vec<_>>()
+        .join(",");
+    let sql = format!(
+        "SELECT slug, metadata, genres, chapters FROM web_manga_detail WHERE slug IN ({placeholders})"
+    );
+    let Ok(mut stmt) = conn.prepare(&sql) else {
+        return HashMap::new();
+    };
+    let Ok(rows) = stmt.query_map(rusqlite::params_from_iter(slugs.iter()), |row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            row.get::<_, String>(1)?,
+            row.get::<_, String>(2)?,
+            row.get::<_, String>(3)?,
+        ))
+    }) else {
+        return HashMap::new();
+    };
+    let mut map: HashMap<String, Value> = HashMap::new();
+    for row in rows.flatten() {
+        let (slug, metadata, genres, chapters) = row;
+        let mut info = serde_json::Map::new();
+        let meta = parse_metadata(&metadata);
+        if let Some(rating) = meta.get("Rating:").filter(|value| !value.is_empty()) {
+            info.insert("rating".to_string(), json!(rating));
+        }
+        if let Ok(genres) = serde_json::from_str::<Vec<String>>(&genres) {
+            if !genres.is_empty() {
+                info.insert("db_genres".to_string(), json!(genres));
+            }
+        }
+        let chapters = decode_chapters(&chapters);
+        if let Some(latest) = chapters.first() {
+            info.insert("db_chapter".to_string(), json!(latest.label));
+            info.insert("db_chapter_num".to_string(), json!(latest.num));
+        }
+        map.insert(slug, Value::Object(info));
+    }
+    map
+}
+
+fn apply_manga_info(mangas: &mut [Value], map: &HashMap<String, Value>) {
+    for manga in mangas.iter_mut() {
+        let Some(slug) = manga.get("slug").and_then(Value::as_str) else {
+            continue;
+        };
+        let Some(info) = map.get(slug).and_then(Value::as_object) else {
+            continue;
+        };
+        if let Some(obj) = manga.as_object_mut() {
+            for (key, value) in info {
+                obj.insert(key.clone(), value.clone());
+            }
+            if obj
+                .get("chapter")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .is_empty()
+            {
+                if let Some(label) = info.get("db_chapter") {
+                    obj.insert("chapter".to_string(), label.clone());
+                }
+            }
+        }
+    }
+}
+
+pub fn enrich_manga_list(mangas: &mut [Value]) {
+    let slugs: Vec<String> = mangas
+        .iter()
+        .filter_map(|item| item.get("slug").and_then(Value::as_str))
+        .map(str::to_string)
+        .collect();
+    if slugs.is_empty() {
+        return;
+    }
+    let Ok(conn) = open() else {
+        return;
+    };
+    let map = manga_info_map(&conn, &slugs);
+    apply_manga_info(mangas, &map);
+}
+
+fn collect_section_slugs(section: &Value, slugs: &mut Vec<String>) {
+    let mut collect = |items: &[Value]| {
+        for item in items {
+            if let Some(slug) = item.get("slug").and_then(Value::as_str) {
+                slugs.push(slug.to_string());
+            }
+        }
+    };
+    if let Some(items) = section.get("mangas").and_then(Value::as_array) {
+        collect(items);
+    }
+    if section
+        .get("isRanking")
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+    {
+        for key in ["mingguan", "harian", "total"] {
+            if let Some(items) = section.get(key).and_then(Value::as_array) {
+                collect(items);
+            }
+        }
+    }
+}
+
+/// Enrich every section with one catalog query. The home feed repeats many
+/// slugs across rails, so batching avoids reopening the compressed catalog for
+/// each rail.
+pub fn enrich_sections(sections: &mut [Value]) {
+    let mut slugs = Vec::new();
+    for section in sections.iter() {
+        collect_section_slugs(section, &mut slugs);
+    }
+    slugs.sort_unstable();
+    slugs.dedup();
+    if slugs.is_empty() {
+        return;
+    }
+    let Ok(conn) = open() else {
+        return;
+    };
+    let map = manga_info_map(&conn, &slugs);
+    for section in sections.iter_mut() {
+        if let Some(items) = section.get_mut("mangas").and_then(Value::as_array_mut) {
+            apply_manga_info(items, &map);
+        }
+        if section
+            .get("isRanking")
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+        {
+            for key in ["mingguan", "harian", "total"] {
+                if let Some(items) = section.get_mut(key).and_then(Value::as_array_mut) {
+                    apply_manga_info(items, &map);
+                }
+            }
+        }
+    }
+}
+
+pub struct PustakaRow {
+    pub slug: String,
+    pub title: String,
+    pub cover: String,
+    pub desc: String,
+    pub genres: Vec<String>,
+    pub chapters: Vec<Chapter>,
+    pub metadata: BTreeMap<String, String>,
+}
+
+fn pustaka_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<PustakaRow> {
+    Ok(PustakaRow {
+        slug: row.get(0)?,
+        title: row.get(1)?,
+        cover: row.get(2)?,
+        desc: row.get(3)?,
+        genres: serde_json::from_str(&row.get::<_, String>(4)?).unwrap_or_default(),
+        chapters: decode_chapters(&row.get::<_, String>(5)?),
+        metadata: parse_metadata(&row.get::<_, String>(6)?),
+    })
+}
+
+pub fn query_pustaka(
+    tipe: &str,
+    genre: &str,
+    limit: i64,
+    offset: i64,
+) -> Result<Vec<PustakaRow>, String> {
+    let conn = open().map_err(|err| err.to_string())?;
+    let genre_slug = genre
+        .trim_start_matches("genre/")
+        .trim()
+        .to_ascii_lowercase();
+    let virtual_genre = !genre.is_empty() && is_virtual_genre(&genre_slug);
+    let indexed_genre = !genre.is_empty()
+        && !virtual_genre
+        && table_exists(&conn, "web_manga_genres");
+
+    let mut sql = String::new();
+    let mut params: Vec<Box<dyn rusqlite::ToSql>> = Vec::new();
+
+    if indexed_genre {
+        // The genre table is keyed and ordered by date, so the browser never
+        // has to scan the whole catalog or sort the result.
+        sql.push_str(
+            "SELECT m.slug, m.title, m.cover, m.desc, m.genres, m.chapters, m.metadata \
+             FROM web_manga_genres g JOIN web_manga_detail m ON m.slug = g.slug \
+             WHERE g.key IN (?, ?, ?)",
+        );
+        for key in genre_keys(&genre_slug) {
+            params.push(Box::new(key));
+        }
+        if !tipe.is_empty() {
+            sql.push_str(" AND ");
+            sql.push_str(&MANGA_TYPE_EXPR.replace("metadata", "m.metadata"));
+            sql.push_str(" = ?");
+            params.push(Box::new(tipe.to_ascii_lowercase()));
+        }
+        sql.push_str(" ORDER BY g.latest_date DESC, g.slug DESC");
+    } else {
+        sql.push_str(
+            "SELECT slug, title, cover, desc, genres, chapters, metadata FROM web_manga_detail",
+        );
+        let mut clauses: Vec<String> = Vec::new();
+
+        if !genre.is_empty() {
+            if virtual_genre {
+                clauses.push("0".to_string());
+            } else {
+                clauses.push(
+                    "(LOWER(genres) LIKE ? OR LOWER(genres) LIKE ? OR LOWER(genres) LIKE ?)"
+                        .to_string(),
+                );
+                for key in genre_keys(&genre_slug) {
+                    params.push(Box::new(format!("%\"{key}\"%")));
+                }
+            }
+        }
+
+        if !tipe.is_empty() {
+            clauses.push(format!("{MANGA_TYPE_EXPR} = ?"));
+            params.push(Box::new(tipe.to_ascii_lowercase()));
+        }
+
+        if !clauses.is_empty() {
+            sql.push_str(" WHERE ");
+            sql.push_str(&clauses.join(" AND "));
+        }
+        sql.push_str(&format!(" ORDER BY {LATEST_DATE_EXPR} DESC, slug DESC"));
+    }
+
+    sql.push_str(" LIMIT ? OFFSET ?");
+    params.push(Box::new(limit));
+    params.push(Box::new(offset));
+
+    let mut stmt = conn.prepare(&sql).map_err(|err| err.to_string())?;
+    let param_refs: Vec<&dyn rusqlite::ToSql> = params.iter().map(|param| param.as_ref()).collect();
+    let rows = stmt
+        .query_map(param_refs.as_slice(), pustaka_row)
+        .map_err(|err| err.to_string())?;
+    rows.collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(|err| err.to_string())
+}
+
+/// Lightweight row for genre rails. The chapter list is the largest column in
+/// the catalog and is not needed to render a card, so it stays on disk.
+pub struct GenreRow {
+    pub slug: String,
+    pub title: String,
+    pub cover: String,
+    pub genres: Vec<String>,
+    pub metadata: BTreeMap<String, String>,
+}
+
+fn genre_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<GenreRow> {
+    Ok(GenreRow {
+        slug: row.get(0)?,
+        title: row.get(1)?,
+        cover: row.get(2)?,
+        genres: serde_json::from_str(&row.get::<_, String>(3)?).unwrap_or_default(),
+        metadata: parse_metadata(&row.get::<_, String>(4)?),
+    })
+}
+
+/// Candidates for a genre rail, ordered newest first. Returns `None` when the
+/// container predates the genre index so callers can fall back to the old scan.
+pub fn details_by_genre(genre_name: &str, limit: i64) -> Option<Vec<GenreRow>> {
+    let conn = open().ok()?;
+    if !table_exists(&conn, "web_manga_genres") {
+        return None;
+    }
+    let keys = genre_keys(genre_name);
+    let mut stmt = conn
+        .prepare(
+            "SELECT m.slug, m.title, m.cover, m.genres, m.metadata \
+             FROM web_manga_genres g JOIN web_manga_detail m ON m.slug = g.slug \
+             WHERE g.key IN (?, ?, ?) \
+             ORDER BY g.latest_date DESC, g.slug DESC LIMIT ?",
+        )
+        .ok()?;
+    let rows = stmt
+        .query_map(params![keys[0], keys[1], keys[2], limit], genre_row)
+        .ok()?;
+    Some(rows.flatten().collect())
+}
+
+pub fn all_db_genres() -> Vec<String> {
+    let Ok(conn) = open() else {
+        return Vec::new();
+    };
+    if table_exists(&conn, "web_manga_genres") {
+        let Ok(mut stmt) =
+            conn.prepare("SELECT DISTINCT genre FROM web_manga_genres WHERE trim(genre) <> '' ORDER BY genre")
+        else {
+            return Vec::new();
+        };
+        let Ok(rows) = stmt.query_map([], |row| row.get::<_, String>(0)) else {
+            return Vec::new();
+        };
+        return rows.flatten().collect();
+    }
+    let Ok(mut stmt) = conn.prepare("SELECT genres FROM web_manga_detail") else {
+        return Vec::new();
+    };
+    let Ok(rows) = stmt.query_map([], |row| row.get::<_, String>(0)) else {
+        return Vec::new();
+    };
+    let mut genres = std::collections::BTreeSet::new();
+    for raw in rows.flatten() {
+        if let Ok(list) = serde_json::from_str::<Vec<String>>(&raw) {
+            for genre in list {
+                if !genre.trim().is_empty() {
+                    genres.insert(genre.trim().to_string());
+                }
+            }
+        }
+    }
+    genres.into_iter().collect()
+}
+
+pub fn count_genre_in_db(genre_name: &str) -> i64 {
+    let Ok(conn) = open() else {
+        return 0;
+    };
+    if table_exists(&conn, "web_manga_genres") {
+        let keys = genre_keys(genre_name);
+        return conn
+            .query_row(
+                "SELECT COUNT(*) FROM web_manga_genres WHERE key IN (?, ?, ?)",
+                params![keys[0], keys[1], keys[2]],
+                |row| row.get(0),
+            )
+            .unwrap_or(0);
+    }
+    let dashed = genre_name.replace(' ', "-");
+    let spaced = genre_name.replace('-', " ");
+    conn.query_row(
+        "SELECT COUNT(*) FROM web_manga_detail WHERE (genres LIKE ? OR genres LIKE ? OR genres LIKE ?)",
+        params![
+            format!("%\"{genre_name}\"%"),
+            format!("%\"{spaced}\"%"),
+            format!("%\"{dashed}\"%")
+        ],
+        |row| row.get(0),
+    )
+    .unwrap_or(0)
+}
+
+pub fn all_details() -> Vec<PustakaRow> {
+    let Ok(conn) = open() else {
+        return Vec::new();
+    };
+    let Ok(mut stmt) = conn.prepare(
+        "SELECT slug, title, cover, desc, genres, chapters, metadata FROM web_manga_detail",
+    ) else {
+        return Vec::new();
+    };
+    let Ok(rows) = stmt.query_map([], |row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            row.get::<_, String>(1)?,
+            row.get::<_, String>(2)?,
+            row.get::<_, String>(3)?,
+            row.get::<_, String>(4)?,
+            row.get::<_, String>(5)?,
+            row.get::<_, String>(6)?,
+        ))
+    }) else {
+        return Vec::new();
+    };
+    rows.flatten()
+        .map(
+            |(slug, title, cover, desc, genres, chapters, metadata)| PustakaRow {
+                slug,
+                title,
+                cover,
+                desc,
+                genres: serde_json::from_str(&genres).unwrap_or_default(),
+                chapters: decode_chapters(&chapters),
+                metadata: parse_metadata(&metadata),
+            },
+        )
+        .collect()
+}
+
+pub fn fallback_home(genre_items: Vec<Value>) -> Value {
+    let mut sections = vec![json!({
+        "title": "Jelajahi Genre",
+        "isGenre": true,
+        "items": genre_items
+    })];
+    let Ok(conn) = open() else {
+        return Value::Array(sections);
+    };
+    let sql = format!(
+        "SELECT slug, title, cover, desc, genres, metadata FROM web_manga_detail \
+         ORDER BY {LATEST_DATE_EXPR} DESC, slug DESC LIMIT 20"
+    );
+    let Ok(mut stmt) = conn.prepare(&sql) else {
+        return Value::Array(sections);
+    };
+    let Ok(rows) = stmt.query_map([], |row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            row.get::<_, String>(1)?,
+            row.get::<_, String>(2)?,
+            row.get::<_, String>(3)?,
+            row.get::<_, String>(4)?,
+            row.get::<_, String>(5)?,
+        ))
+    }) else {
+        return Value::Array(sections);
+    };
+    let mut mangas = Vec::new();
+    for (slug, title, cover, _desc, genres, metadata) in rows.flatten() {
+        let genres: Vec<String> = serde_json::from_str(&genres).unwrap_or_default();
+        let metadata: BTreeMap<String, String> = parse_metadata(&metadata);
+        let manga_type = metadata
+            .get("Tipe:")
+            .or_else(|| metadata.get("Tipe"))
+            .map(|value| value.trim().to_ascii_lowercase())
+            .filter(|value| !value.is_empty())
+            .unwrap_or_else(|| "manga".to_string());
+        mangas.push(json!({
+            "url": format!("https://komiku.org/manga/{slug}/"),
+            "title": title,
+            "cover": cover,
+            "slug": slug,
+            "type": manga_type,
+            "desc": crate::filters::shadow_desc(&genres, &metadata),
+            "chapter": metadata.get("_latest_chapter").cloned().unwrap_or_default(),
+        }));
+    }
+    if !mangas.is_empty() {
+        sections.push(json!({
+            "title": "Rekomendasi Tersedia",
+            "mangas": mangas
+        }));
+    }
+    Value::Array(sections)
+}
+
+#[derive(Clone)]
+pub struct OfflineDownload {
+    pub chapter_url: String,
+    pub manga_slug: String,
+    pub manga_title: String,
+    pub chapter_title: String,
+    pub cover: String,
+    pub page_count: i64,
+    pub dir: PathBuf,
+    pub created_at: String,
+}
+
+fn offline_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<OfflineDownload> {
+    Ok(OfflineDownload {
+        chapter_url: row.get(0)?,
+        manga_slug: row.get(1)?,
+        manga_title: row.get(2)?,
+        chapter_title: row.get(3)?,
+        cover: row.get::<_, Option<String>>(4)?.unwrap_or_default(),
+        page_count: row.get(5)?,
+        dir: PathBuf::from(row.get::<_, String>(6)?),
+        created_at: row.get(7)?,
+    })
+}
+
+pub fn offline_upsert(item: &OfflineDownload) -> rusqlite::Result<()> {
+    let conn = open()?;
+    conn.execute(
+        "INSERT INTO offline_downloads
+            (chapter_url, manga_slug, manga_title, chapter_title, cover, page_count, dir, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+         ON CONFLICT(chapter_url) DO UPDATE SET
+            manga_slug = excluded.manga_slug,
+            manga_title = excluded.manga_title,
+            chapter_title = excluded.chapter_title,
+            cover = excluded.cover,
+            page_count = excluded.page_count,
+            dir = excluded.dir",
+        params![
+            item.chapter_url,
+            item.manga_slug,
+            item.manga_title,
+            item.chapter_title,
+            item.cover,
+            item.page_count,
+            item.dir.to_string_lossy(),
+        ],
+    )?;
+    Ok(())
+}
+
+pub fn offline_get(chapter_url: &str) -> Option<OfflineDownload> {
+    let conn = open().ok()?;
+    conn.query_row(
+        "SELECT chapter_url, manga_slug, manga_title, chapter_title,
+                COALESCE(cover, ''), page_count, dir, created_at
+         FROM offline_downloads WHERE chapter_url = ?1",
+        params![chapter_url],
+        offline_row,
+    )
+    .optional()
+    .ok()?
+}
+
+pub fn offline_list() -> Vec<OfflineDownload> {
+    let Ok(conn) = open() else {
+        return Vec::new();
+    };
+    let Ok(mut stmt) = conn.prepare(
+        "SELECT chapter_url, manga_slug, manga_title, chapter_title,
+                COALESCE(cover, ''), page_count, dir, created_at
+         FROM offline_downloads
+         ORDER BY datetime(created_at) DESC",
+    ) else {
+        return Vec::new();
+    };
+    let Ok(rows) = stmt.query_map([], offline_row) else {
+        return Vec::new();
+    };
+    rows.flatten().collect()
+}
+
+pub fn offline_expired(days: u32) -> Vec<OfflineDownload> {
+    let Ok(conn) = open() else {
+        return Vec::new();
+    };
+    let Ok(mut stmt) = conn.prepare(
+        "SELECT chapter_url, manga_slug, manga_title, chapter_title,
+                COALESCE(cover, ''), page_count, dir, created_at
+         FROM offline_downloads
+         WHERE datetime(created_at) < datetime('now', ?1)",
+    ) else {
+        return Vec::new();
+    };
+    let cutoff = format!("-{days} days");
+    stmt.query_map([cutoff], offline_row)
+        .map(|rows| rows.flatten().collect())
+        .unwrap_or_default()
+}
+
+pub fn offline_delete(chapter_url: &str) -> rusqlite::Result<Option<PathBuf>> {
+    let conn = open()?;
+    let dir: Option<String> = conn
+        .query_row(
+            "SELECT dir FROM offline_downloads WHERE chapter_url = ?1",
+            params![chapter_url],
+            |row| row.get(0),
+        )
+        .optional()?;
+    conn.execute(
+        "DELETE FROM offline_downloads WHERE chapter_url = ?1",
+        params![chapter_url],
+    )?;
+    Ok(dir.map(PathBuf::from))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+
+    fn temp_dir(tag: &str) -> PathBuf {
+        let next = NEXT.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!(
+            "omnitoon-db-test-{}-{tag}-{next}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    const OFFLINE_SCHEMA: &str = "CREATE TABLE offline_downloads (
+        chapter_url TEXT PRIMARY KEY,
+        manga_slug TEXT NOT NULL,
+        manga_title TEXT NOT NULL,
+        chapter_title TEXT NOT NULL,
+        cover TEXT NOT NULL DEFAULT '',
+        page_count INTEGER NOT NULL,
+        dir TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    );";
+
+    #[test]
+    fn catalog_fingerprint_tracks_container_changes() {
+        let base = vec![7u8; 200 * 1024];
+        let fingerprint = catalog_fingerprint(&base);
+        assert_eq!(fingerprint, catalog_fingerprint(&base));
+        assert_ne!(fingerprint, catalog_fingerprint(&vec![8u8; 200 * 1024]));
+
+        let mut changed_tail = base.clone();
+        let last = changed_tail.len() - 1;
+        changed_tail[last] = 9;
+        assert_ne!(fingerprint, catalog_fingerprint(&changed_tail));
+    }
+
+    #[test]
+    fn migrates_offline_downloads_into_container() {
+        let dir = temp_dir("migrate");
+        let raw = dir.join("old.db");
+        let source = dir.join("source.db");
+        let container = dir.join("play.db.omz");
+
+        let old = Connection::open(&raw).unwrap();
+        old.execute_batch(&format!(
+            "{OFFLINE_SCHEMA}
+             INSERT INTO offline_downloads
+                (chapter_url, manga_slug, manga_title, chapter_title, cover, page_count, dir, created_at)
+             VALUES ('vfs://uji', 'slug-uji', 'Judul', 'Chapter 1', '', 3, '/tmp/unduhan', '2026-11-17T00:00:00.000Z');"
+        ))
+        .unwrap();
+        drop(old);
+
+        let catalog = Connection::open(&source).unwrap();
+        catalog
+            .execute_batch(&format!(
+                "{OFFLINE_SCHEMA} CREATE TABLE items(id INTEGER PRIMARY KEY);"
+            ))
+            .unwrap();
+        drop(catalog);
+        crate::db_vfs::pack(
+            &source,
+            &container,
+            &crate::db_vfs::PackOptions {
+                chunk_size: 64 * 1024,
+                level: 3,
+                verify: true,
+                verbose: false,
+            },
+        )
+        .unwrap();
+
+        migrate_offline_downloads(&raw, &container).unwrap();
+
+        let conn = crate::db_vfs::open_container_with_flags(
+            &container,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )
+        .unwrap();
+        let (slug, count): (String, i64) = conn
+            .query_row(
+                "SELECT manga_slug, page_count FROM offline_downloads WHERE chapter_url='vfs://uji'",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(slug, "slug-uji");
+        assert_eq!(count, 3);
+    }
+
+    #[test]
+    fn sync_detail_roundtrip_uses_compact_chapters() {
+        let dir = temp_dir("sync");
+        let path = dir.join("play.db");
+        let conn = init_at(&path).unwrap();
+        let row = crate::catalog_sync::SyncRow {
+            source: "wurmz".to_string(),
+            slug: "wurmz~manhwa/uji".to_string(),
+            title: "Uji".to_string(),
+            cover: "https://wurmz.net/cover.jpg".to_string(),
+            desc: "Sinopsis".to_string(),
+            genres: vec!["Action".to_string()],
+            chapters: vec![Chapter {
+                num: 1.0,
+                url: "https://wurmz.net/detail/manhwa/uji/chapter/1".to_string(),
+                label: "Chapter 1".to_string(),
+                date: "01/02/2024".to_string(),
+            }],
+            metadata: BTreeMap::from([
+                ("_source".to_string(), "wurmz".to_string()),
+                ("_chapter_count".to_string(), "1".to_string()),
+            ]),
+            external_url: "https://wurmz.net/detail/manhwa/uji".to_string(),
+            is_adult: false,
+        };
+
+        upsert_sync_detail(&conn, &row).unwrap();
+        upsert_sync_state(&conn, "wurmz", &row.slug, &row.external_url, "ok", None).unwrap();
+
+        let (title, chapters, source, external): (String, String, String, String) = conn
+            .query_row(
+                "SELECT title, chapters, source, external_url FROM web_manga_detail WHERE slug=?",
+                params![row.slug],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            )
+            .unwrap();
+        assert_eq!(title, "Uji");
+        assert!(chapters.starts_with('{'));
+        let decoded = decode_chapters(&chapters);
+        assert_eq!(decoded.len(), 1);
+        assert_eq!(decoded[0].label, "Chapter 1");
+        assert_eq!(source, "wurmz");
+        assert_eq!(external, row.external_url);
+
+        let genres: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM web_manga_genres WHERE slug=?",
+                params![row.slug],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(genres, 1);
+        assert!(sync_done(&conn, "wurmz", false).unwrap().contains(&row.slug));
+    }
+
+    #[test]
+    fn lfs_pointer_prefers_compressed_container() {
+        let dir = temp_dir("lfs-pointer");
+        let raw = dir.join("play.db");
+        let container = dir.join("play.db.omz");
+
+        std::fs::write(&raw, "version https://git-lfs.github.com/spec/v1\n").unwrap();
+        std::fs::write(&container, b"").unwrap();
+        assert!(uses_compressed(&raw));
+
+        std::fs::write(&raw, b"SQLite format 3\0").unwrap();
+        assert!(!uses_compressed(&raw));
+
+        std::fs::remove_file(&raw).unwrap();
+        assert!(uses_compressed(&raw));
+
+        std::fs::remove_file(&container).unwrap();
+        assert!(!uses_compressed(&raw));
+    }
+}

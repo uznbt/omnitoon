@@ -1,0 +1,26 @@
+use omnitoon::{CoreConfig, init, run, start_background_tasks};
+
+#[tokio::main]
+async fn main() {
+    if let Err(err) = init(CoreConfig::from_env()) {
+        eprintln!("[OMNITOON] {err}");
+        std::process::exit(1);
+    }
+    start_background_tasks();
+
+    let host = std::env::var("MANGATERMUX_HOST")
+        .or_else(|_| std::env::var("OMNITOON_HOST"))
+        .unwrap_or_else(|_| "0.0.0.0".to_string());
+    let port = std::env::var("PORT")
+        .or_else(|_| std::env::var("OMNITOON_PORT"))
+        .or_else(|_| std::env::var("MANGATERMUX_PORT"))
+        .ok()
+        .and_then(|value| value.parse::<u16>().ok())
+        .unwrap_or(8080);
+    let addr = format!("{host}:{port}");
+
+    if let Err(err) = run(&addr).await {
+        eprintln!("[OMNITOON] {err}");
+        std::process::exit(1);
+    }
+}

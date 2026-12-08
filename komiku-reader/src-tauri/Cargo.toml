@@ -1,0 +1,52 @@
+[package]
+name = "omnitoon-desktop"
+version = "0.1.35"
+description = "Omnitoon desktop"
+edition = "2021"
+license = "GPL-3.0-only"
+
+[lib]
+name = "omnitoon_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+omnitoon = { path = "../../rust-server" }
+axum = "0.8"
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time"] }
+url = "2"
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+aes-gcm = "0.10"
+base64 = "0.22"
+hex = "0.4"
+pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+
+[features]
+# Production builds embed `frontendDist` into the binary. Android always gets
+# this feature from `tauri android build`; desktop needs it explicitly so the
+# loopback server can serve the UI without a `dist` folder on disk.
+custom-protocol = ["tauri/custom-protocol"]
+
+# Android debug builds balloon past the free disk when every dependency
+# carries debug info. These builds are for device testing, not debugging
+# native code, so keep the artifacts small.
+[profile.dev]
+debug = 0
+
+# Release artifacts ship without symbols and with size-first optimization.
+# LTO and a single codegen unit keep the Rust side of the APK and desktop
+# bundles as small as possible.
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = "symbols"
+debug = false

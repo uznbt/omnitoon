@@ -1,0 +1,93 @@
+import React from 'react'
+import ReactDOM from 'react-dom/client'
+import { BrowserRouter } from 'react-router-dom'
+import App from './App.jsx'
+import { parseDeepLinkRoute } from './lib/deepLink.js'
+import { HOME_CACHE_KEY } from './lib/homeCache.js'
+import './index.css'
+import './HomeMobile.css'
+
+// Intercept all fetches to inject parental filters (age and blocked genres) to the server
+const originalFetch = window.fetch;
+window.fetch = async function (resource, options = {}) {
+  const urlString = typeof resource === 'string' ? resource : (resource instanceof URL ? resource.toString() : '');
+  
+  if (urlString.startsWith('/api/') || urlString.includes('/api/')) {
+    const age = localStorage.getItem('komiku_user_age') || '99';
+    const blocked = localStorage.getItem('hidden_genres') || '["harem","ecchi","adult","smut","doujinshi","gore","yaoi","yuri","hentai","mature"]';
+    const retention = localStorage.getItem('omnitoon_download_retention_days') || '0';
+    
+    options.headers = {
+      ...options.headers,
+      'X-User-Age': age,
+      'X-Blocked-Genres': blocked,
+      'X-Download-Retention-Days': retention
+    };
+  }
+  return originalFetch(resource, options);
+};
+
+// Clear dynamically cached blocked slugs when parental controls (age or blocked genres) are updated
+const originalSetItem = localStorage.setItem;
+localStorage.setItem = function (key, value) {
+  if (key === 'komiku_user_age' || key === 'hidden_genres') {
+    try {
+      localStorage.removeItem('local_blocked_slugs');
+      // Filter berubah: section yang tersimpan mungkin memuat judul yang kini
+      // diblokir, jadi mulai dari fetch baru pada pembukaan berikutnya.
+      localStorage.removeItem(HOME_CACHE_KEY);
+    } catch (e) {}
+  }
+  originalSetItem.apply(this, arguments);
+};
+// Android keeps the WebView clear of the system bars and paints the strip with
+// this colour. Follow the in-app theme so dark/paper stay consistent.
+const nativeShell = Boolean(window.OmnitoonNative);
+if (nativeShell) document.documentElement.classList.add('native-shell');
+const syncNativeChrome = () => {
+  const bridge = window.OmnitoonNative;
+  if (!bridge || typeof bridge.setChromeColor !== 'function') return;
+  const color = document.documentElement.classList.contains('light') ? '#ffffff' : '#0d0d0f';
+  try {
+    bridge.setChromeColor(color);
+  } catch (e) {}
+};
+syncNativeChrome();
+new MutationObserver(syncNativeChrome).observe(document.documentElement, {
+  attributes: true,
+  attributeFilter: ['class'],
+});
+
+// Links shared from WhatsApp (or any app) arrive through the Android bridge.
+// The route handler lives in App; keep the link queued until React is ready so
+// a cold start never loses it.
+let pendingDeepLinkRoute = null;
+window.__omnitoonDeepLink = (raw) => {
+  const route = parseDeepLinkRoute(raw);
+  if (!route) return false;
+  if (window.__omnitoonNavigate) {
+    window.__omnitoonNavigate(route);
+  } else {
+    pendingDeepLinkRoute = route;
+  }
+  return true;
+};
+window.__omnitoonTakeDeepLink = () => {
+  const route = pendingDeepLinkRoute;
+  pendingDeepLinkRoute = null;
+  return route;
+};
+const nativeBridge = window.OmnitoonNative;
+if (nativeBridge && typeof nativeBridge.ready === 'function') {
+  try {
+    nativeBridge.ready();
+  } catch (e) {}
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(
+  <React.StrictMode>
+    <BrowserRouter>
+      <App />
+    </BrowserRouter>
+  </React.StrictMode>,
+)

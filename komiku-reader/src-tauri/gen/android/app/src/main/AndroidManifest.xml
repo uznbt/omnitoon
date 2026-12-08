@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <!-- Owned here so the grant exists before the helper is installed. The
+         helper's service requires this signature permission; only packages
+         signed with the same release key can bind it. -->
+    <permission
+        android:name="com.omnitoon.reader.permission.CONTROL_NODE"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="com.omnitoon.reader.permission.CONTROL_NODE" />
+
+    <!-- Android 11+ package visibility for the helper version check and bind. -->
+    <queries>
+        <package android:name="com.omnitoon.reader.node" />
+    </queries>
+
+    <!-- AndroidTV support -->
+    <uses-feature android:name="android.software.leanback" android:required="false" />
+
+    <application
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:label="@string/app_name"
+        android:theme="@style/Theme.omnitoon_desktop"
+        android:usesCleartextTraffic="${usesCleartextTraffic}">
+        <activity
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode"
+            android:launchMode="singleTask"
+            android:label="@string/main_activity_title"
+            android:name=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <!-- AndroidTV support -->
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+
+            <!-- Komik links from WhatsApp. We do not own these domains, so they
+                 cannot be verified as Android App Links; the user approves them
+                 under Settings > Apps > Omnitoon > Open by default. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="komiku.org" />
+                <data android:scheme="https" android:host="m.komiku.org" />
+                <data android:scheme="https" android:host="wurmz.net" />
+                <data android:scheme="https" android:host="cgbum.com" />
+                <data android:scheme="http" android:host="komiku.org" />
+                <data android:scheme="http" android:host="m.komiku.org" />
+                <data android:scheme="http" android:host="wurmz.net" />
+                <data android:scheme="http" android:host="cgbum.com" />
+            </intent-filter>
+
+            <!-- Share a link from WhatsApp straight to Omnitoon. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
+        <provider
+          android:name="androidx.core.content.FileProvider"
+          android:authorities="${applicationId}.fileprovider"
+          android:exported="false"
+          android:grantUriPermissions="true">
+          <meta-data
+            android:name="android.support.FILE_PROVIDER_PATHS"
+            android:resource="@xml/file_paths" />
+        </provider>
+
+        <!-- Keeps the loopback core alive and binds the separate node helper
+             after the task is swiped away. Only started once the helper is
+             installed and the vault is unlocked. -->
+        <service
+            android:name=".NodeService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse"
+            android:stopWithTask="false">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Cloudflare Tunnel mirror node" />
+        </service>
+    </application>
+</manifest>

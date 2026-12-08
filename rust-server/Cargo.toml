@@ -1,0 +1,57 @@
+[package]
+name = "omnitoon"
+version = "0.1.35"
+edition = "2024"
+license = "GPL-3.0-only"
+
+[lib]
+name = "omnitoon"
+path = "src/lib.rs"
+
+[[bin]]
+name = "omnitoon-server"
+path = "src/main.rs"
+
+[[bin]]
+name = "omnitoon-dbpack"
+path = "src/dbpack_main.rs"
+
+[[bin]]
+name = "omnitoon-preload"
+path = "src/preload_main.rs"
+
+[[bin]]
+name = "omnitoon-sync"
+path = "src/sync_main.rs"
+
+[dependencies]
+axum = { version = "0.8", features = ["macros"] }
+tokio = { version = "1", features = ["full"] }
+tokio-util = { version = "0.7", features = ["io"] }
+tower = "0.5"
+tower-http = { version = "0.6", features = ["cors", "fs", "trace", "compression-gzip"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "gzip", "brotli", "deflate", "json", "stream", "cookies"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+scraper = "0.24"
+rusqlite = { version = "0.37", features = ["bundled", "backup"] }
+url = "2"
+urlencoding = "2"
+regex = "1"
+once_cell = "1"
+sha2 = "0.10"
+base64 = "0.22"
+zstd = "0.13"
+crc32fast = "1"
+hex = "0.4"
+rand = "0.9"
+futures = "0.3"
+mime_guess = "2"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp"] }
+ab_glyph = "0.2"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
