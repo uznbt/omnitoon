@@ -685,6 +685,11 @@ jobs:
           - Halaman detail manga menawarkan "Lanjutkan Ch. N" dari chapter
             terakhir yang dibaca. Kalau chapter itu sudah tuntas, tombol
             langsung menuju chapter berikutnya.
+          - Chapter yang sudah tuntas dibaca tampil lebih redup di daftar
+            chapter, dengan penanda "Sudah dibaca" untuk pembaca layar.
+          - Posisi baca diingat per chapter. Saat chapter yang sama dibuka
+            lagi, pembaca langsung kembali ke halaman terakhir. Ukuran
+            halaman disimpan supaya posisi tidak meleset saat gambar dimuat.
           - Koleksi kini punya tab Riwayat dan Lanjutkan di HP maupun desktop.
             Riwayat membaca menyimpan chapter yang benar-benar sedang dibaca,
             bukan chapter yang ikut dimuat di bawahnya.

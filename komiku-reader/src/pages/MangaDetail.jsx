@@ -5,6 +5,7 @@ import { MangaCacheContext } from '../App';
 import MangaCard from '../components/MangaCard';
 import NotFound from './NotFound';
 import { cleanChapterLabel, sourceFor, sourceLabelFor } from '../lib/format';
+import { readChapterSet, markChapterRead } from '../lib/readChapters';
 import { useSmartBack } from '../lib/navigation';
 
 const chapterPath = (url) => {
@@ -58,6 +59,7 @@ export default function MangaDetail() {
   const [activeTab, setActiveTab] = useState('chapter');
   const [blockedGenre, setBlockedGenre] = useState(null);
   const [historyItem, setHistoryItem] = useState(null);
+  const [readChapters, setReadChapters] = useState(() => readChapterSet(slug));
 
   const [previewData, setPreviewData] = useState(null);
   const [previewLoading, setPreviewLoading] = useState(false);
@@ -218,10 +220,15 @@ export default function MangaDetail() {
   useEffect(() => {
     try {
       const history = JSON.parse(localStorage.getItem('komiku_history') || '[]');
-      setHistoryItem(history.find(item => item.slug === slug) || null);
+      const item = history.find(entry => entry.slug === slug) || null;
+      setHistoryItem(item);
+      if (item?.chapterUrl && Number(item.progress) >= 100) {
+        markChapterRead(slug, item.chapterUrl);
+      }
     } catch {
       setHistoryItem(null);
     }
+    setReadChapters(readChapterSet(slug));
   }, [slug]);
 
   const toggleBookmark = () => {
@@ -772,24 +779,28 @@ export default function MangaDetail() {
               )}
 
               <div className="chapter-grid">
-                {sortedChapters.map(ch => (
-                  <ChapterLink
-                    key={ch.url}
-                    manga={manga}
-                    slug={slug}
-                    chapter={ch}
-                    className="chapter-link"
-                  >
-                    <span className="chapter-label">{chapterTitle(ch)}</span>
-                    <span className="chapter-leader" aria-hidden="true" />
-                    {ch.date ? (
-                      <span className="chapter-date">{ch.date}</span>
-                    ) : (
-                      <span className="chapter-read">Baca</span>
-                    )}
-                    <ChevronRight className="chapter-arrow" aria-hidden="true" />
-                  </ChapterLink>
-                ))}
+                {sortedChapters.map(ch => {
+                  const isRead = readChapters.has(chapterKey(ch.url));
+                  return (
+                    <ChapterLink
+                      key={ch.url}
+                      manga={manga}
+                      slug={slug}
+                      chapter={ch}
+                      className={`chapter-link${isRead ? ' is-read' : ''}`}
+                    >
+                      <span className="chapter-label">{chapterTitle(ch)}</span>
+                      <span className="chapter-leader" aria-hidden="true" />
+                      {ch.date ? (
+                        <span className="chapter-date">{ch.date}</span>
+                      ) : (
+                        <span className="chapter-read">Baca</span>
+                      )}
+                      {isRead && <span className="sr-only">Sudah dibaca</span>}
+                      <ChevronRight className="chapter-arrow" aria-hidden="true" />
+                    </ChapterLink>
+                  );
+                })}
               </div>
             </>
           );

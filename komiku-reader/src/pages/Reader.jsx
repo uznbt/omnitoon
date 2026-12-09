@@ -2,6 +2,8 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Loader2, Maximize, Minimize, ChevronLeft, ChevronRight, Download, Check, MoreVertical, X, Play, Pause, ExternalLink } from 'lucide-react';
 import { sourceFor } from '../lib/format';
+import { markChapterRead } from '../lib/readChapters';
+import { readReaderPosition, saveReaderPosition, readPageSizes, savePageSizes } from '../lib/readerScroll';
 import { useReaderBack } from '../lib/navigation';
 
 const AUTO_SCROLL_SPEEDS = [30, 45, 60, 90, 120];
@@ -50,6 +52,15 @@ export default function Reader() {
   const pinchRef = useRef(null);
   const zoomRef = useRef(1);
   const readerBackHandlerRef = useRef(null);
+  const restoreRef = useRef(null);
+  const restoredRef = useRef(false);
+  const positionReadyRef = useRef(false);
+  const lastPositionSaveRef = useRef(0);
+  const latestPositionRef = useRef(null);
+  const markedReadRef = useRef(new Set());
+  const pageSizesRef = useRef(new Map());
+  const dirtySizesRef = useRef(new Set());
+  const sizeSaveTimerRef = useRef(null);
 
   const [mangaInfo, setMangaInfo] = useState(null);
 
@@ -82,6 +93,28 @@ export default function Reader() {
       noteTimerRef.current = window.setTimeout(() => setDownloadNote(null), holdMs);
     }
   }, []);
+
+  // Catat ukuran asli tiap halaman agar kunjungan berikutnya bisa menyiapkan
+  // tinggi yang sama sebelum gambar dimuat.
+  const recordPageSize = useCallback((chapterUrl, index, img) => {
+    const width = img.naturalWidth;
+    const height = img.naturalHeight;
+    if (!width || !height) return;
+
+    const sizes = pageSizesRef.current.get(chapterUrl) || [];
+    sizes[index] = [width, height];
+    pageSizesRef.current.set(chapterUrl, sizes);
+    dirtySizesRef.current.add(chapterUrl);
+
+    if (sizeSaveTimerRef.current) window.clearTimeout(sizeSaveTimerRef.current);
+    sizeSaveTimerRef.current = window.setTimeout(() => {
+      dirtySizesRef.current.forEach((url) => {
+        const saved = pageSizesRef.current.get(url);
+        if (saved) savePageSizes(slug, url, saved);
+      });
+      dirtySizesRef.current.clear();
+    }, 600);
+  }, [slug]);
 
   // A chapter can take a while (one request per page), so show a live counter
   // instead of leaving the sheet looking frozen.
@@ -570,10 +603,14 @@ export default function Reader() {
 
         const history = JSON.parse(localStorage.getItem('komiku_history') || '[]');
         const idx = history.findIndex(item => item.slug === slug);
-        setReadProgress(Math.round(progress));
+        const newProgress = Math.round(progress);
+        setReadProgress(newProgress);
+        if (newProgress >= 100 && !markedReadRef.current.has(activeChapter.url)) {
+          markedReadRef.current.add(activeChapter.url);
+          markChapterRead(slug, activeChapter.url);
+        }
         if (idx !== -1) {
           const currentProgress = history[idx].progress || 0;
-          const newProgress = Math.round(progress);
           // Only update if changed by at least 1% to reduce localStorage writes
           if (Math.abs(currentProgress - newProgress) >= 1 || newProgress === 100) {
             const shortUrl = historyUrl(activeChapter.url);
@@ -582,6 +619,31 @@ export default function Reader() {
             history[idx].progress = newProgress;
             history[idx].timestamp = Date.now();
             localStorage.setItem('komiku_history', JSON.stringify(history));
+          }
+        }
+
+        // Simpan halaman yang sedang terlihat, bukan persentase chapter, agar
+        // posisi tetap akurat meski tinggi gambar berbeda-beda.
+        const now = Date.now();
+        if (positionReadyRef.current && rect.bottom > 0 && rect.top < windowHeight && now - lastPositionSaveRef.current >= 250) {
+          const pages = container.querySelectorAll('.reader-page');
+          if (pages.length > 0) {
+            let pageIndex = pages.length - 1;
+            let pageRatio = 1;
+            for (let i = 0; i < pages.length; i += 1) {
+              const pageRect = pages[i].getBoundingClientRect();
+              if (pageRect.bottom > 0) {
+                pageIndex = i;
+                pageRatio = pageRect.height > 0
+                  ? Math.min(1, Math.max(0, -pageRect.top / pageRect.height))
+                  : 0;
+                break;
+              }
+            }
+            const position = { url: activeChapter.url, page: pageIndex, ratio: pageRatio };
+            latestPositionRef.current = position;
+            saveReaderPosition(slug, position.url, position.page, position.ratio);
+            lastPositionSaveRef.current = now;
           }
         }
       }
@@ -605,17 +667,75 @@ export default function Reader() {
     return () => window.removeEventListener('scroll', onScroll);
   }, [activeChapter, slug]);
 
+  // Kembalikan posisi baca setelah chapter dirender. Ukuran halaman dari
+  // cache sudah menyiapkan tinggi gambar sebelum bitmapnya selesai dimuat.
+  useEffect(() => {
+    if (loading || error || restoredRef.current) return undefined;
+    restoredRef.current = true;
+    const target = restoreRef.current;
+    if (!target) {
+      positionReadyRef.current = true;
+      window.scrollTo(0, 0);
+      return undefined;
+    }
+
+    const frame = window.requestAnimationFrame(() => {
+      const container = stageRef.current?.querySelector('.chapter-container');
+      const page = container?.querySelectorAll('.reader-page')[target.page];
+      if (!page) {
+        positionReadyRef.current = true;
+        window.scrollTo(0, 0);
+        return;
+      }
+      const rect = page.getBoundingClientRect();
+      positionReadyRef.current = true;
+      lastPositionSaveRef.current = 0;
+      window.scrollTo(0, Math.max(0, rect.top + window.scrollY + rect.height * target.ratio));
+      if (loadedChapters[0]) {
+        saveReaderPosition(slug, loadedChapters[0].url, target.page, target.ratio);
+      }
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [loading, error, loadedChapters]);
+
+  // Simpan posisi terakhir saat chapter berganti atau pembaca ditutup, supaya
+  // gulungan yang terjadi sesaat sebelum keluar tidak hilang.
+  useEffect(() => {
+    if (!activeChapter) return undefined;
+    return () => {
+      const latest = latestPositionRef.current;
+      if (latest && latest.url === activeChapter.url) {
+        saveReaderPosition(slug, latest.url, latest.page, latest.ratio);
+      }
+    };
+  }, [slug, activeChapter]);
+
+  useEffect(() => () => {
+    if (sizeSaveTimerRef.current) window.clearTimeout(sizeSaveTimerRef.current);
+    dirtySizesRef.current.forEach((url) => {
+      const sizes = pageSizesRef.current.get(url);
+      if (sizes) savePageSizes(slug, url, sizes);
+    });
+    dirtySizesRef.current.clear();
+  }, [slug]);
+
   // Helper to fetch a single chapter's data
   const fetchChapterData = async (url) => {
     const res = await fetch(`/api/chapter?url=${encodeURIComponent(decodeURIComponent(url))}`);
     const data = await res.json();
     if (data.error) throw new Error(data.error);
-    return { url, ...data };
+    const merged = { url, ...data };
+    const sizes = readPageSizes(slug, merged.url);
+    if (sizes) pageSizesRef.current.set(merged.url, sizes);
+    return { ...merged, sizes: sizes || [] };
   };
 
   // 2. Initial load of the requested chapter
   useEffect(() => {
     const loadInitial = async () => {
+      restoredRef.current = false;
+      restoreRef.current = null;
+      positionReadyRef.current = false;
       setLoading(true);
       setError(null);
       try {
@@ -633,9 +753,9 @@ export default function Reader() {
           }
         }
         const data = await fetchChapterData(fullUrl);
+        restoreRef.current = readReaderPosition(slug, data.url);
         setLoadedChapters([data]);
         setActiveChapter(data);
-        window.scrollTo(0, 0);
       } catch (err) {
         setError(err.message);
       } finally {
@@ -1117,24 +1237,32 @@ export default function Reader() {
             )}
 
             <div className="reader-pages">
-              {chapter.pages.map((imgUrl, i) => (
-                <div key={`${chapter.url}-${i}`} className="reader-page">
-                  <span className="reader-page-loader" aria-hidden="true">
-                    <Loader2 className="animate-spin" />
-                  </span>
-                  <img
-                    src={imgUrl}
-                    alt={`Halaman ${i + 1}`}
-                    loading="lazy"
-                    decoding="async"
-                    referrerPolicy="no-referrer"
-                    onError={(event) => {
-                      event.currentTarget.onerror = null;
-                      event.currentTarget.src = BROKEN_PAGE;
-                    }}
-                  />
-                </div>
-              ))}
+              {chapter.pages.map((imgUrl, i) => {
+                const size = chapter.sizes?.[i];
+                return (
+                  <div
+                    key={`${chapter.url}-${i}`}
+                    className="reader-page"
+                    style={size ? { aspectRatio: `${size[0]} / ${size[1]}` } : undefined}
+                  >
+                    <span className="reader-page-loader" aria-hidden="true">
+                      <Loader2 className="animate-spin" />
+                    </span>
+                    <img
+                      src={imgUrl}
+                      alt={`Halaman ${i + 1}`}
+                      loading="lazy"
+                      decoding="async"
+                      referrerPolicy="no-referrer"
+                      onLoad={(event) => recordPageSize(chapter.url, i, event.currentTarget)}
+                      onError={(event) => {
+                        event.currentTarget.onerror = null;
+                        event.currentTarget.src = BROKEN_PAGE;
+                      }}
+                    />
+                  </div>
+                );
+              })}
             </div>
           </section>
         ))}

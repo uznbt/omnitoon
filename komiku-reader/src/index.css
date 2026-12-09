@@ -2620,6 +2620,13 @@ h1, h2, h3, h4, .manga-title, .font-display, .hero-title, .brand-name, .feed-tit
 
 .chapter-link:hover { border-color: var(--ui-accent); color: var(--ui-accent); }
 
+.chapter-link.is-read { color: var(--ui-muted); }
+.chapter-link.is-read .chapter-label { font-weight: 600; }
+.chapter-link.is-read .chapter-date,
+.chapter-link.is-read .chapter-read { color: var(--ui-muted); }
+.chapter-link.is-read .chapter-arrow { opacity: 0.55; }
+.chapter-link.is-read:hover .chapter-arrow { opacity: 1; }
+
 .chapter-label {
   overflow: hidden;
   font-size: 0.73rem;
