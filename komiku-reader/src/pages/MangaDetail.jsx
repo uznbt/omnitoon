@@ -222,7 +222,7 @@ export default function MangaDetail() {
       const history = JSON.parse(localStorage.getItem('komiku_history') || '[]');
       const item = history.find(entry => entry.slug === slug) || null;
       setHistoryItem(item);
-      if (item?.chapterUrl && Number(item.progress) >= 100) {
+      if (item?.chapterUrl) {
         markChapterRead(slug, item.chapterUrl);
       }
     } catch {

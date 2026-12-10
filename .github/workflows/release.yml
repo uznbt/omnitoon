@@ -685,7 +685,7 @@ jobs:
           - Halaman detail manga menawarkan "Lanjutkan Ch. N" dari chapter
             terakhir yang dibaca. Kalau chapter itu sudah tuntas, tombol
             langsung menuju chapter berikutnya.
-          - Chapter yang sudah tuntas dibaca tampil lebih redup di daftar
+          - Chapter yang sudah pernah dibuka tampil lebih redup di daftar
             chapter, dengan penanda "Sudah dibaca" untuk pembaca layar.
           - Posisi baca diingat per chapter. Saat chapter yang sama dibuka
             lagi, pembaca langsung kembali ke halaman terakhir. Ukuran

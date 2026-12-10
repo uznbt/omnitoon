@@ -1,6 +1,6 @@
 [package]
 name = "omnitoon-desktop"
-version = "0.1.35"
+version = "0.1.36"
 description = "Omnitoon desktop"
 edition = "2021"
 license = "GPL-3.0-only"

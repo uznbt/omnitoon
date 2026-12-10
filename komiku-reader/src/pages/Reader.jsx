@@ -57,7 +57,6 @@ export default function Reader() {
   const positionReadyRef = useRef(false);
   const lastPositionSaveRef = useRef(0);
   const latestPositionRef = useRef(null);
-  const markedReadRef = useRef(new Set());
   const pageSizesRef = useRef(new Map());
   const dirtySizesRef = useRef(new Set());
   const sizeSaveTimerRef = useRef(null);
@@ -580,6 +579,12 @@ export default function Reader() {
     localStorage.setItem('komiku_history', JSON.stringify(filtered.slice(0, 30)));
   }, [mangaInfo, activeChapter, slug]);
 
+  // Chapter dianggap sudah dibuka begitu muncul di reader, bukan hanya saat
+  // progress mencapai 100%. Penanda ini yang membuat daftar chapter redup.
+  useEffect(() => {
+    if (activeChapter?.url) markChapterRead(slug, activeChapter.url);
+  }, [activeChapter, slug]);
+
   // Track reading progress
   useEffect(() => {
     if (!activeChapter || !slug) return;
@@ -605,10 +610,6 @@ export default function Reader() {
         const idx = history.findIndex(item => item.slug === slug);
         const newProgress = Math.round(progress);
         setReadProgress(newProgress);
-        if (newProgress >= 100 && !markedReadRef.current.has(activeChapter.url)) {
-          markedReadRef.current.add(activeChapter.url);
-          markChapterRead(slug, activeChapter.url);
-        }
         if (idx !== -1) {
           const currentProgress = history[idx].progress || 0;
           // Only update if changed by at least 1% to reduce localStorage writes
