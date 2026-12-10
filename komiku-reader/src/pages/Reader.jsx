@@ -3,7 +3,7 @@ import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Loader2, Maximize, Minimize, ChevronLeft, ChevronRight, Download, Check, MoreVertical, X, Play, Pause, ExternalLink } from 'lucide-react';
 import { sourceFor } from '../lib/format';
 import { markChapterRead } from '../lib/readChapters';
-import { readReaderPosition, saveReaderPosition, readPageSizes, savePageSizes } from '../lib/readerScroll';
+import { readReaderPosition, saveReaderPosition, readPageSizes, savePageSizes, clearReaderPosition } from '../lib/readerScroll';
 import { useReaderBack } from '../lib/navigation';
 
 const AUTO_SCROLL_SPEEDS = [30, 45, 60, 90, 120];
@@ -57,6 +57,7 @@ export default function Reader() {
   const positionReadyRef = useRef(false);
   const lastPositionSaveRef = useRef(0);
   const latestPositionRef = useRef(null);
+  const bottomClearedRef = useRef('');
   const pageSizesRef = useRef(new Map());
   const dirtySizesRef = useRef(new Set());
   const sizeSaveTimerRef = useRef(null);
@@ -594,11 +595,12 @@ export default function Reader() {
       if (container) {
         const rect = container.getBoundingClientRect();
         const windowHeight = window.innerHeight;
+        const atBottom = rect.bottom <= windowHeight;
         let progress = 0;
 
         if (rect.top > windowHeight) {
           progress = 0;
-        } else if (rect.bottom <= windowHeight) {
+        } else if (atBottom) {
           progress = 100;
         } else {
           const scrolled = windowHeight - rect.top;
@@ -610,6 +612,21 @@ export default function Reader() {
         const idx = history.findIndex(item => item.slug === slug);
         const newProgress = Math.round(progress);
         setReadProgress(newProgress);
+
+        // Kalau chapter sudah tembus sampai bawah, posisi terakhirnya tidak
+        // perlu diingat lagi. Saat dibuka ulang, pembaca mulai dari atas.
+        if (atBottom) {
+          if (positionReadyRef.current && bottomClearedRef.current !== activeChapter.url) {
+            bottomClearedRef.current = activeChapter.url;
+            clearReaderPosition(slug, activeChapter.url);
+            if (latestPositionRef.current?.url === activeChapter.url) {
+              latestPositionRef.current = null;
+            }
+          }
+        } else if (bottomClearedRef.current === activeChapter.url) {
+          bottomClearedRef.current = '';
+        }
+
         if (idx !== -1) {
           const currentProgress = history[idx].progress || 0;
           // Only update if changed by at least 1% to reduce localStorage writes
@@ -626,7 +643,7 @@ export default function Reader() {
         // Simpan halaman yang sedang terlihat, bukan persentase chapter, agar
         // posisi tetap akurat meski tinggi gambar berbeda-beda.
         const now = Date.now();
-        if (positionReadyRef.current && rect.bottom > 0 && rect.top < windowHeight && now - lastPositionSaveRef.current >= 250) {
+        if (!atBottom && positionReadyRef.current && rect.bottom > 0 && rect.top < windowHeight && now - lastPositionSaveRef.current >= 250) {
           const pages = container.querySelectorAll('.reader-page');
           if (pages.length > 0) {
             let pageIndex = pages.length - 1;

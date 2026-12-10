@@ -686,7 +686,7 @@ jobs:
             terakhir yang dibaca. Kalau chapter itu sudah tuntas, tombol
             langsung menuju chapter berikutnya.
           - Chapter yang sudah pernah dibuka tampil lebih redup di daftar
-            chapter, dengan penanda "Sudah dibaca" untuk pembaca layar.
+            chapter.
           - Posisi baca diingat per chapter. Saat chapter yang sama dibuka
             lagi, pembaca langsung kembali ke halaman terakhir. Ukuran
             halaman disimpan supaya posisi tidak meleset saat gambar dimuat.

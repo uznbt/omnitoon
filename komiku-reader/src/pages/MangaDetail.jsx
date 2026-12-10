@@ -796,7 +796,6 @@ export default function MangaDetail() {
                       ) : (
                         <span className="chapter-read">Baca</span>
                       )}
-                      {isRead && <span className="sr-only">Sudah dibaca</span>}
                       <ChevronRight className="chapter-arrow" aria-hidden="true" />
                     </ChapterLink>
                   );

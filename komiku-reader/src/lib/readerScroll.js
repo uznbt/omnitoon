@@ -57,6 +57,18 @@ export function saveReaderPosition(slug, url, page, ratio) {
   writeMap(POSITIONS_KEY, store, MAX_POSITIONS);
 }
 
+export function clearReaderPosition(slug, url) {
+  const store = readMap(POSITIONS_KEY);
+  const key = entryKey(slug, url);
+  if (!(key in store)) return;
+  delete store[key];
+  try {
+    localStorage.setItem(POSITIONS_KEY, JSON.stringify(store));
+  } catch {
+    // localStorage penuh atau diblokir: tidak ada yang perlu dibersihkan.
+  }
+}
+
 export function readPageSizes(slug, url) {
   const sizes = readMap(SIZES_KEY)[entryKey(slug, url)];
   return Array.isArray(sizes) ? sizes : null;
