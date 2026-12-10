@@ -9,7 +9,7 @@ import {
   Loader2,
   RefreshCw,
 } from 'lucide-react';
-import { isLocalServer } from '../lib/mobileApp';
+import { isLocalServer, supportsOfflineDownloads } from '../lib/mobileApp';
 import {
   tunnelStatus,
   setTunnelEnabled,
@@ -50,6 +50,7 @@ const PREPARE_TIMEOUT_MS = 30 * 60 * 1000;
 const PREPARE_POLL_MS = 1500;
 
 export default function SettingsMobile() {
+  const offlineDownloads = supportsOfflineDownloads();
   const [sensitiveGenres, setSensitiveGenres] = useState(['harem', 'ecchi', 'adult', 'smut', 'doujinshi', 'gore', 'yaoi', 'yuri', 'hentai', 'mature']);
   const [otherGenres, setOtherGenres] = useState(['action', 'adventure', 'comedy', 'drama', 'fantasy', 'historical', 'horror', 'isekai', 'josei', 'martial arts', 'mecha', 'mystery', 'psychological', 'romance', 'school life', 'sci-fi', 'seinen', 'shoujo', 'shounen', 'slice of life', 'sports', 'supernatural', 'thriller', 'tragedy']);
   
@@ -64,6 +65,8 @@ export default function SettingsMobile() {
   const [initialAge, setInitialAge] = useState(18);
   const [retentionDays, setRetentionDays] = useState('0');
   const [initialRetentionDays, setInitialRetentionDays] = useState('0');
+  const [autoDownloadNext, setAutoDownloadNext] = useState('0');
+  const [initialAutoDownloadNext, setInitialAutoDownloadNext] = useState('0');
   const [canOpenLinks, setCanOpenLinks] = useState(false);
   const [nodeStatus, setNodeStatus] = useState({
     supported: false,
@@ -147,6 +150,9 @@ export default function SettingsMobile() {
     const savedRetention = localStorage.getItem('omnitoon_download_retention_days') || '0';
     setRetentionDays(savedRetention);
     setInitialRetentionDays(savedRetention);
+    const savedAutoDownload = localStorage.getItem('omnitoon_auto_download_next') || '0';
+    setAutoDownloadNext(savedAutoDownload);
+    setInitialAutoDownloadNext(savedAutoDownload);
     setCanOpenLinks(
       Boolean(window.OmnitoonNative && typeof window.OmnitoonNative.openLinkSettings === 'function')
     );
@@ -248,7 +254,8 @@ export default function SettingsMobile() {
     isDark !== initialDark ||
     smartRec !== initialSmartRec ||
     age !== initialAge ||
-    retentionDays !== initialRetentionDays
+    retentionDays !== initialRetentionDays ||
+    autoDownloadNext !== initialAutoDownloadNext
   );
 
   const toggleGenre = (genre) => {
@@ -475,6 +482,7 @@ export default function SettingsMobile() {
 
     localStorage.setItem('komiku_smart_recommendation', smartRec.toString());
     localStorage.setItem('omnitoon_download_retention_days', retentionDays);
+    localStorage.setItem('omnitoon_auto_download_next', autoDownloadNext);
 
     const html = document.documentElement;
     if (isDark) {
@@ -732,9 +740,30 @@ export default function SettingsMobile() {
         </section>
       )}
 
+      {offlineDownloads && (
       <section className="settings-group" aria-labelledby="settings-penyimpanan">
         <h2 id="settings-penyimpanan" className="settings-label">Penyimpanan</h2>
         <div className="settings-list">
+          <div className="settings-row">
+            <div>
+              <label htmlFor="settings-auto-download" className="font-semibold">Unduh otomatis</label>
+              <p className="mt-0.5 text-[11px] text-slate-500">
+                Saat mulai membaca, chapter berikutnya masuk antrean unduhan. Berguna untuk bacaan bersambung tanpa internet.
+              </p>
+            </div>
+            <select
+              id="settings-auto-download"
+              className="settings-select"
+              value={autoDownloadNext}
+              onChange={(event) => setAutoDownloadNext(event.target.value)}
+              aria-label="Jumlah chapter yang diunduh otomatis"
+            >
+              <option value="0">Nonaktif</option>
+              <option value="1">1 chapter</option>
+              <option value="2">2 chapter</option>
+              <option value="3">3 chapter</option>
+            </select>
+          </div>
           <div className="settings-row">
             <div>
               <label htmlFor="settings-retention" className="font-semibold">Batas unduhan</label>
@@ -757,6 +786,7 @@ export default function SettingsMobile() {
           </div>
         </div>
       </section>
+      )}
 
       <section className="settings-group" aria-labelledby="settings-sensitif">
         <h2 className="settings-disclosure-heading">

@@ -26,9 +26,17 @@ impl InflightDetail {
     }
 }
 
+pub struct DownloadProgress {
+    pub started_at: Instant,
+    pub phase: &'static str,
+    pub pages_total: usize,
+    pub pages_done: usize,
+}
+
 pub struct AppState {
     pub client: reqwest::Client,
     pub cgbum_client: reqwest::Client,
+    pub download_progress: Mutex<HashMap<String, DownloadProgress>>,
     pub home_refreshing: AtomicBool,
     pub external_home_sections: Mutex<Vec<Value>>,
     pub external_home_ts: Mutex<Option<Instant>>,
@@ -73,6 +81,7 @@ pub fn state() -> &'static AppState {
             "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Mobile Safari/537.36",
             true,
         ),
+        download_progress: Mutex::new(HashMap::new()),
         home_refreshing: AtomicBool::new(false),
         external_home_sections: Mutex::new(Vec::new()),
         external_home_ts: Mutex::new(None),

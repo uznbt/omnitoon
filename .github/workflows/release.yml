@@ -661,53 +661,28 @@ jobs:
             macOS Gatekeeper mungkin menampilkan peringatan. Di macOS, klik
             kanan aplikasi lalu pilih Open pada peluncuran pertama.
 
-          Perbaikan:
-          - Badge kartu kini menempel di pojok kiri atas sampul: kotak warna
-            dengan sudut dalam membulat untuk menandai judul berwarna atau
-            monokrom, dengan bendera negara bulat di atasnya. Tidak ada lagi
-            kotak latar atau label teks.
-          - Kartu Peringkat Omni ikut dirapikan: nomor peringkat menempel di
-            pojok kiri atas, sedangkan bendera negara memakai badge kotak warna
-            dengan bendera bulat di tengah dan menempel di pojok kanan atas.
-            Bendera dibuat lebih kecil agar cincin warna di sekelilingnya
-            terlihat simetris.
-          - Ikon sumber situs dihapus dari kartu agar pojok sampul tetap bersih;
-            informasi sumber tetap tersimpan di koleksi dan riwayat.
-          - Semua kartu di beranda, pencarian, koleksi, dan riwayat memakai
-            penanda yang sama, jadi tidak ada badge yang bertabrakan di HP.
-          - Indikator warna memakai gradasi warna untuk judul berwarna dan
-            abu seragam untuk manga monokrom, jadi bendera di tengahnya tidak
-            lagi terlihat miring.
-          - Tombol aplikasi dukungan node tidak lagi selalu bertuliskan
-            "Perbarui". Label mengikuti manifest: "Pasang" bila belum ada,
-            "Perbarui" hanya saat versi baru tersedia, dan "Terbaru" bila
-            sudah mutakhir.
-          - Halaman detail manga menawarkan "Lanjutkan Ch. N" dari chapter
-            terakhir yang dibaca. Kalau chapter itu sudah tuntas, tombol
-            langsung menuju chapter berikutnya.
-          - Chapter yang sudah pernah dibuka tampil lebih redup di daftar
-            chapter.
-          - Posisi baca diingat per chapter. Saat chapter yang sama dibuka
-            lagi, pembaca langsung kembali ke halaman terakhir. Ukuran
-            halaman disimpan supaya posisi tidak meleset saat gambar dimuat.
-          - Koleksi kini punya tab Riwayat dan Lanjutkan di HP maupun desktop.
-            Riwayat membaca menyimpan chapter yang benar-benar sedang dibaca,
-            bukan chapter yang ikut dimuat di bawahnya.
-          - Mencopot aplikasi dukungan node sekarang langsung mematikan tunnel
-            dan notifikasinya. cloudflared tidak lagi tertinggal sebagai proses
-            yatim saat helper di-uninstall.
-          - APK pembaruan yang sudah selesai diunduh dipakai ulang. Kalau
-            pemasang Android ditutup sebelum menekan Install, menekan tombol
-            pembaruan lagi tidak mengunduh ulang berkas yang sama.
-          - Pembaruan aplikasi utama dan aplikasi dukungan node memakai berkas
-            unduhan terpisah, jadi keduanya tidak saling menimpa.
-          - Tautan manga dan chapter kini punya preview WhatsApp/Telegram/X
-            sendiri: judul, deskripsi, dan gambar 1200x630 sesuai judul.
-          - Kartu preview menampilkan sampul, judul, genre, dan nomor chapter.
-            Kartu dirender langsung oleh server Rust tanpa browser, lalu
-            disimpan di cache agar tidak membebani server.
-          - Maskot baru dua tokoh tersedia dalam varian tema gelap dan terang
-            untuk halaman kosong, 404, dan pencarian.
+          Baru:
+          - Unduhan massal di halaman detail: pilih beberapa chapter, lalu
+            antrekan satu per satu. Antrean bisa dijeda, dilanjutkan, dan
+            chapter yang gagal bisa dicoba ulang tanpa mengulang yang sudah
+            selesai.
+          - Chapter yang tersimpan offline ditandai ikon centang bulat di
+            daftar chapter, lengkap dengan jumlah chapter tersimpan.
+          - Tombol simpan di Reader masuk antrean prioritas: chapter manual
+            didahulukan, tetapi tidak memutus unduhan yang sedang berjalan.
+          - Progres unduhan menampilkan halaman yang sudah tersimpan, persen,
+            dan durasi. Saat unduhan aktif, tombol jeda berubah menjadi
+            "Jeda setelah chapter ini".
+          - Pengaturan "Unduh otomatis" menyimpan 1-3 chapter berikutnya saat
+            mulai membaca, supaya bacaan bersambung tetap jalan tanpa internet.
+          - Sisa ruang penyimpanan perangkat tampil di halaman Unduhan.
+          - Antrean dipulihkan setelah aplikasi ditutup; chapter yang sempat
+            aktif kembali menunggu giliran.
+          - Di browser, fitur rak offline disembunyikan. Tombol unduh di Reader
+            langsung membuat PDF chapter, tanpa antrean dan tanpa penyimpanan
+            lokal.
+          - Callback pengamat chapter di Reader tidak lagi menulis URL setelah
+            pembaca keluar dari halaman baca.
 
           Periksa SHA256SUMS.txt untuk checksum semua berkas.
           EOF

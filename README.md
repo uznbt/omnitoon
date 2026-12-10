@@ -38,7 +38,7 @@
 |:---:|---|---|
 | 📚 | **Satu rak, banyak sumber** | Katalog Komiku, Wurmz, dan CGBUM dalam satu antarmuka. |
 | 📖 | **Reader yang nyaman** | Mode baca vertikal, riwayat chapter, dan bookmark tersimpan lokal. |
-| 📥 | **Baca tanpa internet** | Unduh chapter ke perangkat dan buka lagi kapan saja. |
+| 📥 | **Baca tanpa internet** | Di aplikasi, chapter offline ditandai centang, unduhan massal berjalan berurutan dengan progres halaman, dan simpan manual diprioritaskan. Di browser, tombol unduh langsung menghasilkan PDF. |
 | 🖼️ | **Proxy gambar** | Cover dan halaman dimuat lewat backend sendiri agar tidak kena hotlink. |
 | ⚡ | **Backend Rust** | Server lokal ringan, cepat, dan tidak butuh server terpisah. |
 | 🔄 | **Pembaruan terverifikasi** | Unduhan APK bisa dilanjutkan, dicek SHA-256, lalu dipasang dari cache lokal. |

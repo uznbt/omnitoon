@@ -1,6 +1,31 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Download, Loader2, Trash2, TriangleAlert } from 'lucide-react';
+import {
+  CheckCircle2,
+  Download,
+  HardDrive,
+  Loader2,
+  Pause,
+  Play,
+  RotateCcw,
+  Trash2,
+  TriangleAlert,
+  X,
+} from 'lucide-react';
+import {
+  clearFinishedDownloads,
+  formatDuration,
+  itemElapsedMs,
+  itemPercent,
+  pauseDownloadQueue,
+  removeDownload,
+  removeDownloadByUrl,
+  resumeDownloadQueue,
+  retryDownload,
+  retryFailedDownloads,
+  useDownloadQueue,
+} from '../lib/downloadQueue';
+import { supportsOfflineDownloads } from '../lib/mobileApp';
 
 const formatDate = (value) => {
   const date = new Date(value);
@@ -8,14 +33,68 @@ const formatDate = (value) => {
   return date.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
 };
 
+const formatBytes = (value) => {
+  const bytes = Number(value);
+  if (!Number.isFinite(bytes) || bytes < 0) return '';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let size = bytes;
+  let unit = 0;
+  while (size >= 1024 && unit < units.length - 1) {
+    size /= 1024;
+    unit += 1;
+  }
+  return `${size.toFixed(unit === 0 || size >= 10 ? 0 : 1)} ${units[unit]}`;
+};
+
+const STATUS_LABEL = {
+  queued: 'Menunggu',
+  active: 'Mengunduh…',
+  done: 'Tersimpan',
+  error: 'Gagal',
+};
+
+const STATUS_ORDER = { active: 0, queued: 1, error: 2, done: 3 };
+
+function DownloadsUnavailable() {
+  return (
+    <main className="downloads-main">
+      <header className="downloads-head">
+        <p className="kicker">Rak offline</p>
+        <h1 className="page-title">Unduhan</h1>
+        <p className="downloads-sub">
+          Penyimpanan chapter offline hanya tersedia di aplikasi HP dan desktop.
+          Di browser, chapter diunduh sebagai berkas PDF.
+        </p>
+      </header>
+      <div className="downloads-empty">
+        <Download aria-hidden="true" />
+        <h2>Unduhan PDF lewat Reader</h2>
+        <p>
+          Buka chapter yang ingin disimpan, lalu tekan tombol unduh di Reader.
+          Omnitoon akan menyiapkan PDF chapter tersebut untuk diunduh.
+        </p>
+        <Link to="/pustaka" className="btn-primary">
+          Jelajahi pustaka
+        </Link>
+      </div>
+    </main>
+  );
+}
+
 export default function Downloads() {
+  return supportsOfflineDownloads() ? <DownloadsContent /> : <DownloadsUnavailable />;
+}
+
+function DownloadsContent() {
+  const queue = useDownloadQueue();
   const [items, setItems] = useState([]);
+  const [storage, setStorage] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState('');
 
-  const load = async () => {
-    setLoading(true);
+  const load = async (silent = false) => {
+    if (!silent) setLoading(true);
     setError(null);
     try {
       const res = await fetch('/api/downloads');
@@ -25,17 +104,34 @@ export default function Downloads() {
       if (Number(data.pruned) > 0) {
         setNotice(`${data.pruned} unduhan lama dihapus otomatis sesuai batas penyimpanan.`);
       }
+
+      const storageRes = await fetch('/api/storage').catch(() => null);
+      if (storageRes?.ok) {
+        const storageData = await storageRes.json().catch(() => null);
+        if (storageData) setStorage(storageData);
+      }
     } catch (err) {
       setError(err.message || 'Tidak bisa menghubungi server Omnitoon.');
       setItems([]);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
   useEffect(() => {
     load();
   }, []);
+
+  const doneCount = queue.items.filter((item) => item.status === 'done').length;
+  const finishedRef = useRef(doneCount);
+  useEffect(() => {
+    if (doneCount > finishedRef.current) {
+      finishedRef.current = doneCount;
+      load(true);
+      return;
+    }
+    finishedRef.current = doneCount;
+  }, [doneCount]);
 
   const remove = async (item) => {
     if (!window.confirm(`Hapus unduhan "${item.manga_title}" (${item.chapter_title})?`)) return;
@@ -46,11 +142,32 @@ export default function Downloads() {
       });
       if (!res.ok) throw new Error(`Server membalas ${res.status}.`);
       setItems((prev) => prev.filter((entry) => entry.chapter_url !== item.chapter_url));
+      removeDownloadByUrl(item.chapter_url);
       setNotice(`"${item.chapter_title}" dihapus dari perangkat.`);
     } catch {
       setNotice('Unduhan gagal dihapus. Coba lagi.');
     }
   };
+
+  const activeItem = queue.items.find((item) => item.status === 'active');
+  const pendingCount = queue.items.filter((item) => item.status === 'active' || item.status === 'queued').length;
+  const errorCount = queue.items.filter((item) => item.status === 'error').length;
+  const queueOrder = new Map(queue.items.map((item, index) => [item.id, index]));
+  const orderedQueue = [...queue.items].sort((a, b) => {
+    const order = STATUS_ORDER[a.status] - STATUS_ORDER[b.status];
+    return order !== 0 ? order : queueOrder.get(a.id) - queueOrder.get(b.id);
+  });
+  const activePercent = itemPercent(activeItem);
+  const activeElapsed = formatDuration(itemElapsedMs(activeItem));
+  const queueHeading = activeItem
+    ? queue.paused
+      ? `Menyelesaikan chapter aktif · ${activePercent}%`
+      : `Mengunduh ${doneCount + 1} dari ${queue.items.length} · ${activePercent}%`
+    : pendingCount > 0
+      ? `${pendingCount} chapter ${queue.paused ? 'dijeda' : 'menunggu'}`
+      : errorCount > 0
+        ? `${errorCount} unduhan gagal`
+        : `${doneCount} chapter selesai`;
 
   return (
     <main className="downloads-main">
@@ -64,12 +181,138 @@ export default function Downloads() {
           Chapter yang disimpan tetap bisa dibaca tanpa koneksi. Unduhan tersimpan di perangkat ini.
           Proses simpan bisa memakan waktu; biarkan aplikasi tetap terbuka sampai selesai.
         </p>
+        {storage && formatBytes(storage.available) && formatBytes(storage.total) && (
+          <p className="downloads-storage">
+            <HardDrive aria-hidden="true" />
+            Sisa ruang {formatBytes(storage.available)} dari {formatBytes(storage.total)}
+          </p>
+        )}
       </header>
 
       {notice && (
         <p className="downloads-notice" role="status">
           {notice}
         </p>
+      )}
+
+      {queue.items.length > 0 && (
+        <section className="downloads-queue" aria-labelledby="downloads-queue-heading">
+          <div className="downloads-queue-head">
+            <div>
+              <p className="kicker">Antrean</p>
+              <h2 id="downloads-queue-heading">{queueHeading}</h2>
+              <p className="downloads-queue-sub">
+                {queue.paused
+                  ? activeItem
+                    ? `Antrean dijeda setelah chapter ini selesai (${activeElapsed} berjalan). Chapter aktif tetap diselesaikan.`
+                    : 'Antrean dijeda. Tekan lanjutkan untuk meneruskan unduhan.'
+                  : activeItem
+                    ? 'Chapter diunduh satu per satu agar sumber tidak terbebani. Jeda akan berlaku setelah chapter ini selesai.'
+                    : errorCount > 0
+                      ? 'Tekan ulangi untuk mencoba chapter yang gagal.'
+                      : 'Tambahkan chapter lain dari halaman detail manga.'}
+              </p>
+            </div>
+            <div className="downloads-queue-actions">
+              {pendingCount > 0 && (
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={queue.paused ? resumeDownloadQueue : pauseDownloadQueue}
+                >
+                  {queue.paused ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}
+                  {queue.paused ? 'Lanjutkan' : activeItem ? 'Jeda setelah chapter ini' : 'Jeda'}
+                </button>
+              )}
+              {errorCount > 0 && (
+                <button type="button" className="btn-secondary" onClick={retryFailedDownloads}>
+                  <RotateCcw aria-hidden="true" />
+                  Ulangi gagal
+                </button>
+              )}
+              {doneCount > 0 && (
+                <button type="button" className="btn-text" onClick={clearFinishedDownloads}>
+                  Bersihkan selesai
+                </button>
+              )}
+            </div>
+          </div>
+
+          <ul className="downloads-queue-list">
+            {orderedQueue.map((item) => {
+              const percent = itemPercent(item);
+              const elapsed = formatDuration(itemElapsedMs(item));
+              const isActive = item.status === 'active';
+              const info = isActive
+                ? item.pagesTotal
+                  ? `${item.pagesDone}/${item.pagesTotal} halaman · ${percent}% · ${elapsed}`
+                  : `${item.phase === 'saving' ? 'Menyimpan halaman' : 'Menyiapkan halaman'} · ${elapsed}`
+                : item.status === 'done'
+                  ? `Tersimpan · ${elapsed}`
+                  : item.status === 'queued' && item.priority
+                    ? 'Menunggu · Prioritas'
+                    : STATUS_LABEL[item.status];
+              return (
+                <li key={item.id} className={`downloads-queue-row is-${item.status}`}>
+                  <span className="downloads-queue-icon" aria-hidden="true">
+                    {isActive ? (
+                      <Loader2 className="animate-spin" />
+                    ) : item.status === 'done' ? (
+                      <CheckCircle2 />
+                    ) : item.status === 'error' ? (
+                      <TriangleAlert />
+                    ) : (
+                      <Download />
+                    )}
+                  </span>
+                  <div className="downloads-queue-meta">
+                    <p className="downloads-title">{item.mangaTitle || 'Manga'}</p>
+                    <p className="downloads-chapter">{item.chapterTitle || 'Chapter'}</p>
+                    {item.status === 'error' ? (
+                      <p className="downloads-queue-error">{item.error || 'Unduhan gagal.'}</p>
+                    ) : (
+                      <p className="downloads-info">{info}</p>
+                    )}
+                    {isActive && (
+                      <div
+                        className={`downloads-progress ${item.pagesTotal ? '' : 'is-indeterminate'}`}
+                        role="progressbar"
+                        aria-label={`Progres unduhan ${item.chapterTitle}`}
+                        aria-valuemin="0"
+                        aria-valuemax="100"
+                        aria-valuenow={item.pagesTotal ? percent : undefined}
+                      >
+                        <span style={{ width: `${item.pagesTotal ? percent : 35}%` }} />
+                      </div>
+                    )}
+                  </div>
+                  <div className="downloads-queue-row-actions">
+                    {item.status === 'error' && (
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        onClick={() => retryDownload(item.id)}
+                        aria-label={`Ulangi unduhan ${item.chapterTitle}`}
+                      >
+                        <RotateCcw aria-hidden="true" />
+                      </button>
+                    )}
+                    {item.status !== 'active' && (
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        onClick={() => removeDownload(item.id)}
+                        aria-label={`Keluarkan ${item.chapterTitle} dari antrean`}
+                      >
+                        <X aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
       )}
 
       {loading ? (
@@ -82,7 +325,7 @@ export default function Downloads() {
           <TriangleAlert aria-hidden="true" />
           <h2>Unduhan tidak bisa dimuat</h2>
           <p>{error} Periksa koneksi ke server Omnitoon, lalu coba lagi.</p>
-          <button type="button" className="btn-secondary" onClick={load}>
+          <button type="button" className="btn-secondary" onClick={() => load()}>
             Coba lagi
           </button>
         </div>
@@ -91,8 +334,8 @@ export default function Downloads() {
           <Download aria-hidden="true" />
           <h2>Belum ada unduhan</h2>
           <p>
-            Buka sebuah chapter, lalu tekan tombol unduh di reader. Chapter akan muncul di sini dan
-            bisa dibaca kapan saja.
+            Buka halaman detail manga, tekan <strong>Pilih</strong>, lalu tandai beberapa chapter
+            untuk masuk antrean. Kamu juga bisa menyalakan unduh otomatis di Pengaturan.
           </p>
           <Link to="/pustaka" className="btn-primary">
             Jelajahi pustaka

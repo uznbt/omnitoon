@@ -4,6 +4,20 @@ export function isNativeShell() {
   return typeof window !== 'undefined' && Boolean(window.OmnitoonNative);
 }
 
+export function isDesktopShell() {
+  if (typeof window === 'undefined') return false;
+  return Boolean(
+    window.__TAURI__?.core?.invoke
+    || window.__TAURI_INTERNALS__?.invoke,
+  );
+}
+
+// Offline chapter storage needs a local device filesystem. The public website
+// falls back to PDF downloads instead.
+export function supportsOfflineDownloads() {
+  return isNativeShell() || isDesktopShell();
+}
+
 const LOOPBACK_HOSTNAMES = new Set(['127.0.0.1', 'localhost', '[::1]', '::1']);
 
 export function isLocalServer() {

@@ -1,12 +1,14 @@
 import { useState, useEffect, useRef, useContext } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { ArrowLeft, ArrowDownUp, Bookmark, BookOpen, ChevronRight, ExternalLink, Loader2 } from 'lucide-react';
+import { ArrowLeft, ArrowDownUp, Bookmark, BookOpen, Check, CheckCircle2, ChevronRight, Download, ExternalLink, Loader2 } from 'lucide-react';
 import { MangaCacheContext } from '../App';
 import MangaCard from '../components/MangaCard';
 import NotFound from './NotFound';
 import { cleanChapterLabel, sourceFor, sourceLabelFor } from '../lib/format';
 import { readChapterSet, markChapterRead } from '../lib/readChapters';
+import { addToDownloadQueue, useDownloadQueue } from '../lib/downloadQueue';
 import { useSmartBack } from '../lib/navigation';
+import { supportsOfflineDownloads } from '../lib/mobileApp';
 
 const chapterPath = (url) => {
   const parts = url.split('/').filter(Boolean);
@@ -25,8 +27,23 @@ const chapterKey = (url) => {
   return clean.split('/').filter(Boolean).pop()?.toLowerCase() || '';
 };
 
-function ChapterLink({ manga, slug, chapter, className, children }) {
+function ChapterLink({ manga, slug, chapter, className, children, onSelect, selected }) {
   if (!chapter) return null;
+  if (typeof onSelect === 'function') {
+    return (
+      <button
+        type="button"
+        onClick={() => onSelect(chapter)}
+        className={`${className} is-selectable${selected ? ' is-selected' : ''}`}
+        aria-pressed={selected}
+      >
+        {children}
+        <span className="chapter-check" aria-hidden="true">
+          {selected && <Check />}
+        </span>
+      </button>
+    );
+  }
   if (manga?.readerExternal) {
     return (
       <a href={chapter.url} target="_blank" rel="noopener noreferrer" className={className}>
@@ -49,6 +66,7 @@ export default function MangaDetail() {
   const { slug } = useParams();
   const goBack = useSmartBack('/');
   const { detailCache, setDetailCache } = useContext(MangaCacheContext);
+  const offlineDownloads = supportsOfflineDownloads();
 
   const [manga, setManga] = useState(detailCache[slug] || null);
   const [loading, setLoading] = useState(!detailCache[slug]);
@@ -60,6 +78,11 @@ export default function MangaDetail() {
   const [blockedGenre, setBlockedGenre] = useState(null);
   const [historyItem, setHistoryItem] = useState(null);
   const [readChapters, setReadChapters] = useState(() => readChapterSet(slug));
+  const [savedChapterKeys, setSavedChapterKeys] = useState(() => new Set());
+  const downloadQueue = useDownloadQueue();
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedChapters, setSelectedChapters] = useState(() => new Set());
+  const [queueNote, setQueueNote] = useState('');
 
   const [previewData, setPreviewData] = useState(null);
   const [previewLoading, setPreviewLoading] = useState(false);
@@ -85,7 +108,30 @@ export default function MangaDetail() {
     window.scrollTo(0, 0);
     setShowFullInfo(false);
     setChapterFilter('all');
+    setSelectMode(false);
+    setSelectedChapters(new Set());
+    setQueueNote('');
   }, [slug]);
+
+  useEffect(() => {
+    if (!offlineDownloads) {
+      setSavedChapterKeys(new Set());
+      return undefined;
+    }
+    let cancelled = false;
+    fetch('/api/downloads')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled || !data) return;
+        setSavedChapterKeys(new Set(
+          (data.downloads || []).map((item) => chapterKey(item.chapter_url)),
+        ));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [offlineDownloads]);
 
   useEffect(() => {
     if (showFullInfo) return;
@@ -398,6 +444,54 @@ export default function MangaDetail() {
   const firstChapter = chapters[chapters.length - 1];
   const latestChapter = chapters[0];
 
+  const downloadedChapterKeys = new Set(offlineDownloads ? savedChapterKeys : []);
+  if (offlineDownloads) {
+    downloadQueue.items.forEach((item) => {
+      if (item.status === 'done') downloadedChapterKeys.add(chapterKey(item.url));
+    });
+  }
+  const downloadedCount = chapters.filter(
+    (chapter) => downloadedChapterKeys.has(chapterKey(chapter.url)),
+  ).length;
+
+  const toggleSelectMode = () => {
+    setSelectMode((prev) => !prev);
+    setSelectedChapters(new Set());
+    setQueueNote('');
+  };
+
+  const toggleChapterSelection = (chapter) => {
+    setSelectedChapters((prev) => {
+      const next = new Set(prev);
+      if (next.has(chapter.url)) next.delete(chapter.url);
+      else next.add(chapter.url);
+      return next;
+    });
+  };
+
+  const queueSelectedChapters = () => {
+    if (!offlineDownloads) return;
+    const chosen = chapters.filter((chapter) => selectedChapters.has(chapter.url));
+    if (!chosen.length) return;
+    const added = addToDownloadQueue(chosen.map((chapter) => ({
+      url: chapter.url,
+      mangaSlug: slug,
+      mangaTitle: manga.title || slug,
+      chapterTitle: chapterTitle(chapter),
+      cover: manga.cover || '',
+    })));
+    if (added) {
+      const skipped = chosen.length - added;
+      setQueueNote(
+        `${added} chapter masuk antrean unduhan${skipped ? `, ${skipped} sudah tersimpan` : ''}. Buka halaman Unduhan untuk memantau.`,
+      );
+      setSelectMode(false);
+      setSelectedChapters(new Set());
+    } else {
+      setQueueNote('Chapter yang dipilih sudah ada di antrean atau sudah tersimpan.');
+    }
+  };
+
   // Turn the last history entry into a concrete next chapter. A finished
   // chapter moves the button to the next one instead of leaving it at "Mulai".
   const orderedChapters = [...chapters].sort((a, b) => {
@@ -684,6 +778,12 @@ export default function MangaDetail() {
           <div>
             <p className="kicker">Arsip chapter</p>
             <h2 id="chapter-heading">{chapters.length} chapter</h2>
+            {downloadedCount > 0 && (
+              <p className="chapter-saved-note">
+                <CheckCircle2 aria-hidden="true" />
+                {downloadedCount} chapter tersimpan offline
+              </p>
+            )}
           </div>
           <div className="chapter-toolbar">
             {firstChapter && latestChapter && firstChapter !== latestChapter && (
@@ -706,6 +806,17 @@ export default function MangaDetail() {
               <ArrowDownUp aria-hidden="true" />
               {sortOrder === 'desc' ? 'Terbaru' : 'Terlama'}
             </button>
+            {offlineDownloads && !manga.readerExternal && (
+              <button
+                type="button"
+                onClick={toggleSelectMode}
+                className="chapter-sort"
+                aria-pressed={selectMode}
+              >
+                <Download aria-hidden="true" />
+                {selectMode ? 'Batal' : 'Pilih'}
+              </button>
+            )}
           </div>
         </div>
 
@@ -731,6 +842,43 @@ export default function MangaDetail() {
 
           return (
             <>
+              {selectMode && (
+                <div className="chapter-selectbar" role="region" aria-label="Pilihan unduhan">
+                  <div className="chapter-selectbar-info">
+                    <span className="chapter-selectbar-count">{selectedChapters.size} dipilih</span>
+                    <button
+                      type="button"
+                      className="chapter-selectbar-link"
+                      onClick={() => setSelectedChapters(new Set(sortedChapters.map(ch => ch.url)))}
+                    >
+                      Pilih semua
+                    </button>
+                    {selectedChapters.size > 0 && (
+                      <button
+                        type="button"
+                        className="chapter-selectbar-link"
+                        onClick={() => setSelectedChapters(new Set())}
+                      >
+                        Kosongkan
+                      </button>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    className="btn-primary chapter-selectbar-action"
+                    onClick={queueSelectedChapters}
+                    disabled={selectedChapters.size === 0}
+                  >
+                    <Download aria-hidden="true" />
+                    Unduh
+                  </button>
+                </div>
+              )}
+
+              {queueNote && (
+                <p className="chapter-queue-note" role="status">{queueNote}</p>
+              )}
+
               {chunkCount > 1 && (
                 <div className="chapter-filter" role="group" aria-label="Rentang chapter">
                   <button
@@ -788,6 +936,8 @@ export default function MangaDetail() {
                       slug={slug}
                       chapter={ch}
                       className={`chapter-link${isRead ? ' is-read' : ''}`}
+                      onSelect={selectMode ? toggleChapterSelection : undefined}
+                      selected={selectedChapters.has(ch.url)}
                     >
                       <span className="chapter-label">{chapterTitle(ch)}</span>
                       <span className="chapter-leader" aria-hidden="true" />
@@ -795,6 +945,16 @@ export default function MangaDetail() {
                         <span className="chapter-date">{ch.date}</span>
                       ) : (
                         <span className="chapter-read">Baca</span>
+                      )}
+                      {downloadedChapterKeys.has(chapterKey(ch.url)) && (
+                        <span
+                          className="chapter-saved"
+                          role="img"
+                          aria-label="Tersimpan offline"
+                          title="Tersimpan offline"
+                        >
+                          <CheckCircle2 aria-hidden="true" />
+                        </span>
                       )}
                       <ChevronRight className="chapter-arrow" aria-hidden="true" />
                     </ChapterLink>

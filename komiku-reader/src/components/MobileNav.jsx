@@ -1,5 +1,6 @@
 import { Link, useLocation } from 'react-router-dom';
 import { Bookmark, Download, House, Search } from 'lucide-react';
+import { supportsOfflineDownloads } from '../lib/mobileApp';
 
 const NAV_ITEMS = [
   { to: '/', label: 'Beranda', icon: House, match: 'home' },
@@ -15,6 +16,9 @@ export default function MobileNav() {
     return null;
   }
 
+  const navItems = NAV_ITEMS.filter(
+    (item) => item.to !== '/unduhan' || supportsOfflineDownloads(),
+  );
   const mobileView = new URLSearchParams(location.search).get('mobile_view');
   const activeMatch = location.pathname === '/unduhan'
     ? 'unduhan'
@@ -28,7 +32,7 @@ export default function MobileNav() {
 
   return (
     <nav className="mobile-nav md:hidden" aria-label="Navigasi utama">
-      {NAV_ITEMS.map(({ to, label, icon: Icon, match }) => {
+      {navItems.map(({ to, label, icon: Icon, match }) => {
         const active = activeMatch === match;
         return (
           <Link

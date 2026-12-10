@@ -1,6 +1,6 @@
 [package]
 name = "omnitoon"
-version = "0.1.37"
+version = "0.1.38"
 edition = "2024"
 license = "GPL-3.0-only"
 
@@ -49,6 +49,7 @@ futures = "0.3"
 mime_guess = "2"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp"] }
 ab_glyph = "0.2"
+fs2 = "0.4"
 
 [profile.release]
 opt-level = 3

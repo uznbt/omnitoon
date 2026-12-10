@@ -1,10 +1,19 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Loader2, Maximize, Minimize, ChevronLeft, ChevronRight, Download, Check, MoreVertical, X, Play, Pause, ExternalLink } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Loader2, Maximize, Minimize, ChevronLeft, ChevronRight, Download, CheckCircle2, Clock, TriangleAlert, MoreVertical, X, Play, Pause, ExternalLink } from 'lucide-react';
 import { sourceFor } from '../lib/format';
 import { markChapterRead } from '../lib/readChapters';
+import {
+  addToDownloadQueue,
+  retryDownload,
+  useDownloadQueue,
+  itemElapsedMs,
+  itemPercent,
+  formatDuration,
+} from '../lib/downloadQueue';
 import { readReaderPosition, saveReaderPosition, readPageSizes, savePageSizes, clearReaderPosition } from '../lib/readerScroll';
 import { useReaderBack } from '../lib/navigation';
+import { supportsOfflineDownloads } from '../lib/mobileApp';
 
 const AUTO_SCROLL_SPEEDS = [30, 45, 60, 90, 120];
 const AUTO_SCROLL_LABELS = ['0.5x', '0.75x', '1x', '1.5x', '2x'];
@@ -20,11 +29,28 @@ const chapterKey = (url) => {
   return clean.split('/').filter(Boolean).pop()?.toLowerCase() || '';
 };
 
+const pdfFilename = (title, disposition) => {
+  const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disposition || '');
+  if (match?.[1]) {
+    try {
+      return decodeURIComponent(match[1].trim());
+    } catch {
+      return match[1].trim();
+    }
+  }
+  const safe = String(title || 'chapter')
+    .replace(/[^a-zA-Z0-9_\- ]/g, '')
+    .trim()
+    .replace(/\s+/g, '_');
+  return `${safe || 'chapter'}.pdf`;
+};
+
 export default function Reader() {
   const { slug, chapterUrl } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
   const goBackToDetail = useReaderBack(slug);
+  const offlineDownloads = supportsOfflineDownloads();
 
   const [mangaChapters, setMangaChapters] = useState([]);
   const [loadedChapters, setLoadedChapters] = useState([]); // Array of { url, title, pages }
@@ -33,9 +59,9 @@ export default function Reader() {
   const [loadingNext, setLoadingNext] = useState(false);
   const [error, setError] = useState(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [isDownloading, setIsDownloading] = useState(false);
-  const [downloadElapsed, setDownloadElapsed] = useState(0);
+  const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
   const [savedDownloads, setSavedDownloads] = useState({});
+  const downloadQueue = useDownloadQueue();
   const [downloadNote, setDownloadNote] = useState(null);
   const noteTimerRef = useRef(null);
   const [showMobileMenu, setShowMobileMenu] = useState(false);
@@ -65,6 +91,7 @@ export default function Reader() {
   const [mangaInfo, setMangaInfo] = useState(null);
 
   useEffect(() => {
+    if (!offlineDownloads) return undefined;
     let cancelled = false;
     fetch('/api/downloads')
       .then((res) => (res.ok ? res.json() : null))
@@ -80,7 +107,7 @@ export default function Reader() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [offlineDownloads]);
 
   useEffect(() => () => {
     if (noteTimerRef.current) window.clearTimeout(noteTimerRef.current);
@@ -116,20 +143,6 @@ export default function Reader() {
     }, 600);
   }, [slug]);
 
-  // A chapter can take a while (one request per page), so show a live counter
-  // instead of leaving the sheet looking frozen.
-  useEffect(() => {
-    if (!isDownloading) {
-      setDownloadElapsed(0);
-      return undefined;
-    }
-    const started = Date.now();
-    const timer = window.setInterval(() => {
-      setDownloadElapsed(Math.floor((Date.now() - started) / 1000));
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [isDownloading]);
-
   const normalizeUrl = (u) => u.replace(/\/$/, '');
   let currentChapterIndex = -1;
   if (mangaChapters.length > 0 && activeChapter) {
@@ -140,6 +153,28 @@ export default function Reader() {
   }
   const prevChapter = currentChapterIndex > 0 ? mangaChapters[currentChapterIndex - 1] : null;
   const nextChapter = currentChapterIndex >= 0 && currentChapterIndex < mangaChapters.length - 1 ? mangaChapters[currentChapterIndex + 1] : null;
+
+  // Keep the next few chapters ready offline when the reader advances. The
+  // queue dedupes by URL, so repeated renders never enqueue the same chapter.
+  useEffect(() => {
+    if (!offlineDownloads) return;
+    const autoCount = parseInt(localStorage.getItem('omnitoon_auto_download_next') || '0', 10);
+    if (!autoCount || autoCount < 1 || !navigator.onLine) return;
+    if (!mangaInfo || currentChapterIndex < 0) return;
+
+    const upcoming = mangaChapters
+      .slice(currentChapterIndex + 1, currentChapterIndex + 1 + autoCount)
+      .filter((chapter) => !savedDownloads[chapter.url]);
+    if (!upcoming.length) return;
+
+    addToDownloadQueue(upcoming.map((chapter) => ({
+      url: chapter.url,
+      mangaSlug: slug,
+      mangaTitle: mangaInfo.title || slug,
+      chapterTitle: chapter.title || `Chapter ${chapter.num ?? ''}`.trim(),
+      cover: mangaInfo.cover || '',
+    })));
+  }, [mangaInfo, mangaChapters, currentChapterIndex, savedDownloads, slug, offlineDownloads]);
 
   const handleNavigateChapter = (chapter) => {
     if (!chapter) return;
@@ -837,9 +872,11 @@ export default function Reader() {
   // 5. Update URL on Scroll based on visible chapter
   useEffect(() => {
     if (loadedChapters.length === 0) return;
+    let active = true;
 
     const observer = new IntersectionObserver(
       (entries) => {
+        if (!active) return;
         entries.forEach(entry => {
           if (entry.isIntersecting) {
             const url = entry.target.getAttribute('data-chapter-url');
@@ -864,7 +901,10 @@ export default function Reader() {
     const chapterContainers = document.querySelectorAll('.chapter-container');
     chapterContainers.forEach(c => observer.observe(c));
 
-    return () => observer.disconnect();
+    return () => {
+      active = false;
+      observer.disconnect();
+    };
   }, [loadedChapters, slug]);
 
   const BROKEN_PAGE = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
@@ -909,50 +949,155 @@ export default function Reader() {
     );
   }
 
+  const queueItem = offlineDownloads && activeChapter
+    ? downloadQueue.items.find((item) => item.url === activeChapter.url)
+    : null;
+  const chapterSaved = Boolean(offlineDownloads && activeChapter && (
+    savedDownloads[activeChapter.url] || queueItem?.status === 'done'
+  ));
+  const chapterQueued = queueItem?.status === 'queued';
+  const chapterDownloading = queueItem?.status === 'active';
+  const chapterFailed = queueItem?.status === 'error';
+  const chapterPercent = itemPercent(queueItem);
+  const chapterElapsed = formatDuration(itemElapsedMs(queueItem));
+  const downloadBusy = offlineDownloads ? chapterDownloading : isGeneratingPdf;
+  const downloadFailed = offlineDownloads && chapterFailed;
+  const downloadTitle = !offlineDownloads
+    ? isGeneratingPdf ? 'Menyiapkan PDF chapter...' : 'Unduh chapter (PDF)'
+    : chapterDownloading
+      ? `Menyimpan chapter ${chapterPercent}%`
+      : chapterQueued
+        ? downloadQueue.paused ? 'Di antrean (dijeda)' : 'Di antrean unduhan'
+        : chapterFailed
+          ? 'Gagal disimpan, tekan untuk coba lagi'
+          : chapterSaved
+            ? 'Tersimpan offline'
+            : 'Simpan chapter offline';
+  const downloadAria = !offlineDownloads
+    ? isGeneratingPdf ? 'Menyiapkan PDF chapter' : 'Unduh chapter sebagai PDF'
+    : chapterDownloading
+      ? `Menyimpan chapter ${chapterPercent} persen`
+      : chapterQueued
+        ? 'Chapter ada di antrean unduhan'
+        : chapterFailed
+          ? 'Chapter gagal disimpan, tekan untuk coba lagi'
+          : chapterSaved
+            ? 'Chapter tersimpan offline'
+            : 'Simpan chapter offline';
+  const downloadRowLabel = !offlineDownloads
+    ? isGeneratingPdf ? 'Menyiapkan PDF...' : 'Unduh chapter (PDF)'
+    : chapterDownloading
+      ? `Menyimpan chapter... ${chapterPercent}%`
+      : chapterQueued
+        ? downloadQueue.paused ? 'Di antrean (dijeda)' : 'Di antrean unduhan'
+        : chapterFailed
+          ? 'Gagal disimpan'
+          : chapterSaved
+            ? 'Tersimpan offline'
+            : 'Simpan chapter';
+  const downloadRowMeta = !offlineDownloads
+    ? isGeneratingPdf
+      ? 'Chapter sedang diubah menjadi PDF. Tunggu sebentar.'
+      : 'Chapter akan diunduh sebagai berkas PDF.'
+    : chapterDownloading
+      ? queueItem?.pagesTotal
+        ? `${queueItem.pagesDone}/${queueItem.pagesTotal} halaman · ${chapterElapsed} berjalan. Jangan tutup aplikasi.`
+        : `Menyiapkan halaman · ${chapterElapsed} berjalan. Jangan tutup aplikasi.`
+      : chapterQueued
+        ? 'Menunggu giliran di depan antrean. Unduhan lain tetap berjalan satu per satu.'
+        : chapterFailed
+          ? 'Tekan untuk mencoba ulang chapter ini.'
+          : chapterSaved
+            ? 'Chapter ini bisa dibaca tanpa koneksi.'
+            : 'Masuk antrean prioritas dan disimpan satu per satu.';
+
   const handleDownload = async ({ closeSheetOnSuccess = false } = {}) => {
-    if (!activeChapter || isDownloading) return false;
-    setIsDownloading(true);
-    setDownloadElapsed(0);
-    flashDownloadNote(
-      'Menyimpan chapter... biarkan Omnitoon tetap terbuka sampai selesai.',
-      'progress',
-      0
-    );
+    if (!activeChapter) return false;
+    if (closeSheetOnSuccess) setShowMobileMenu(false);
 
-    try {
-      const query = new URLSearchParams({ url: activeChapter.url });
-      if (slug) query.set('manga_slug', slug);
-      if (mangaInfo?.title) query.set('manga_title', mangaInfo.title);
-      if (activeChapter.title) query.set('chapter_title', activeChapter.title);
-      if (mangaInfo?.cover) query.set('cover', mangaInfo.cover);
-
-      const response = await fetch(`/api/downloads?${query.toString()}`, { method: 'POST' });
-      if (!response.ok) {
-        const data = await response.json().catch(() => ({}));
-        throw new Error(data.error || 'Gagal menyimpan chapter.');
+    if (!offlineDownloads) {
+      if (isGeneratingPdf) return false;
+      setIsGeneratingPdf(true);
+      flashDownloadNote('Menyiapkan PDF chapter...', 'progress', 0);
+      try {
+        const response = await fetch(
+          `/api/download_chapter?url=${encodeURIComponent(activeChapter.url)}`,
+        );
+        if (!response.ok) {
+          const data = await response.json().catch(() => ({}));
+          throw new Error(data.error || `Server membalas ${response.status}.`);
+        }
+        const blob = await response.blob();
+        const filename = pdfFilename(
+          activeChapter.title,
+          response.headers.get('content-disposition'),
+        );
+        const objectUrl = window.URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = objectUrl;
+        link.download = filename;
+        link.style.display = 'none';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => window.URL.revokeObjectURL(objectUrl), 1000);
+        flashDownloadNote(`PDF ${filename} siap diunduh.`, 'ok', 6000);
+        return true;
+      } catch (err) {
+        flashDownloadNote(err.message || 'Gagal membuat PDF chapter.', 'error', 7000);
+        return false;
+      } finally {
+        setIsGeneratingPdf(false);
       }
-
-      const data = await response.json();
-      setSavedDownloads((prev) => ({ ...prev, [activeChapter.url]: true }));
-      if (closeSheetOnSuccess) setShowMobileMenu(false);
-      flashDownloadNote(
-        data.already
-          ? 'Chapter ini sudah tersimpan offline.'
-          : 'Chapter tersimpan. Buka halaman Unduhan untuk membacanya offline.',
-        'ok',
-        6000
-      );
-      return true;
-    } catch (err) {
-      console.error(err);
-      flashDownloadNote(err.message || 'Chapter gagal disimpan. Coba lagi.', 'error', 7000);
-      return false;
-    } finally {
-      setIsDownloading(false);
     }
+
+    if (chapterDownloading) {
+      flashDownloadNote(`Chapter ini sedang disimpan (${chapterPercent}%).`, 'progress', 5000);
+      return false;
+    }
+    if (chapterQueued) {
+      flashDownloadNote(
+        downloadQueue.paused
+          ? 'Chapter ini sudah di antrean, tetapi antrean sedang dijeda.'
+          : 'Chapter ini sudah ada di antrean unduhan.',
+        'ok',
+        5000
+      );
+      return false;
+    }
+    if (chapterFailed) {
+      retryDownload(queueItem.id);
+      flashDownloadNote('Mencoba ulang penyimpanan chapter ini...', 'ok', 5000);
+      return true;
+    }
+    if (chapterSaved) {
+      flashDownloadNote('Chapter ini sudah tersimpan offline.', 'ok', 5000);
+      return false;
+    }
+
+    const added = addToDownloadQueue([{
+      url: activeChapter.url,
+      mangaSlug: slug,
+      mangaTitle: mangaInfo?.title || slug,
+      chapterTitle: activeChapter.title || 'Chapter',
+      cover: mangaInfo?.cover || '',
+    }], { front: true });
+
+    if (!added) {
+      flashDownloadNote('Chapter ini sudah ada di antrean atau sudah tersimpan.', 'ok', 5000);
+      return false;
+    }
+    flashDownloadNote(
+      downloadQueue.paused
+        ? 'Chapter masuk antrean prioritas. Antrean sedang dijeda; lanjutkan dari halaman Unduhan.'
+        : 'Chapter masuk antrean prioritas dan akan segera disimpan.',
+      'ok',
+      6000
+    );
+    return true;
   };
 
-  const chapterSaved = Boolean(activeChapter && savedDownloads[activeChapter.url]);
+  const isReadingOffline = offlineDownloads && activeChapter?.source === 'offline';
 
   const currentTitle = activeChapter?.title || loadedChapters[0]?.title || 'Chapter';
   const chapterPosition = currentChapterIndex >= 0 ? `${currentChapterIndex + 1} / ${mangaChapters.length}` : '';
@@ -988,7 +1133,10 @@ export default function Reader() {
           </button>
 
           <div className="reader-meta">
-            <p className="reader-eyebrow">{mangaInfo?.title || 'Reader'}</p>
+            <p className="reader-eyebrow">
+              {mangaInfo?.title || 'Reader'}
+              {isReadingOffline && <span className="reader-offline-tag"> · Offline</span>}
+            </p>
             <h1>{currentTitle}</h1>
           </div>
 
@@ -1029,27 +1177,20 @@ export default function Reader() {
             <button
               type="button"
               onClick={() => handleDownload()}
-              disabled={isDownloading}
-              className="reader-icon-btn"
-              title={
-                isDownloading
-                  ? 'Menyimpan chapter...'
-                  : chapterSaved
-                    ? 'Tersimpan offline'
-                    : 'Simpan chapter offline'
-              }
-              aria-label={
-                isDownloading
-                  ? 'Menyimpan chapter'
-                  : chapterSaved
-                    ? 'Chapter tersimpan offline'
-                    : 'Simpan chapter offline'
-              }
+              className={`reader-icon-btn ${downloadFailed ? 'is-error' : ''}`}
+              title={downloadTitle}
+              aria-label={downloadAria}
             >
-              {isDownloading ? (
+              {downloadBusy ? (
                 <Loader2 className="animate-spin" aria-hidden="true" />
+              ) : !offlineDownloads ? (
+                <Download aria-hidden="true" />
+              ) : chapterQueued ? (
+                <Clock aria-hidden="true" />
+              ) : chapterFailed ? (
+                <TriangleAlert aria-hidden="true" />
               ) : chapterSaved ? (
-                <Check aria-hidden="true" />
+                <CheckCircle2 aria-hidden="true" />
               ) : (
                 <Download aria-hidden="true" />
               )}
@@ -1142,7 +1283,10 @@ export default function Reader() {
           <div className="min-w-0">
             <p className="kicker">Reader</p>
             <h3 id="reader-menu-title" className="mt-1">Pilihan</h3>
-            <p className="mobile-reader-sheet-sub">{currentTitle}</p>
+            <p className="mobile-reader-sheet-sub">
+              {currentTitle}
+              {isReadingOffline && <span className="reader-offline-tag"> · Offline</span>}
+            </p>
           </div>
           <button type="button" onClick={() => setShowMobileMenu(false)} aria-label="Tutup pilihan chapter" className="icon-btn">
             <X aria-hidden="true" />
@@ -1165,27 +1309,35 @@ export default function Reader() {
           <button
             type="button"
             onClick={() => handleDownload({ closeSheetOnSuccess: true })}
-            disabled={isDownloading}
             className="mobile-reader-row"
           >
-            {isDownloading ? (
+            {downloadBusy ? (
               <Loader2 className="animate-spin" aria-hidden="true" />
+            ) : !offlineDownloads ? (
+              <Download aria-hidden="true" />
+            ) : chapterQueued ? (
+              <Clock aria-hidden="true" />
+            ) : chapterFailed ? (
+              <TriangleAlert aria-hidden="true" />
             ) : chapterSaved ? (
-              <Check aria-hidden="true" />
+              <CheckCircle2 aria-hidden="true" />
             ) : (
               <Download aria-hidden="true" />
             )}
             <span>
-              <span className="mobile-reader-row-label">
-                {isDownloading ? `Menyimpan chapter... ${downloadElapsed}s` : chapterSaved ? 'Tersimpan offline' : 'Simpan chapter'}
-              </span>
-              <span className="mobile-reader-row-meta">
-                {isDownloading
-                  ? 'Jangan tutup aplikasi sampai proses selesai.'
-                  : chapterSaved
-                    ? 'Chapter ini bisa dibaca tanpa koneksi.'
-                    : 'Simpan halaman chapter ke perangkat ini.'}
-              </span>
+              <span className="mobile-reader-row-label">{downloadRowLabel}</span>
+              <span className="mobile-reader-row-meta">{downloadRowMeta}</span>
+              {offlineDownloads && chapterDownloading && (
+                <span
+                  className="downloads-progress reader-download-progress"
+                  role="progressbar"
+                  aria-valuemin="0"
+                  aria-valuemax="100"
+                  aria-valuenow={chapterPercent}
+                >
+                  <span style={{ width: `${chapterPercent}%` }} />
+                </span>
+              )}
             </span>
           </button>
 
@@ -1247,7 +1399,10 @@ export default function Reader() {
               <div className="reader-chapter-sep">
                 <span aria-hidden="true" />
                 <div>
-                  <p className="kicker">Chapter baru</p>
+                  <p className="kicker">
+                    Chapter baru
+                    {chapter.source === 'offline' && <span className="reader-offline-tag"> · Offline</span>}
+                  </p>
                   <h2>{chapter.title}</h2>
                 </div>
                 <span aria-hidden="true" />
@@ -1328,10 +1483,7 @@ export default function Reader() {
           role="status"
         >
           {downloadNote.tone === 'progress' && <Loader2 className="animate-spin" aria-hidden="true" />}
-          <span>
-            {downloadNote.message}
-            {downloadNote.tone === 'progress' ? ` ${downloadElapsed} detik...` : ''}
-          </span>
+          <span>{downloadNote.message}</span>
         </p>
       )}
     </main>

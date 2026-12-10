@@ -34,7 +34,7 @@ use tower_http::compression::CompressionLayer;
 use tower_http::cors::{AllowOrigin, CorsLayer};
 use url::Url;
 
-use crate::state::state;
+use crate::state::{DownloadProgress, state};
 
 fn ok(value: Value) -> Response {
     (StatusCode::OK, Json(value)).into_response()
@@ -685,22 +685,86 @@ async fn resolve_chapter_for_download(
     komiku::chapter_pages(url).await
 }
 
-async fn fetch_all_pages(pages: &[String]) -> Result<Vec<Vec<u8>>, String> {
-    let mut results: Vec<(usize, Option<Vec<u8>>)> = stream::iter(
+fn update_download_progress(url: &str, phase: &'static str, done: usize, total: usize) {
+    let Ok(mut map) = state().download_progress.lock() else {
+        return;
+    };
+    let entry = map
+        .entry(url.to_string())
+        .or_insert_with(|| DownloadProgress {
+            started_at: std::time::Instant::now(),
+            phase,
+            pages_total: total,
+            pages_done: done,
+        });
+    entry.phase = phase;
+    entry.pages_done = done;
+    if total > 0 {
+        entry.pages_total = total;
+    }
+}
+
+struct DownloadProgressGuard {
+    url: String,
+}
+
+impl DownloadProgressGuard {
+    fn begin(url: &str) -> Self {
+        update_download_progress(url, "preparing", 0, 0);
+        Self {
+            url: url.to_string(),
+        }
+    }
+}
+
+impl Drop for DownloadProgressGuard {
+    fn drop(&mut self) {
+        if let Ok(mut map) = state().download_progress.lock() {
+            map.remove(&self.url);
+        }
+    }
+}
+
+async fn fetch_all_pages(pages: &[String], progress_url: &str) -> Result<Vec<Vec<u8>>, String> {
+    let mut results: Vec<(usize, Option<Vec<u8>>)> = Vec::with_capacity(pages.len());
+    let mut downloaded = 0usize;
+    let mut pending = stream::iter(
         pages
             .iter()
             .cloned()
             .enumerate()
             .map(|(index, page)| async move { (index, download_image(&page).await) }),
     )
-    .buffer_unordered(8)
-    .collect()
-    .await;
+    .buffer_unordered(8);
+    while let Some(item) = pending.next().await {
+        if item
+            .1
+            .as_ref()
+            .map(|bytes| !bytes.is_empty())
+            .unwrap_or(false)
+        {
+            downloaded += 1;
+        }
+        update_download_progress(progress_url, "downloading", downloaded, pages.len());
+        results.push(item);
+    }
     results.sort_by_key(|(index, _)| *index);
 
     for (index, slot) in results.iter_mut() {
-        if slot.is_none() {
+        let failed = slot
+            .as_ref()
+            .map(|bytes| bytes.is_empty())
+            .unwrap_or(true);
+        if failed {
             *slot = download_image(&pages[*index]).await;
+            if slot
+                .as_ref()
+                .map(|bytes| !bytes.is_empty())
+                .unwrap_or(false)
+            {
+                downloaded += 1;
+                update_download_progress(progress_url, "downloading", downloaded, pages.len());
+            }
         }
     }
 
@@ -712,6 +776,57 @@ async fn fetch_all_pages(pages: &[String]) -> Result<Vec<Vec<u8>>, String> {
         }
     }
     Ok(images)
+}
+
+async fn api_storage() -> Response {
+    let dir = util::base_dir();
+    if let Err(err) = tokio::fs::create_dir_all(&dir).await {
+        return error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("Gagal menyiapkan folder data: {err}"),
+        );
+    }
+    match (fs2::available_space(&dir), fs2::total_space(&dir)) {
+        (Ok(available), Ok(total)) => ok(json!({ "available": available, "total": total })),
+        _ => error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Gagal membaca ruang penyimpanan.",
+        ),
+    }
+}
+
+async fn api_downloads_progress(Query(params): Query<HashMap<String, String>>) -> Response {
+    let mut url = param(&params, "url");
+    if url.is_empty() {
+        return error(StatusCode::BAD_REQUEST, "Missing query param: url");
+    }
+    if url.contains("%3A%2F%2F") || url.contains("%3a%2f%2f") {
+        if let Ok(decoded) = urlencoding::decode(&url) {
+            url = decoded.to_string();
+        }
+    }
+    let Ok(map) = state().download_progress.lock() else {
+        return error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Status unduhan tidak bisa dibaca.",
+        );
+    };
+    let Some(progress) = map.get(&url) else {
+        return ok(json!({ "active": false }));
+    };
+    let percent = if progress.pages_total == 0 {
+        0
+    } else {
+        ((progress.pages_done * 100) / progress.pages_total).min(100)
+    };
+    ok(json!({
+        "active": true,
+        "phase": progress.phase,
+        "pages_done": progress.pages_done,
+        "pages_total": progress.pages_total,
+        "percent": percent,
+        "elapsed_ms": progress.started_at.elapsed().as_millis() as u64,
+    }))
 }
 
 async fn api_downloads_list(headers: HeaderMap) -> Response {
@@ -758,6 +873,7 @@ async fn api_downloads_save(Query(params): Query<HashMap<String, String>>) -> Re
         let _ = db::offline_delete(&url);
     }
 
+    let _progress = DownloadProgressGuard::begin(&url);
     let Ok(parsed) = Url::parse(&url) else {
         return error(StatusCode::BAD_REQUEST, "Invalid URL");
     };
@@ -800,13 +916,15 @@ async fn api_downloads_save(Query(params): Query<HashMap<String, String>>) -> Re
         );
     }
 
-    let images = match fetch_all_pages(&pages).await {
+    update_download_progress(&url, "downloading", 0, pages.len());
+    let images = match fetch_all_pages(&pages, &url).await {
         Ok(images) => images,
         Err(err) => {
             let _ = tokio::fs::remove_dir_all(&dir).await;
             return error(StatusCode::BAD_GATEWAY, err);
         }
     };
+    update_download_progress(&url, "saving", images.len(), images.len());
 
     for (index, bytes) in images.iter().enumerate() {
         let (extension, _) = image_kind(bytes);
@@ -2601,12 +2719,14 @@ pub fn router() -> Router {
         .route("/api/manga", get(api_manga))
         .route("/api/chapter", get(api_chapter))
         .route("/api/download_chapter", get(api_download_chapter))
+        .route("/api/storage", get(api_storage))
         .route(
             "/api/downloads",
             get(api_downloads_list)
                 .post(api_downloads_save)
                 .delete(api_downloads_delete),
         )
+        .route("/api/downloads/progress", get(api_downloads_progress))
         .route("/api/offline_image", get(api_offline_image))
         .route("/api/proxy_image", get(api_proxy_image))
         .route("/api/share_image", get(api_share_image))

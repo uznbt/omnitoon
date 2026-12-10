@@ -8,6 +8,7 @@ import {
   Settings,
 } from 'lucide-react';
 import OriginFlag from './OriginFlag';
+import { supportsOfflineDownloads } from '../lib/mobileApp';
 
 const PRIMARY = [
   { to: '/', label: 'Beranda', icon: House, exact: true },
@@ -29,6 +30,9 @@ export default function SideRail() {
   const params = new URLSearchParams(location.search);
   const activeType = params.get('tipe');
   const mobileView = params.get('mobile_view');
+  const primaryItems = PRIMARY.filter(
+    (item) => item.to !== '/unduhan' || supportsOfflineDownloads(),
+  );
 
   const isActive = (item) => {
     if (item.mobileView) {
@@ -51,7 +55,7 @@ export default function SideRail() {
     <aside className="side-rail" aria-label="Navigasi utama">
       <p className="rail-label">Menu</p>
       <nav className="rail-group" aria-label="Menu">
-        {PRIMARY.map((item) => {
+        {primaryItems.map((item) => {
           const Icon = item.icon;
           const active = isActive(item);
           return (
