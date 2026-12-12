@@ -3845,6 +3845,12 @@ html.reader-zoomed .reader-stage {
 
 .rail-label:first-child { margin-top: 0; }
 
+/* A section label after a group needs the same breathing room as a group
+   boundary, otherwise the last row's full-height diamond sits on the label. */
+.rail-group + .rail-label {
+  margin-top: 1.1rem;
+}
+
 .rail-group {
   display: flex;
   flex-direction: column;
@@ -3859,11 +3865,12 @@ html.reader-zoomed .reader-stage {
 
 .rail-link {
   position: relative;
+  isolation: isolate;
   display: flex;
   align-items: center;
-  gap: 0.65rem;
+  gap: 0.9rem;
   min-height: 2.5rem;
-  padding: 0.45rem 0.7rem;
+  padding: 0.45rem 0.6875rem;
   border-radius: var(--ui-radius-sm);
   color: var(--ui-muted);
   font-size: 0.88rem;
@@ -3885,38 +3892,37 @@ html.reader-zoomed .reader-stage {
   flex: 0 0 auto;
 }
 
-.rail-icon::before {
-  content: "";
+/* The state marker is a real SVG diamond: a rotated bordered box rasterises
+   one pair of edges heavier than the other, which reads as lopsided. */
+.rail-icon > .rail-diamond {
   position: absolute;
-  inset: 0.13rem;
-  border-radius: 2px;
-  background: transparent;
-  transform: rotate(45deg);
-  transition: background-color 0.15s ease;
-}
-
-/* The border rides above the artwork, so a flag that fills the face still
-   keeps a crisp diamond around it. */
-.rail-icon::after {
-  content: "";
-  position: absolute;
-  inset: 0.13rem;
-  z-index: 2;
-  border: 1px solid color-mix(in srgb, var(--ui-text) 18%, transparent);
-  border-radius: 2px;
-  transform: rotate(45deg);
-  pointer-events: none;
-  transition: border-color 0.15s ease;
-}
-
-.rail-icon > svg {
-  position: relative;
+  top: 50%;
+  left: 50%;
   z-index: 1;
+  width: 2rem;
+  height: 2rem;
+  overflow: visible;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  transition: width 0.15s ease, height 0.15s ease;
 }
 
-.rail-icon svg {
-  width: 1.05rem;
-  height: 1.05rem;
+.rail-icon > .rail-diamond path {
+  fill: transparent;
+  stroke: color-mix(in srgb, var(--ui-text) 18%, transparent);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+  transition: fill 0.15s ease, stroke 0.15s ease;
+}
+
+.rail-icon > svg:not(.rail-diamond):not(.rail-origin-flag) {
+  position: relative;
+  z-index: 2;
+}
+
+.rail-icon svg:not(.rail-diamond):not(.rail-origin-flag) {
+  width: 1rem;
+  height: 1rem;
   flex-shrink: 0;
   stroke-width: 1.8;
 }
@@ -3926,17 +3932,12 @@ html.reader-zoomed .reader-stage {
   color: var(--ui-text);
 }
 
-.rail-link:hover .rail-icon::before {
-  background: var(--ui-accent-soft);
-}
-
-.rail-link:hover .rail-icon::after {
-  border-color: color-mix(in srgb, var(--ui-accent) 45%, var(--ui-line));
+.rail-link:hover .rail-icon > .rail-diamond path {
+  fill: var(--ui-accent-soft);
 }
 
 .rail-link:focus-visible {
-  outline: 2px solid var(--ui-accent);
-  outline-offset: -2px;
+  outline: none;
 }
 
 .rail-link.is-active {
@@ -3944,39 +3945,73 @@ html.reader-zoomed .reader-stage {
   color: var(--ui-text);
 }
 
-.rail-link.is-active::before {
+.rail-link.is-active .rail-icon > .rail-diamond path {
+  fill: var(--ui-accent);
+  stroke: transparent;
+}
+
+/* The current row starts at the icon's centre: the full-height diamond face
+   covers that edge and becomes the notch on the left. */
+html:not(.rail-collapsed) .rail-link.is-active { background: transparent; }
+
+html:not(.rail-collapsed) .rail-link.is-active::after {
   content: "";
   position: absolute;
-  top: 50%;
-  left: calc(var(--rail-pad) * -1);
-  width: 3px;
-  height: 1.25rem;
-  transform: translateY(-50%);
-  background: var(--ui-accent);
+  inset: 0 0 0 1.5625rem;
+  z-index: -1;
+  border-radius: 0 var(--ui-radius-sm) var(--ui-radius-sm) 0;
+  background: var(--ui-accent-soft);
 }
 
-.rail-link.is-active .rail-icon::before {
-  background: var(--ui-accent);
+/* The face grows to the row's full height so its tips meet the row's edges
+   instead of leaving a square shoulder above and below the notch. */
+html:not(.rail-collapsed) .rail-link.is-active .rail-icon > .rail-diamond {
+  width: 2.65rem;
+  height: 2.65rem;
 }
 
-.rail-link.is-active .rail-icon::after {
-  border-color: var(--ui-accent);
-}
-
-.rail-link.is-active .rail-icon svg { color: #fff; }
-
-/* Custom origin marks are drawn as diamonds, so they can fill the frame
-   without being cropped from a rectangular flag. The frame moves just
-   outside the artwork, so the outline stays visible with no gap. */
-.rail-icon-flag::after {
-  inset: 0.1rem;
-  border-radius: 0;
-}
-
-.rail-icon > .rail-origin-icon {
-  width: 2.13rem;
-  height: 2.13rem;
+/* Flags draw their own diamond outline, so every rail mark shares the same
+   32px face instead of flags reading larger just because they are filled. */
+.rail-icon > .rail-origin-flag {
+  width: 2rem;
+  height: 2rem;
   flex-shrink: 0;
+  overflow: visible;
+}
+
+.rail-icon > .rail-origin-flag .rail-origin-outline {
+  stroke: color-mix(in srgb, var(--ui-text) 18%, transparent);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+  transition: stroke 0.15s ease;
+}
+
+/* Keyboard focus lights the diamond itself, so no box or extra line appears
+   around the notched row. */
+.rail-link:focus-visible .rail-icon > .rail-diamond,
+.rail-link:focus-visible .rail-icon > .rail-origin-flag {
+  filter: drop-shadow(0 0 2px var(--ui-accent));
+}
+
+.rail-link:focus-visible .rail-icon > .rail-diamond path,
+.rail-link:focus-visible .rail-icon > .rail-origin-flag .rail-origin-outline {
+  stroke: var(--ui-accent);
+  stroke-width: 2;
+}
+
+.rail-link.is-active .rail-icon svg:not(.rail-diamond) { color: #fff; }
+
+/* A current flag takes the same full-height diamond face as the menu icons. */
+html:not(.rail-collapsed) .rail-link.is-active .rail-icon > .rail-origin-flag {
+  width: 2.65rem;
+  height: 2.65rem;
+}
+
+/* Dark mode: the white flag already separates from the row, so drop the
+   outline and let the face merge like the solid menu diamond. In light mode
+   the outline stays, otherwise the white face vanishes into the page. */
+html:not(.light):not(.rail-collapsed) .rail-link.is-active:not(:focus-visible) .rail-icon > .rail-origin-flag .rail-origin-outline {
+  stroke: transparent;
 }
 
 /* The native title tooltip overlaps the expanded rail. Keep a small custom

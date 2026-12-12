@@ -11,6 +11,7 @@ import ReaderLoadingSkeleton from './components/ReaderLoadingSkeleton';
 
 // Lazy load pages agar tidak berat di HP saat pertama kali buka
 const Home = lazy(() => import('./pages/Home'));
+const Pustaka = lazy(() => import('./pages/Pustaka'));
 const MangaDetail = lazy(() => import('./pages/MangaDetail'));
 const Reader = lazy(() => import('./pages/Reader'));
 const NotFound = lazy(() => import('./pages/NotFound'));
@@ -209,7 +210,7 @@ export default function App() {
         <Suspense fallback={isReaderPage ? <ReaderLoadingSkeleton slug={readerSlug} /> : <PageLoader />}>
           <Routes>
             <Route path="/" element={<Home />} />
-            <Route path="/pustaka" element={<Home />} />
+            <Route path="/pustaka" element={<Pustaka />} />
             <Route path="/bookmark" element={<Bookmark />} />
             <Route path="/cari" element={<SearchMobile />} />
             <Route path="/unduhan" element={<Downloads />} />

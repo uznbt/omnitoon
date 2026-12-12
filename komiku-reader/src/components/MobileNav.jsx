@@ -1,10 +1,11 @@
 import { Link, useLocation } from 'react-router-dom';
-import { Bookmark, Download, House, Search } from 'lucide-react';
+import { Bookmark, Download, House, LibraryBig, Search } from 'lucide-react';
 import { supportsOfflineDownloads } from '../lib/mobileApp';
 
 const NAV_ITEMS = [
   { to: '/', label: 'Beranda', icon: House, match: 'home' },
   { to: '/cari', label: 'Cari', icon: Search, match: 'cari' },
+  { to: '/pustaka', label: 'Pustaka', icon: LibraryBig, match: 'pustaka' },
   { to: '/?mobile_view=bookmark', label: 'Koleksi', icon: Bookmark, match: 'koleksi' },
   { to: '/unduhan', label: 'Unduhan', icon: Download, match: 'unduhan' },
 ];
@@ -26,9 +27,11 @@ export default function MobileNav() {
       ? 'koleksi'
       : location.pathname === '/cari'
         ? 'cari'
-        : (location.pathname === '/' || location.pathname === '/pustaka') && mobileView !== 'settings'
-          ? 'home'
-          : '';
+        : location.pathname === '/pustaka'
+          ? 'pustaka'
+          : location.pathname === '/' && mobileView !== 'settings'
+            ? 'home'
+            : '';
 
   return (
     <nav className="mobile-nav md:hidden" aria-label="Navigasi utama">

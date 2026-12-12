@@ -1215,6 +1215,135 @@ fn cgbum_resource_images(resources: &str, page_token: &str) -> Option<Vec<String
     Some(images)
 }
 
+async fn cgbum_page_html(url: &str, source_slug: &str) -> Result<String, String> {
+    let response = state()
+        .cgbum_client
+        .get(url)
+        .header("Referer", format!("{CGBUM_BASE}/komik/{source_slug}"))
+        .timeout(Duration::from_secs(20))
+        .send()
+        .await
+        .map_err(|err| err.to_string())?;
+    if !response.status().is_success() {
+        return Err(format!("CGBUM reader returned {}", response.status()));
+    }
+    let page = response.text().await.map_err(|err| err.to_string())?;
+    if is_challenge(&page) {
+        return Err("CGBUM challenge".to_string());
+    }
+    Ok(page)
+}
+
+/// Return the real pages from an access response, or `None` when the payload
+/// cannot be unlocked. `images` is intentionally ignored; CGBUM fills it with
+/// watermark decoys, so treating it as a fallback would serve fake pages.
+fn cgbum_unlocked_pages(data: &Value, page_token: &str) -> Option<Vec<String>> {
+    data.get("resources")
+        .and_then(Value::as_str)
+        .and_then(|resources| cgbum_resource_images(resources, page_token))
+        .filter(|pages| !pages.is_empty())
+}
+
+/// Fetch a chapter page and unlock its real `resources` pages.
+///
+/// The `images` field is deliberately not used as a fallback: CGBUM fills it
+/// with "Baca di CGBUM" decoys whenever the real payload cannot be read. A
+/// short retry with a fresh page token recovers most transient failures.
+async fn cgbum_resource_pages(
+    url: &str,
+    source_slug: &str,
+) -> Result<(String, Vec<String>), String> {
+    let mut last_error = "Gambar CGBUM kosong".to_string();
+    for attempt in 0..2 {
+        if attempt > 0 {
+            tokio::time::sleep(Duration::from_millis(450)).await;
+        }
+        let page = cgbum_page_html(url, source_slug).await?;
+        let config = RE_READER_CONFIG
+            .captures(&page)
+            .and_then(|captures| captures.get(1))
+            .map(|m| m.as_str())
+            .ok_or_else(|| "CGBUM reader config tidak ditemukan".to_string())?;
+        let config: Value = serde_json::from_str(config)
+            .map_err(|_| "CGBUM reader config tidak valid".to_string())?;
+        let page_token = config
+            .get("page")
+            .and_then(Value::as_str)
+            .filter(|token| !token.is_empty())
+            .ok_or_else(|| "CGBUM page token tidak ditemukan".to_string())?
+            .to_string();
+        let sid = {
+            use rand::RngCore;
+            let mut bytes = [0u8; 24];
+            rand::rng().fill_bytes(&mut bytes);
+            hex::encode(bytes)
+        };
+
+        let mut data = cgbum_access_post(url, &sid, &page_token, None).await?;
+        if let Some(challenge) = data.get("challenge").filter(|value| !value.is_null()) {
+            let seed = challenge
+                .get("seed")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+            let ticket = challenge
+                .get("ticket")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+            if seed.is_empty() || ticket.is_empty() {
+                return Err("CGBUM challenge tidak valid".to_string());
+            }
+            let difficulty = challenge
+                .get("difficulty")
+                .and_then(Value::as_i64)
+                .unwrap_or(12);
+            let Some(nonce) = tokio::task::spawn_blocking(move || solve_pow(&seed, difficulty))
+                .await
+                .map_err(|err| err.to_string())?
+            else {
+                return Err("CGBUM proof-of-work timeout".to_string());
+            };
+            data = cgbum_access_post(
+                url,
+                &sid,
+                &page_token,
+                Some(json!({"ticket": ticket, "nonce": nonce})),
+            )
+            .await?;
+            if data
+                .get("challenge")
+                .filter(|value| !value.is_null())
+                .is_some()
+            {
+                return Err("CGBUM challenge gagal".to_string());
+            }
+        }
+
+        let resources = data.get("resources").and_then(Value::as_str);
+        if let Some(pages) = cgbum_unlocked_pages(&data, &page_token) {
+            return Ok((page, pages));
+        }
+        let images = data
+            .get("images")
+            .and_then(Value::as_array)
+            .map(Vec::len)
+            .unwrap_or(0);
+        eprintln!(
+            "[CGBUM] resources gagal attempt={} prefix={:?} images={} url={url}",
+            attempt + 1,
+            resources.map(|value| value.get(..2).unwrap_or("")),
+            images
+        );
+        last_error = format!(
+            "CGBUM resources tidak terbaca (prefix={:?}, images={})",
+            resources.map(|value| value.get(..2).unwrap_or("")),
+            images
+        );
+    }
+    Err(last_error)
+}
+
 pub async fn cgbum_chapter(url: &str) -> Result<Value, String> {
     let parsed = Url::parse(url).map_err(|err| err.to_string())?;
     let host = parsed.host_str().unwrap_or("").to_ascii_lowercase();
@@ -1232,101 +1361,7 @@ pub async fn cgbum_chapter(url: &str) -> Result<Value, String> {
         return Ok(cached);
     }
 
-    let page = {
-        let response = state()
-            .cgbum_client
-            .get(&url)
-            .header("Referer", format!("{CGBUM_BASE}/komik/{source_slug}"))
-            .timeout(Duration::from_secs(20))
-            .send()
-            .await
-            .map_err(|err| err.to_string())?;
-        if !response.status().is_success() {
-            return Err(format!("CGBUM reader returned {}", response.status()));
-        }
-        response.text().await.map_err(|err| err.to_string())?
-    };
-    if is_challenge(&page) {
-        return Err("CGBUM challenge".to_string());
-    }
-    let config = RE_READER_CONFIG
-        .captures(&page)
-        .and_then(|captures| captures.get(1))
-        .map(|m| m.as_str())
-        .ok_or_else(|| "CGBUM reader config tidak ditemukan".to_string())?;
-    let config: Value =
-        serde_json::from_str(config).map_err(|_| "CGBUM reader config tidak valid".to_string())?;
-    let page_token = config
-        .get("page")
-        .and_then(Value::as_str)
-        .filter(|token| !token.is_empty())
-        .ok_or_else(|| "CGBUM page token tidak ditemukan".to_string())?
-        .to_string();
-    let sid = {
-        use rand::RngCore;
-        let mut bytes = [0u8; 24];
-        rand::rng().fill_bytes(&mut bytes);
-        hex::encode(bytes)
-    };
-
-    let mut data = cgbum_access_post(&url, &sid, &page_token, None).await?;
-    if let Some(challenge) = data.get("challenge").filter(|value| !value.is_null()) {
-        let seed = challenge
-            .get("seed")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_string();
-        let ticket = challenge
-            .get("ticket")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_string();
-        if seed.is_empty() || ticket.is_empty() {
-            return Err("CGBUM challenge tidak valid".to_string());
-        }
-        let difficulty = challenge
-            .get("difficulty")
-            .and_then(Value::as_i64)
-            .unwrap_or(12);
-        let Some(nonce) = tokio::task::spawn_blocking(move || solve_pow(&seed, difficulty))
-            .await
-            .map_err(|err| err.to_string())?
-        else {
-            return Err("CGBUM proof-of-work timeout".to_string());
-        };
-        data = cgbum_access_post(
-            &url,
-            &sid,
-            &page_token,
-            Some(json!({"ticket": ticket, "nonce": nonce})),
-        )
-        .await?;
-        if data
-            .get("challenge")
-            .filter(|value| !value.is_null())
-            .is_some()
-        {
-            return Err("CGBUM challenge gagal".to_string());
-        }
-    }
-    let pages: Vec<String> = data
-        .get("resources")
-        .and_then(Value::as_str)
-        .and_then(|resources| cgbum_resource_images(resources, &page_token))
-        .filter(|images| !images.is_empty())
-        .unwrap_or_else(|| {
-            data.get("images")
-                .and_then(Value::as_array)
-                .map(|images| {
-                    images
-                        .iter()
-                        .filter_map(Value::as_str)
-                        .filter(|image| image.starts_with("http://") || image.starts_with("https://"))
-                        .map(str::to_string)
-                        .collect()
-                })
-                .unwrap_or_default()
-        });
+    let (page, pages) = cgbum_resource_pages(&url, source_slug).await?;
     let mut pages = dedupe(pages);
     if pages.is_empty() {
         return Err("Gambar CGBUM kosong".to_string());
@@ -1521,7 +1556,7 @@ pub async fn get_external_home_sections() -> Vec<Value> {
 
 #[cfg(test)]
 mod tests {
-    use super::cgbum_resource_images;
+    use super::{cgbum_resource_images, cgbum_unlocked_pages};
     use base64::Engine as _;
     use serde_json::{Value, json};
 
@@ -1579,5 +1614,23 @@ mod tests {
         assert!(cgbum_resource_images("1.abc", &token).is_none());
         assert!(cgbum_resource_images("2.", &token).is_none());
         assert!(cgbum_resource_images("2.abc", "short").is_none());
+    }
+
+    #[test]
+    fn never_falls_back_to_decoy_images() {
+        let data = json!({
+            "images": [
+                "https://cdn.example/pj/komik/0001-decoy.webp",
+                "https://cdn.example/pj/komik/0002-decoy.webp"
+            ],
+            "resources": Value::Null,
+        });
+        assert!(cgbum_unlocked_pages(&data, "short").is_none());
+
+        let data = json!({
+            "images": ["https://cdn.example/pj/komik/0001-decoy.webp"],
+            "resources": "2.not-base64",
+        });
+        assert!(cgbum_unlocked_pages(&data, "short").is_none());
     }
 }

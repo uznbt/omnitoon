@@ -7,6 +7,7 @@ import {
   Search,
   Settings,
 } from 'lucide-react';
+import RailDiamond from './RailDiamond';
 import RailOriginIcon from './RailOriginIcon';
 import { supportsOfflineDownloads } from '../lib/mobileApp';
 
@@ -68,6 +69,7 @@ export default function SideRail() {
               data-label={item.label}
             >
               <span className="rail-icon" aria-hidden="true">
+                <RailDiamond />
                 <Icon />
               </span>
               <span>{item.label}</span>
@@ -90,11 +92,15 @@ export default function SideRail() {
               aria-label={item.label}
               data-label={item.label}
             >
-              <span
-                className={`rail-icon${item.flag ? ' rail-icon-flag' : ''}`}
-                aria-hidden="true"
-              >
-                {item.flag ? <RailOriginIcon type={item.flag} /> : <Icon />}
+              <span className="rail-icon" aria-hidden="true">
+                {item.flag ? (
+                  <RailOriginIcon type={item.flag} />
+                ) : (
+                  <>
+                    <RailDiamond />
+                    <Icon />
+                  </>
+                )}
               </span>
               <span>{item.label}</span>
             </Link>
