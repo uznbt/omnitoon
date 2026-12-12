@@ -403,23 +403,19 @@ pub fn fill_genre_section_from_db(
 }
 
 fn db_genre_items(db_genres: &[String]) -> Vec<Value> {
-    let mut seen_lower = HashSet::new();
+    let mut seen = HashSet::new();
     let mut result = Vec::new();
     for raw in db_genres {
-        let lower = raw.to_ascii_lowercase();
-        if util::IGNORED_GENRE_SLUGS.contains(&lower.as_str()) {
+        let key = util::normalize_genre_key(raw);
+        if key.is_empty()
+            || util::IGNORED_GENRE_SLUGS.contains(&key.as_str())
+            || !seen.insert(key.clone())
+        {
             continue;
         }
-        let name = display_name(&util::genre_slug(raw));
-        if !seen_lower.insert(name.to_ascii_lowercase()) {
-            continue;
-        }
-        let slug_part = name
-            .to_ascii_lowercase()
-            .replace(' ', "-")
-            .replace('/', "-");
+        let name = display_name(&key);
         result.push(json!({
-            "slug": format!("genre/{slug_part}"),
+            "slug": format!("genre/{key}"),
             "name": name,
             "cover": "",
         }));
@@ -859,7 +855,7 @@ pub fn get_extra_genre_names(
     entries.sort_by(|a, b| b.1.cmp(a.1));
     let mut names = Vec::new();
     for (slug, count) in entries {
-        if *count <= 0 || SENSITIVE_GENRE_SLUGS.contains(&slug.as_str()) {
+        if *count <= 0 || util::is_sensitive_genre(slug) {
             continue;
         }
         let name = display_name(slug);
@@ -888,4 +884,48 @@ pub fn get_extra_genre_names(
             .collect();
     }
     names
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dedupe_merges_aliases_and_drops_format_tags() {
+        let items = vec![
+            json!({"slug": "genre/fantasy", "name": "Fantasi"}),
+            json!({"slug": "genre/fantasi", "name": "Fantasi"}),
+            json!({"slug": "genre/horror", "name": "Horor"}),
+            json!({"slug": "genre/horor", "name": "Horor"}),
+            json!({"slug": "genre/game", "name": "Game"}),
+            json!({"slug": "genre/video-games", "name": "Video Games"}),
+            json!({"slug": "genre/webtoons", "name": "Webtoons"}),
+            json!({"slug": "genre/emperor-s-daughte", "name": "Emperor S Daughte"}),
+            json!({"slug": "genre/emperors-daughter", "name": "Emperor's Daughter"}),
+        ];
+        let result = dedupe_genre_items(&items);
+        let slugs: Vec<&str> = result
+            .iter()
+            .filter_map(|item| item.get("slug").and_then(Value::as_str))
+            .collect();
+        assert_eq!(result.len(), 4);
+        assert_eq!(
+            slugs
+                .iter()
+                .filter(|slug| util::normalize_genre_key(slug) == "fantasy")
+                .count(),
+            1
+        );
+        assert!(slugs
+            .iter()
+            .any(|slug| util::normalize_genre_key(slug) == "horror"));
+        assert!(slugs
+            .iter()
+            .any(|slug| util::normalize_genre_key(slug) == "game"));
+        assert!(slugs
+            .iter()
+            .any(|slug| util::normalize_genre_key(slug) == "emperors-daughter"));
+        assert!(!slugs.contains(&"genre/webtoons"));
+        assert!(!slugs.contains(&"genre/video-games"));
+    }
 }

@@ -35,7 +35,12 @@ export default function AgeGate() {
 
     if (ageNum < 18) {
       const strictFilter = ["harem", "ecchi", "adult", "smut", "doujinshi", "gore", "yaoi", "yuri", "mature", "seinen", "hentai"];
-      localStorage.setItem('hidden_genres', JSON.stringify(strictFilter));
+      let stored = [];
+      try {
+        const parsed = JSON.parse(localStorage.getItem('hidden_genres') || '[]');
+        if (Array.isArray(parsed)) stored = parsed;
+      } catch (e) {}
+      localStorage.setItem('hidden_genres', JSON.stringify([...new Set([...stored, ...strictFilter])]));
     } else {
       const defaultFilter = ["harem", "ecchi", "adult", "smut", "doujinshi", "gore", "yaoi", "yuri", "hentai", "mature"];
       if (!localStorage.getItem('hidden_genres')) {

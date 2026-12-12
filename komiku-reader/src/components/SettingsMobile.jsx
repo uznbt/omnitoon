@@ -49,10 +49,18 @@ function deviceAbi() {
 const PREPARE_TIMEOUT_MS = 30 * 60 * 1000;
 const PREPARE_POLL_MS = 1500;
 
+const genreEntry = (slug) => ({
+  slug,
+  name: slug.replace(/-/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase()),
+});
+
+const DEFAULT_SENSITIVE_GENRES = ['harem', 'ecchi', 'adult', 'smut', 'doujinshi', 'gore', 'yaoi', 'yuri', 'hentai', 'mature'].map(genreEntry);
+const DEFAULT_OTHER_GENRES = ['action', 'adventure', 'comedy', 'drama', 'fantasy', 'historical', 'horror', 'isekai', 'josei', 'martial-arts', 'mecha', 'mystery', 'psychological', 'romance', 'school-life', 'sci-fi', 'seinen', 'shoujo', 'shounen', 'slice-of-life', 'sports', 'supernatural', 'thriller', 'tragedy'].map(genreEntry);
+
 export default function SettingsMobile() {
   const offlineDownloads = supportsOfflineDownloads();
-  const [sensitiveGenres, setSensitiveGenres] = useState(['harem', 'ecchi', 'adult', 'smut', 'doujinshi', 'gore', 'yaoi', 'yuri', 'hentai', 'mature']);
-  const [otherGenres, setOtherGenres] = useState(['action', 'adventure', 'comedy', 'drama', 'fantasy', 'historical', 'horror', 'isekai', 'josei', 'martial arts', 'mecha', 'mystery', 'psychological', 'romance', 'school life', 'sci-fi', 'seinen', 'shoujo', 'shounen', 'slice of life', 'sports', 'supernatural', 'thriller', 'tragedy']);
+  const [sensitiveGenres, setSensitiveGenres] = useState(DEFAULT_SENSITIVE_GENRES);
+  const [otherGenres, setOtherGenres] = useState(DEFAULT_OTHER_GENRES);
   
   const [inactiveGenres, setInactiveGenres] = useState([]);
   const [initialGenres, setInitialGenres] = useState(null);
@@ -123,10 +131,11 @@ export default function SettingsMobile() {
           
           data.genres.forEach(g => {
             const slug = g.slug.toLowerCase();
-            if (sensitiveSet.has(slug)) {
-              newSens.push(slug);
+            const entry = { slug, name: g.name || genreEntry(slug).name };
+            if (g.sensitive === true || sensitiveSet.has(slug)) {
+              newSens.push(entry);
             } else {
-              newOthers.push(slug);
+              newOthers.push(entry);
             }
           });
           
@@ -272,7 +281,7 @@ export default function SettingsMobile() {
     setOpenGenreSections((open) => ({ ...open, [key]: !open[key] }));
   };
 
-  const activeGenreCount = (genres) => genres.filter((g) => !inactiveGenres.includes(g)).length;
+  const activeGenreCount = (genres) => genres.filter((g) => !inactiveGenres.includes(g.slug)).length;
 
   const toggleTheme = () => {
     const newIsDark = !isDark;
@@ -813,9 +822,9 @@ export default function SettingsMobile() {
           </p>
           <div className="settings-list">
             {sensitiveGenres.map((g) => (
-              <div key={g} className="settings-row" onClick={() => toggleGenre(g)}>
-                <span className="font-semibold capitalize text-red-400">{g}</span>
-                <Switch checked={!inactiveGenres.includes(g)} onChange={() => toggleGenre(g)} label={`Tampilkan genre ${g}`} />
+              <div key={g.slug} className="settings-row" onClick={() => toggleGenre(g.slug)}>
+                <span className="font-semibold text-red-400">{g.name}</span>
+                <Switch checked={!inactiveGenres.includes(g.slug)} onChange={() => toggleGenre(g.slug)} label={`Tampilkan genre ${g.name}`} />
               </div>
             ))}
           </div>
@@ -844,9 +853,9 @@ export default function SettingsMobile() {
         >
           <div className="settings-list">
             {otherGenres.map((g) => (
-              <div key={g} className="settings-row" onClick={() => toggleGenre(g)}>
-                <span className="capitalize">{g}</span>
-                <Switch checked={!inactiveGenres.includes(g)} onChange={() => toggleGenre(g)} label={`Tampilkan genre ${g}`} />
+              <div key={g.slug} className="settings-row" onClick={() => toggleGenre(g.slug)}>
+                <span>{g.name}</span>
+                <Switch checked={!inactiveGenres.includes(g.slug)} onChange={() => toggleGenre(g.slug)} label={`Tampilkan genre ${g.name}`} />
               </div>
             ))}
           </div>

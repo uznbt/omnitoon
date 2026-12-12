@@ -120,29 +120,42 @@ async fn api_genres() -> Response {
     let items = filters::genre_index_items(&[], &sources);
     let mut genres_data = Vec::new();
     let mut seen = HashSet::new();
+    let mut seen_names = HashSet::new();
     for item in items {
-        let slug = item
-            .get("slug")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .replace("genre/", "")
-            .trim()
-            .to_ascii_lowercase();
-        let name = item
+        let slug = util::normalize_genre_key(
+            item.get("slug").and_then(Value::as_str).unwrap_or(""),
+        );
+        let item_name = item
             .get("name")
             .and_then(Value::as_str)
             .unwrap_or("")
+            .trim()
             .to_string();
-        if slug.is_empty() || !seen.insert(slug.clone()) {
+        let name = if slug == "end" {
+            item_name
+        } else {
+            filters::display_name(&slug)
+        };
+        if slug.is_empty()
+            || name.is_empty()
+            || util::IGNORED_GENRE_SLUGS.contains(&slug.as_str())
+            || !seen.insert(slug.clone())
+            || !seen_names.insert(name.to_ascii_lowercase())
+        {
             continue;
         }
-        genres_data.push(json!({ "name": name, "slug": slug }));
+        genres_data.push(json!({
+            "name": name,
+            "slug": slug,
+            "sensitive": util::is_sensitive_genre(&slug),
+        }));
     }
     for sensitive in util::SENSITIVE_GENRE_SLUGS {
         if seen.insert((*sensitive).to_string()) {
             genres_data.push(json!({
                 "name": filters::display_name(sensitive),
                 "slug": sensitive,
+                "sensitive": true,
             }));
         }
     }
@@ -198,7 +211,7 @@ fn pustaka_value(row: db::PustakaRow, tipe: &str) -> Value {
 
 async fn external_only_genre_results(genre_name: &str, limit: usize) -> Vec<Value> {
     let key = util::normalize_genre_key(genre_name);
-    let is_sensitive = util::SENSITIVE_GENRE_SLUGS.contains(&key.as_str());
+    let is_sensitive = util::is_sensitive_genre(&key);
     let mut items = external::get_external_genre_items(genre_name, limit).await;
     if items.is_empty() {
         let (wurmz, cgbum) = tokio::join!(

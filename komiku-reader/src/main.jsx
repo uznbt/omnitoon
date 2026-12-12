@@ -40,6 +40,33 @@ localStorage.setItem = function (key, value) {
   }
   originalSetItem.apply(this, arguments);
 };
+
+// The upstream genre feed now marks explicit CGBUM tags as sensitive. Hide
+// them once for readers who already answered the age gate, then leave the
+// choice to the settings page.
+const GENRE_FILTER_MIGRATION = 'sensitive-genres-v1';
+async function migrateSensitiveGenres() {
+  if (localStorage.getItem('genre_filter_migration') === GENRE_FILTER_MIGRATION) return;
+  try {
+    const response = await fetch('/api/genres');
+    if (!response.ok) return;
+    const data = await response.json();
+    const sensitive = (data.genres || [])
+      .filter((genre) => genre.sensitive === true)
+      .map((genre) => genre.slug)
+      .filter(Boolean);
+    if (!sensitive.length) return;
+    let blocked = [];
+    try {
+      const stored = JSON.parse(localStorage.getItem('hidden_genres') || '[]');
+      if (Array.isArray(stored)) blocked = stored;
+    } catch (e) {}
+    localStorage.setItem('hidden_genres', JSON.stringify([...new Set([...blocked, ...sensitive])]));
+    localStorage.setItem('genre_filter_migration', GENRE_FILTER_MIGRATION);
+  } catch (e) {}
+}
+migrateSensitiveGenres();
+
 // Android keeps the WebView clear of the system bars and paints the strip with
 // this colour. Follow the in-app theme so dark/paper stay consistent.
 const nativeShell = Boolean(window.OmnitoonNative);

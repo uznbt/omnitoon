@@ -62,6 +62,83 @@ pub const SENSITIVE_GENRE_SLUGS: &[&str] = &[
     "violence",
 ];
 
+/// Tags that are legal to list but should not sit in the general genre list.
+/// CGBUM mixes these facet tags with real story genres, so they are kept
+/// discoverable (and opt-in) through the sensitive section instead.
+pub const EXPLICIT_GENRE_SLUGS: &[&str] = &[
+    "18",
+    "adult-mature",
+    "ahegao",
+    "anal",
+    "aunt",
+    "bdsm",
+    "big-ass",
+    "big-breast",
+    "big-breasts",
+    "big-penis",
+    "bikini",
+    "blindfold",
+    "bloody",
+    "blowjob",
+    "bondage",
+    "boys",
+    "collar",
+    "condom",
+    "cunnilingus",
+    "defloration",
+    "dilf",
+    "double-penetration",
+    "exhibitionism",
+    "femdom",
+    "fetish",
+    "ffm-threesome",
+    "fingering",
+    "foot",
+    "footjob",
+    "futanari",
+    "garter-belt",
+    "group",
+    "hairy",
+    "handjob",
+    "huge-breast",
+    "incest",
+    "inflation",
+    "inverted-nipples",
+    "lactation",
+    "lingerie",
+    "lolicon",
+    "masturbation",
+    "milf",
+    "mind-break",
+    "mind-control",
+    "mmf-threesome",
+    "mother",
+    "nakadashi",
+    "ntr",
+    "omegaverse",
+    "oyakodon",
+    "paizuri",
+    "pantyhose",
+    "pregnant",
+    "rape",
+    "sex-toys",
+    "shotacon",
+    "sleeping",
+    "small-breast",
+    "sole-female",
+    "sole-male",
+    "stocking",
+    "sumata",
+    "sweating",
+    "swimsuit",
+    "tanlines",
+    "tentacles",
+    "uncensored",
+    "unusual-pupils",
+    "virginity",
+    "x-ray",
+];
+
 pub const IGNORED_GENRE_SLUGS: &[&str] = &[
     "manga",
     "manhwa",
@@ -69,12 +146,26 @@ pub const IGNORED_GENRE_SLUGS: &[&str] = &[
     "webtoon",
     "webtoons",
     "web-comic",
+    "webcomic",
     "comic",
     "mangatoon",
     "long-strip",
     "oneshot",
     "one-shot",
+    "mtl",
+    "project",
+    "full-color",
+    "story-arc",
+    "multi-work-series",
+    "swormanship",
+    "tess",
 ];
+
+pub fn is_sensitive_genre(slug: &str) -> bool {
+    let key = normalize_genre_key(slug);
+    SENSITIVE_GENRE_SLUGS.contains(&key.as_str())
+        || EXPLICIT_GENRE_SLUGS.contains(&key.as_str())
+}
 
 static BASE_OVERRIDE: OnceLock<PathBuf> = OnceLock::new();
 static DB_OVERRIDE: OnceLock<PathBuf> = OnceLock::new();
@@ -287,25 +378,57 @@ pub fn genre_slug(name: &str) -> String {
 }
 
 pub fn normalize_genre_key(slug: &str) -> String {
-    let key = slug
-        .split('/')
-        .next_back()
-        .unwrap_or("")
-        .trim()
-        .to_ascii_lowercase();
+    let key = genre_slug(slug.split('/').next_back().unwrap_or(""));
     match key.as_str() {
-        "advanture" => "adventure".to_string(),
-        "sport" => "sports".to_string(),
-        "demon" => "demons".to_string(),
-        "monster" => "monsters".to_string(),
-        "martial-art" => "martial-arts".to_string(),
-        "genderswap" => "gender-bender".to_string(),
-        "supranatural" => "supernatural".to_string(),
-        "shoujog" => "shoujo".to_string(),
-        "shounenb" => "shounen".to_string(),
-        "mc-rebirth" => "reincarnation".to_string(),
-        _ => key,
+        "advanture" => "adventure",
+        "fantasi" => "fantasy",
+        "horor" => "horror",
+        "komedi" => "comedy",
+        "misteri" => "mystery",
+        "olahraga" | "sport" => "sports",
+        "petualangan" => "adventure",
+        "psikologis" => "psychological",
+        "romantis" => "romance",
+        "sejarah" => "historical",
+        "parodi" => "parody",
+        "demon" => "demons",
+        "monster" => "monsters",
+        "beast" => "beasts",
+        "ghost" => "ghosts",
+        "vampire" => "vampires",
+        "alien" => "aliens",
+        "animal" => "animals",
+        "dungeon" => "dungeons",
+        "game" | "games" | "video-games" => "game",
+        "yakuza" | "yakuzas" => "yakuza",
+        "martial-art" => "martial-arts",
+        "genderswap" => "gender-bender",
+        "supranatural" => "supernatural",
+        "shoujog" | "shoujo-g" => "shoujo",
+        "shounenb" | "shounen-b" => "shounen",
+        "seinenm" | "seinen-m" => "seinen",
+        "joseiw" | "josei-w" => "josei",
+        "mc-rebirth" => "reincarnation",
+        "crossdress" => "crossdressing",
+        "nonhuman" => "non-human",
+        "office" => "office-workers",
+        "emperor-s-daughter" | "emperor-s-daughte" | "emperors-daughter" => "emperors-daughter",
+        "obssesive" | "obsessive-love" => "obsession",
+        "delinguents" => "delinquents",
+        "cheating-infidelity" | "infidelity" => "cheating",
+        "criminal" => "crime",
+        "fight" | "fighting" => "fight",
+        "netorare" => "ntr",
+        "yaoi-bl" => "yaoi",
+        "yuri-gl" | "girls-love" => "yuri",
+        "xray" => "x-ray",
+        "adultmature" => "adult-mature",
+        "omegavers-smut" | "omegaverse-smut" => "omegaverse",
+        "webcomic" | "web-comic" | "webtoon" | "webtoons" => "webtoons",
+        "one-shot" => "one-shot",
+        _ => key.as_str(),
     }
+    .to_string()
 }
 
 pub fn is_indexable_genre(slug: &str) -> bool {
@@ -315,6 +438,13 @@ pub fn is_indexable_genre(slug: &str) -> bool {
 
 pub fn genre_display_name(slug: &str) -> String {
     let special = match slug {
+        "4-koma" => "4-Koma",
+        "bdsm" => "BDSM",
+        "dilf" => "DILF",
+        "ffm-threesome" => "FFM Threesome",
+        "milf" => "MILF",
+        "mmf-threesome" => "MMF Threesome",
+        "ntr" => "NTR",
         "sci-fi" => "Sci-Fi",
         "school-life" => "School Life",
         "slice-of-life" => "Slice of Life",
@@ -324,6 +454,7 @@ pub fn genre_display_name(slug: &str) -> String {
         "super-power" => "Super Power",
         "shoujo-ai" => "Shoujo Ai",
         "shounen-ai" => "Shounen Ai",
+        "x-ray" => "X-Ray",
         _ => "",
     };
     if !special.is_empty() {
@@ -344,6 +475,7 @@ pub fn genre_display_name(slug: &str) -> String {
 
 pub fn genre_name_override(slug: &str) -> Option<&'static str> {
     Some(match slug {
+        "18" => "18+",
         "fantasy" => "Fantasi",
         "romance" => "Romantis",
         "comedy" => "Komedi",
@@ -362,6 +494,7 @@ pub fn genre_name_override(slug: &str) -> Option<&'static str> {
         "one-shot" => "One Shot",
         "shoujo-ai" => "Shoujo Ai",
         "shounen-ai" => "Shounen Ai",
+        "emperors-daughter" => "Emperor's Daughter",
         _ => return None,
     })
 }
@@ -433,7 +566,12 @@ pub fn is_manga_blocked(
     filters: &UserFilters,
 ) -> Option<String> {
     for genre in genres {
-        if filters.blocked.contains(&genre.to_ascii_lowercase()) {
+        let key = normalize_genre_key(genre);
+        if filters
+            .blocked
+            .iter()
+            .any(|blocked| normalize_genre_key(blocked) == key)
+        {
             return Some(format!("Genre diblokir: {genre}"));
         }
     }
@@ -461,4 +599,50 @@ pub fn strip_title_prefix(raw: &str) -> String {
         .trim_start_matches("Baca Manhua ")
         .trim()
         .to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn genre_aliases_collapse_to_one_key() {
+        assert_eq!(normalize_genre_key("Fantasi"), "fantasy");
+        assert_eq!(normalize_genre_key("genre/fantasy"), "fantasy");
+        assert_eq!(normalize_genre_key("Horor"), "horror");
+        assert_eq!(normalize_genre_key("Romantis"), "romance");
+        assert_eq!(normalize_genre_key("olahraga"), "sports");
+        assert_eq!(normalize_genre_key("Petualangan"), "adventure");
+        assert_eq!(normalize_genre_key("Beast"), "beasts");
+        assert_eq!(normalize_genre_key("Emperor's Daughter"), "emperors-daughter");
+        assert_eq!(normalize_genre_key("Sci Fi"), "sci-fi");
+        assert_eq!(normalize_genre_key("Web Comic"), "webtoons");
+        assert_eq!(normalize_genre_key("Office Workers"), "office-workers");
+        assert_eq!(normalize_genre_key("game"), normalize_genre_key("Video Games"));
+    }
+
+    #[test]
+    fn format_tags_are_not_genres() {
+        assert!(IGNORED_GENRE_SLUGS.contains(&normalize_genre_key("Manhwa").as_str()));
+        assert!(IGNORED_GENRE_SLUGS.contains(&normalize_genre_key("One Shot").as_str()));
+        assert!(IGNORED_GENRE_SLUGS.contains(&normalize_genre_key("Full Color").as_str()));
+        assert!(IGNORED_GENRE_SLUGS.contains(&normalize_genre_key("MTL").as_str()));
+    }
+
+    #[test]
+    fn explicit_tags_are_sensitive() {
+        assert!(is_sensitive_genre("Ahegao"));
+        assert!(is_sensitive_genre("Yaoi BL"));
+        assert!(is_sensitive_genre("Omegaverse Smut"));
+        assert!(!is_sensitive_genre("Action"));
+        assert!(!is_sensitive_genre("Cooking"));
+    }
+
+    #[test]
+    fn normalization_is_idempotent() {
+        for genre in ["Fantasi", "Emperor's Daughter", "Video Games", "Sci Fi"] {
+            let once = normalize_genre_key(genre);
+            assert_eq!(normalize_genre_key(&once), once);
+        }
+    }
 }
