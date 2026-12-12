@@ -1,6 +1,5 @@
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight, Search } from 'lucide-react';
-import MascotArt from '../components/MascotArt';
 
 export default function NotFound({ message }) {
   const navigate = useNavigate();
@@ -9,12 +8,7 @@ export default function NotFound({ message }) {
     <main className="notfound-page">
       <div className="notfound-main">
         <p className="kicker">Jalan buntu</p>
-        <div className="notfound-head">
-          <p className="notfound-code" aria-hidden="true">404.</p>
-          <figure className="notfound-art notfound-art--inline">
-            <MascotArt loading="eager" />
-          </figure>
-        </div>
+        <p className="notfound-code" aria-hidden="true">404.</p>
         <h1>Halaman tidak ditemukan</h1>
         <p className="notfound-copy">
           {message || 'Tautan ini mungkin sudah dihapus, berubah, atau tidak pernah ada. Coba kembali ke beranda atau cari judul lain.'}
@@ -28,9 +22,6 @@ export default function NotFound({ message }) {
           </button>
         </div>
       </div>
-      <figure className="notfound-art notfound-art--side">
-        <MascotArt loading="eager" />
-      </figure>
     </main>
   );
 }

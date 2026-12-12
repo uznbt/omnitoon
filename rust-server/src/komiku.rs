@@ -25,10 +25,6 @@ static RE_CHAPTER_NUM: Lazy<Regex> = Lazy::new(|| Regex::new(r"-chapter-([0-9.]+
 static RE_CHAPTER_HREF: Lazy<Regex> =
     Lazy::new(|| Regex::new(r#"href="([^"]+-chapter-([0-9.]+)/?)""#).unwrap());
 static RE_TITLE_TAG: Lazy<Regex> = Lazy::new(|| Regex::new(r"<title>([^<]+)</title>").unwrap());
-static RE_READER: Lazy<Regex> =
-    Lazy::new(|| Regex::new(r#"(?s)id="Baca_Komik"[^>]*>([\s\S]*?)</div>"#).unwrap());
-static RE_KLAZY: Lazy<Regex> =
-    Lazy::new(|| Regex::new(r#"class="klazy[^"]*"[^>]+(?:data-src|src)="([^"]+)""#).unwrap());
 static RE_IMG_KOMIKU: Lazy<Regex> =
     Lazy::new(|| Regex::new(r#"src="(https://img\.komiku\.org/[^"]+)""#).unwrap());
 
@@ -1144,19 +1140,22 @@ pub async fn chapter_pages(url: &str) -> Result<(String, Vec<String>), String> {
         .map(|m| m.as_str().replace(" - Komiku", "").trim().to_string())
         .filter(|title| !title.is_empty())
         .unwrap_or_else(|| "Chapter".to_string());
-    let reader_html = RE_READER
-        .captures(&html)
-        .and_then(|captures| captures.get(1))
-        .map(|m| m.as_str())
-        .unwrap_or(&html);
-
+    let document = Html::parse_document(&html);
     let mut pages: Vec<String> = Vec::new();
-    for captures in RE_KLAZY.captures_iter(reader_html) {
-        let source = captures.get(1).map(|m| m.as_str()).unwrap_or("");
-        if source.starts_with("http") && !pages.iter().any(|page| page == source) {
-            pages.push(source.to_string());
+
+    // Komiku now places lazy images (often on img.mangaku.top) inside the
+    // reader container with class `klazy ww`, and `data-src` may come before
+    // `class`. A DOM query handles that order and keeps unrelated images out.
+    if let Some(reader) = document.select(&selector("#Baca_Komik")).next() {
+        for image in reader.select(&selector("img.klazy, img.ww")) {
+            let source = first_attr(image, &["data-src", "src"]);
+            if source.starts_with("http") && !pages.iter().any(|page| page == &source) {
+                pages.push(source);
+            }
         }
     }
+
+    // Legacy Komiku chapter pages used plain <img src="https://img.komiku.org/...">.
     if pages.is_empty() {
         for captures in RE_IMG_KOMIKU.captures_iter(&html) {
             let source = captures.get(1).map(|m| m.as_str()).unwrap_or("");
@@ -1165,8 +1164,11 @@ pub async fn chapter_pages(url: &str) -> Result<(String, Vec<String>), String> {
             }
         }
     }
+
     pages.truncate(300);
-    let _ = db::write_chapter_pages(url, &title, &pages);
+    if !pages.is_empty() {
+        let _ = db::write_chapter_pages(url, &title, &pages);
+    }
     Ok((title, pages))
 }
 

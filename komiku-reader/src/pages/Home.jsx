@@ -1,15 +1,16 @@
 import { useState, useEffect, useRef, useCallback, useContext } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useSearchParams, useLocation } from 'react-router-dom';
-import { Loader2, X, Bookmark } from 'lucide-react';
+import { Loader2, X, ChevronRight } from 'lucide-react';
 import { MangaCacheContext } from '../App';
 import MangaCard, { CoverBadges } from '../components/MangaCard';
 import SettingsMobile from '../components/SettingsMobile';
+import HomeMobileHero from '../components/HomeMobileHero';
 import { cleanChapterLabel, cleanDescToGenreAndView, parseRankingMeta, sourceLabelFor } from '../lib/format';
 import { buildProfileSignature, readRecommendationCache, writeRecommendationCache } from '../lib/recommendations';
-import { coverHeroSize } from '../lib/covers';
+import { coverFullSize, coverHeroSize } from '../lib/covers';
 import { writeHomeCache } from '../lib/homeCache';
-import MascotArt from '../components/MascotArt';
+import useMediaQuery from '../lib/useMediaQuery';
 import '../HomeLayout.css';
 
 const GENRE_KEY_ALIASES = {
@@ -83,7 +84,7 @@ export default function Home() {
   // /bookmark path → treat as mobile_view=bookmark
   const mobileView = location.pathname === '/bookmark' ? 'bookmark' : (searchParams.get('mobile_view') || '');
 
-  const { homeCache, setHomeCache } = useContext(MangaCacheContext);
+  const { homeCache, setHomeCache, detailCache, setDetailCache } = useContext(MangaCacheContext);
 
   const [results, setResults] = useState([]);
   const [page, setPage] = useState(1);
@@ -104,6 +105,9 @@ export default function Home() {
     return 'lanjut';
   });
   const [heroToast, setHeroToast] = useState(null);
+  const [heroIndex, setHeroIndex] = useState(0);
+  const isPhone = useMediaQuery('(max-width: 767px)');
+  const [heroDetail, setHeroDetail] = useState({ slug: '', data: null });
   const [history, setHistory] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem('komiku_history') || '[]');
@@ -815,7 +819,7 @@ export default function Home() {
     });
   };
 
-  // Get daily manga for mobile hero
+  // Get daily manga for the lead hero
   let dailyHeroManga = null;
   const todaySeed = Math.floor(Date.now() / 86400000);
   const cachedHero = JSON.parse(localStorage.getItem('komiku_daily_hero') || 'null');
@@ -861,6 +865,63 @@ export default function Home() {
     setBookmarks(next);
   };
   const heroSaved = Boolean(dailyHeroManga && bookmarks.find(item => item.slug === dailyHeroManga.slug));
+
+  // Lead carousel: the daily pick first, then the reader's ranked
+  // recommendations, and finally the newest feed items for cold starts.
+  const heroSlides = [];
+  const heroSlideSlugs = new Set();
+  const pushHeroSlide = (manga) => {
+    if (heroSlides.length >= 4) return;
+    if (!manga?.slug || heroSlideSlugs.has(manga.slug) || !isMangaAllowed(manga)) return;
+    heroSlideSlugs.add(manga.slug);
+    heroSlides.push(manga);
+  };
+  if (dailyHeroManga) pushHeroSlide(dailyHeroManga);
+  (recommendations?.list || []).forEach(pushHeroSlide);
+  if (heroSlides.length < 4) {
+    latest.forEach(section => {
+      (section.mangas || []).forEach(pushHeroSlide);
+      if (section.isRanking) {
+        (section.mingguan || []).forEach(pushHeroSlide);
+        (section.total || []).forEach(pushHeroSlide);
+      }
+    });
+  }
+  const heroCount = heroSlides.length;
+  const safeHeroIndex = heroCount > 0 ? heroIndex % heroCount : 0;
+  const activeHero = heroSlides[safeHeroIndex] || null;
+  const activeHeroSlug = activeHero?.slug || '';
+
+  useEffect(() => {
+    if (!activeHeroSlug) {
+      setHeroDetail({ slug: '', data: null });
+      return;
+    }
+    const cached = detailCache[activeHeroSlug];
+    if (cached) {
+      setHeroDetail({ slug: activeHeroSlug, data: cached });
+      return;
+    }
+    const controller = new AbortController();
+    setHeroDetail({ slug: activeHeroSlug, data: null });
+    fetch(`/api/manga?slug=${encodeURIComponent(activeHeroSlug)}`, { signal: controller.signal })
+      .then(res => res.json())
+      .then(data => {
+        if (!data || data.error) return;
+        setHeroDetail({ slug: activeHeroSlug, data });
+        setDetailCache(prev => ({ ...prev, [activeHeroSlug]: data }));
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [activeHeroSlug, detailCache, setDetailCache]);
+
+  const activeHeroDetail = heroDetail.slug === activeHeroSlug ? heroDetail.data : null;
+  const heroGenres = (activeHeroDetail?.genres?.length
+    ? activeHeroDetail.genres
+    : activeHero?.db_genres || []).slice(0, 3);
+  const heroSynopsis = activeHeroDetail?.desc
+    || (activeHero?.desc && activeHero.desc.length > 80 ? activeHero.desc : '');
+  const heroImage = activeHeroDetail?.cover || activeHero?.cover || '';
 
   const orderedLatest = orderGenreSections(latest, genrePriority);
   const desktopGenreSections = orderedLatest.filter(section =>
@@ -932,54 +993,121 @@ export default function Home() {
       {isSettingsView && <SettingsMobile />}
 
 
-      {isHomeView && !query && !tipe && !genre && (dailyHeroManga || loadingLatest) && (
-        <section className="home-hero animate-fade-in" aria-labelledby="home-hero-title">
-          {dailyHeroManga ? (
+      {isHomeView && !query && !tipe && !genre && (activeHero || loadingLatest) && (
+        isPhone ? (
+          <HomeMobileHero
+            manga={dailyHeroManga}
+            saved={heroSaved}
+            onToggleSave={toggleBookmark}
+          />
+        ) : (
+        <section
+          className="home-hero animate-fade-in"
+          aria-labelledby="home-hero-title"
+          aria-roledescription="korsel"
+          aria-label="Rekomendasi utama"
+        >
+          {activeHero ? (
             <>
               <Link
-                to={`/manga/${encodeURIComponent(dailyHeroManga.slug)}`}
+                to={`/manga/${encodeURIComponent(activeHero.slug)}`}
                 className="home-hero-media"
-                aria-label={`Buka ${dailyHeroManga.title}`}
+                aria-label={`Buka ${activeHero.title}`}
               >
                 <img
-                  src={coverHeroSize(dailyHeroManga.cover)}
+                  key={activeHero.slug}
+                  src={coverHeroSize(heroImage)}
                   alt=""
                   width="1200"
                   height="900"
                   fetchPriority="high"
                   decoding="async"
-                  onError={(event) => { event.currentTarget.style.display = 'none'; }}
+                  onError={(event) => {
+                    const img = event.currentTarget;
+                    if (img.dataset.fallback === 'full') {
+                      img.style.display = 'none';
+                      return;
+                    }
+                    img.dataset.fallback = 'full';
+                    const full = coverFullSize(heroImage);
+                    if (full && full !== img.src) img.src = full;
+                    else img.style.display = 'none';
+                  }}
                 />
                 <span className="home-hero-scrim" aria-hidden="true" />
               </Link>
 
-              <div className="home-hero-copy">
-                <p className="home-hero-kicker">Pilihan hari ini</p>
-                <h1 id="home-hero-title" className="home-hero-title">
-                  <Link to={`/manga/${encodeURIComponent(dailyHeroManga.slug)}`}>{dailyHeroManga.title}</Link>
-                </h1>
-                <p className="home-hero-meta">
-                  {dailyHeroManga.type || 'Manga'}
-                  {dailyHeroManga.chapter ? ` · ${cleanChapterLabel(dailyHeroManga.chapter)}` : ''}
-                </p>
-                {cleanDescToGenreAndView(dailyHeroManga.desc) && (
-                  <p className="home-hero-desc">{cleanDescToGenreAndView(dailyHeroManga.desc)}</p>
+              <div className="home-hero-copy" key={activeHero.slug}>
+                {heroGenres.length > 0 && (
+                  <div className="home-hero-genres">
+                    {heroGenres.map(genre => (
+                      <span key={genre} className="home-hero-genre">{genre}</span>
+                    ))}
+                  </div>
                 )}
-                <div className="home-hero-actions">
-                  <Link to={`/manga/${encodeURIComponent(dailyHeroManga.slug)}`} className="btn-primary">
-                    Baca sekarang
-                  </Link>
+                <h1 id="home-hero-title" className="home-hero-title">
+                  <Link to={`/manga/${encodeURIComponent(activeHero.slug)}`}>{activeHero.title}</Link>
+                </h1>
+                <p className="home-hero-desc">{heroSynopsis}</p>
+                <Link to={`/manga/${encodeURIComponent(activeHero.slug)}`} className="home-hero-cta">
+                  <span className="home-hero-cta-label">Lihat lebih lanjut</span>
+                  <span className="home-hero-cta-icon" aria-hidden="true">
+                    <ChevronRight />
+                  </span>
+                </Link>
+              </div>
+
+              {heroCount > 1 && (
+                <>
                   <button
                     type="button"
-                    aria-pressed={heroSaved}
-                    onClick={() => toggleBookmark(dailyHeroManga)}
-                    className="home-hero-save"
+                    className="home-hero-arrow is-prev"
+                    aria-label="Rekomendasi sebelumnya"
+                    onClick={() => setHeroIndex(index => (index - 1 + heroCount) % heroCount)}
                   >
-                    <Bookmark className={heroSaved ? 'fill-current' : ''} aria-hidden="true" />
-                    {heroSaved ? 'Tersimpan' : 'Simpan'}
+                    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <path
+                        d="M16.5 2 7 12l9.5 10"
+                        stroke="currentColor"
+                        strokeWidth="3"
+                        strokeLinecap="square"
+                        strokeLinejoin="miter"
+                      />
+                    </svg>
                   </button>
-                </div>
-              </div>
+                  <button
+                    type="button"
+                    className="home-hero-arrow is-next"
+                    aria-label="Rekomendasi berikutnya"
+                    onClick={() => setHeroIndex(index => (index + 1) % heroCount)}
+                  >
+                    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <path
+                        d="M7.5 2 17 12l-9.5 10"
+                        stroke="currentColor"
+                        strokeWidth="3"
+                        strokeLinecap="square"
+                        strokeLinejoin="miter"
+                      />
+                    </svg>
+                  </button>
+                  <div className="home-hero-dots" role="group" aria-label="Pilih rekomendasi">
+                    {heroSlides.map((manga, index) => (
+                      <button
+                        key={manga.slug}
+                        type="button"
+                        className={`home-hero-dot${index === safeHeroIndex ? ' is-active' : ''}`}
+                        aria-label={`Rekomendasi ${index + 1}: ${manga.title}`}
+                        aria-current={index === safeHeroIndex ? 'true' : undefined}
+                        onClick={() => setHeroIndex(index)}
+                      />
+                    ))}
+                  </div>
+                  <p className="sr-only" aria-live="polite">
+                    Rekomendasi {safeHeroIndex + 1} dari {heroCount}: {activeHero.title}
+                  </p>
+                </>
+              )}
             </>
           ) : (
             <div className="home-hero-skeleton" aria-hidden="true">
@@ -989,6 +1117,7 @@ export default function Home() {
             </div>
           )}
         </section>
+        )
       )}
 
       {/* Search moved to Navbar */}
@@ -1030,7 +1159,6 @@ export default function Home() {
 
       {results.length === 0 && !loading && !error && (query || tipe || genre) && (
         <div className="search-empty">
-          <MascotArt />
           <p className="kicker">Nol hasil</p>
           <h3>Tidak ada judul yang cocok.</h3>
           <p>
@@ -1095,7 +1223,6 @@ export default function Home() {
                 return (
                   <div className="w-full">
                     <div className="search-empty">
-                      <MascotArt />
                       <p className="kicker">Masih kosong</p>
                       <h3>Belum ada judul tersimpan.</h3>
                       <p>Simpan komik favoritmu lewat tombol Simpan di halaman detail.</p>
@@ -1116,7 +1243,6 @@ export default function Home() {
               if (libraryTab === 'histori') {
                 return (
                   <div className="search-empty">
-                    <MascotArt />
                     <p className="kicker">Masih kosong</p>
                     <h3>Belum ada riwayat.</h3>
                     <p>Komik yang sudah kamu baca akan otomatis muncul di sini.</p>
@@ -1126,7 +1252,6 @@ export default function Home() {
               if (libraryTab === 'lanjut') {
                 return (
                   <div className="search-empty">
-                    <MascotArt />
                     <p className="kicker">Belum ada bacaan</p>
                     <h3>Tidak ada yang perlu dilanjutkan.</h3>
                     <p>Mulai baca komik, lalu kembali ke sini untuk melanjutkan dari chapter terakhir.</p>

@@ -7,6 +7,7 @@ import { isLocalServer, isNativeShell } from './lib/mobileApp';
 import { readHomeCache } from './lib/homeCache';
 
 import AgeGate from './components/AgeGate';
+import ReaderLoadingSkeleton from './components/ReaderLoadingSkeleton';
 
 // Lazy load pages agar tidak berat di HP saat pertama kali buka
 const Home = lazy(() => import('./pages/Home'));
@@ -19,10 +20,27 @@ const Downloads = lazy(() => import('./pages/Downloads'));
 const DownloadApp = lazy(() => import('./pages/DownloadApp'));
 
 const PageLoader = () => (
-  <div className="page-loader">
-    <p className="kicker">Omnitoon</p>
-    <p>Menyiapkan rak baca...</p>
-  </div>
+  <main className="page-skeleton" aria-busy="true">
+    <span className="sr-only">Memuat halaman</span>
+    <div aria-hidden="true">
+      <div className="page-skeleton-hero skeleton-shimmer" />
+      <div className="page-skeleton-section">
+        <div className="page-skeleton-head">
+          <span className="skeleton-shimmer" />
+          <span className="skeleton-shimmer" />
+        </div>
+        <div className="page-skeleton-grid">
+          {Array.from({ length: 6 }, (_, index) => (
+            <div className="page-skeleton-card" key={index}>
+              <div className="page-skeleton-cover skeleton-shimmer" />
+              <span className="skeleton-shimmer" />
+              <span className="skeleton-shimmer" />
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  </main>
 );
 
 // Rail state lives here so expanding or collapsing it never re-renders the
@@ -173,6 +191,9 @@ export default function App() {
   const isReaderPage = location.pathname.startsWith('/read/');
   const isDownloadPage = location.pathname === '/download';
   const isBarePage = isReaderPage || isDownloadPage;
+  const readerSlug = isReaderPage
+    ? decodeURIComponent(location.pathname.split('/')[2] || '')
+    : '';
 
   const [homeCache, setHomeCache] = useState(() => readHomeCache());
   const [detailCache, setDetailCache] = useState({});
@@ -185,7 +206,7 @@ export default function App() {
         <DeepLinkBridge />
         <GlobalShortcuts />
         {!isBarePage && <RailChrome />}
-        <Suspense fallback={<PageLoader />}>
+        <Suspense fallback={isReaderPage ? <ReaderLoadingSkeleton slug={readerSlug} /> : <PageLoader />}>
           <Routes>
             <Route path="/" element={<Home />} />
             <Route path="/pustaka" element={<Home />} />

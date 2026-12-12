@@ -3,7 +3,6 @@ import { Link, Navigate } from 'react-router-dom';
 import MangaCard from '../components/MangaCard';
 import { readRecommendationCache } from '../lib/recommendations';
 import { readHomeCache } from '../lib/homeCache';
-import MascotArt from '../components/MascotArt';
 
 export default function Bookmark() {
   if (window.innerWidth < 768) {
@@ -109,7 +108,6 @@ function BookmarkDesktop() {
 
       {list.length === 0 && tab === 'bookmark' ? (
         <section className="bookmark-empty" aria-labelledby="bookmark-empty-title">
-          <MascotArt />
           <p className="kicker">Masih kosong</p>
           <h2 id="bookmark-empty-title">Belum ada judul yang disimpan.</h2>
           <p>
@@ -135,7 +133,6 @@ function BookmarkDesktop() {
         </section>
       ) : list.length === 0 ? (
         <section className="bookmark-empty">
-          <MascotArt />
           <p className="kicker">Masih kosong</p>
           <h2>{tab === 'histori' ? 'Belum ada riwayat.' : 'Tidak ada yang perlu dilanjutkan.'}</h2>
           <p>

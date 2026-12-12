@@ -37,7 +37,7 @@
 | | Fitur | Keterangan |
 |:---:|---|---|
 | 📚 | **Satu rak, banyak sumber** | Katalog Komiku, Wurmz, dan CGBUM dalam satu antarmuka. |
-| 📖 | **Reader yang nyaman** | Mode baca vertikal, riwayat chapter, dan bookmark tersimpan lokal. |
+| 📖 | **Reader yang nyaman** | Mode baca vertikal, riwayat chapter, dan bookmark tersimpan lokal. Di akhir chapter ada batas dengan meter gulir; chapter berikutnya baru dimuat setelah batas itu ditarik dan dilepas. |
 | 📥 | **Baca tanpa internet** | Di aplikasi, chapter offline ditandai centang, unduhan massal berjalan berurutan dengan progres halaman, dan simpan manual diprioritaskan. Di browser, tombol unduh langsung menghasilkan PDF. |
 | 🖼️ | **Proxy gambar** | Cover dan halaman dimuat lewat backend sendiri agar tidak kena hotlink. |
 | ⚡ | **Backend Rust** | Server lokal ringan, cepat, dan tidak butuh server terpisah. |

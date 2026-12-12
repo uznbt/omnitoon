@@ -32,6 +32,7 @@ pub const ALLOWED_IMAGE_HOST_SUFFIXES: &[&str] = &[
     "komiku.co.id",
     "komiku.id",
     "komiku.to",
+    "mangaku.top",
     "cgb.my.id",
     "wurmz.net",
     "voratoon.com",

@@ -1525,14 +1525,7 @@ button:disabled { cursor: not-allowed; }
 }
 .search-empty .btn-text { margin-top: 0.9rem; }
 
-.mascot-art {
-  display: block;
-  width: 152px;
-  height: auto;
-  margin-bottom: 1.1rem;
-}
 @media (max-width: 640px) {
-  .mascot-art { width: 196px; }
   .search-empty,
   .bookmark-empty {
     display: flex;
@@ -1541,11 +1534,6 @@ button:disabled { cursor: not-allowed; }
     padding-top: 2.1rem;
     padding-bottom: 1.8rem;
     text-align: center;
-  }
-  .search-empty > .mascot-art,
-  .bookmark-empty > .mascot-art {
-    order: -1;
-    margin: 0 0 1.15rem;
   }
   .search-empty p:not(.kicker),
   .bookmark-empty > p:not(.kicker) { margin-inline: auto; }
@@ -1649,38 +1637,9 @@ button:disabled { cursor: not-allowed; }
 
 /* ---------- 404 ---------- */
 .notfound-page {
-  width: min(1040px, 100%);
+  width: min(760px, 100%);
   margin: 0 auto;
   padding: 3.5rem 1.25rem 5rem;
-  display: grid;
-  gap: 2.5rem;
-}
-.notfound-main { min-width: 0; }
-.notfound-head {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 1rem;
-}
-.notfound-art { margin: 0; }
-.notfound-art img {
-  display: block;
-  width: 100%;
-  height: auto;
-  margin: 0;
-}
-.notfound-art--inline { flex: none; width: 148px; }
-.notfound-art--side { display: none; }
-@media (min-width: 900px) {
-  .notfound-page {
-    padding: 5rem 1.25rem;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 0.82fr);
-    align-items: center;
-    gap: 3.5rem;
-  }
-  .notfound-head { display: block; }
-  .notfound-art--inline { display: none; }
-  .notfound-art--side { display: block; width: 100%; }
 }
 .notfound-code {
   margin-top: 1.2rem;
@@ -1717,30 +1676,85 @@ button:disabled { cursor: not-allowed; }
 .reader-main .bg-slate-800 { background: var(--ui-surface) !important; }
 .reader-main .bg-slate-900\/95 { background: color-mix(in srgb, var(--ui-bg) 96%, transparent) !important; }
 
-/* ---------- Page loader ---------- */
-.page-loader {
-  display: flex;
-  min-height: 50vh;
+/* ---------- Page skeleton ---------- */
+.page-skeleton {
   width: 100%;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  color: var(--ui-muted);
-  font-size: 0.8rem;
+  max-width: 1180px;
+  flex: 1;
+  margin: 0 auto;
+  padding: 2rem 1rem;
 }
-.page-loader::after {
-  content: "";
-  width: 5rem;
-  height: 2px;
-  margin-top: 0.4rem;
-  background: var(--ui-accent);
-  transform-origin: left;
-  animation: loader-line 1.2s ease-in-out infinite;
+
+.page-skeleton-hero {
+  height: 340px;
+  border-radius: var(--ui-radius-xl);
 }
-@keyframes loader-line {
-  0%, 100% { transform: scaleX(0.25); opacity: 0.4; }
-  50% { transform: scaleX(1); opacity: 1; }
+
+.page-skeleton-section { margin-top: 1.9rem; }
+
+.page-skeleton-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.page-skeleton-head span {
+  display: block;
+  width: 4.5rem;
+  height: 0.8rem;
+  border-radius: 3px;
+}
+
+.page-skeleton-head span:first-child {
+  width: min(12rem, 55%);
+  height: 1.4rem;
+}
+
+.page-skeleton-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem 0.6rem;
+  margin-top: 1rem;
+}
+
+.page-skeleton-cover {
+  aspect-ratio: 2 / 3;
+  border-radius: var(--ui-radius-sm);
+}
+
+.page-skeleton-card > span {
+  display: block;
+  width: 100%;
+  height: 0.55rem;
+  margin-top: 0.5rem;
+  border-radius: 2px;
+}
+
+.page-skeleton-card > span + span {
+  width: 55%;
+  margin-top: 0.35rem;
+}
+
+@media (min-width: 640px) {
+  .page-skeleton { padding-inline: 1.5rem; }
+}
+
+@media (min-width: 768px) {
+  .page-skeleton { padding-block: 3rem; }
+  .page-skeleton-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 1.25rem 0.9rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .page-skeleton { max-width: 1320px; }
+  .page-skeleton-hero { height: 400px; }
+}
+
+@media (max-width: 639px) {
+  .page-skeleton-hero { height: 300px; }
 }
 
 /* CJK fallback for titles that include Japanese/Korean glyphs. */
@@ -3258,6 +3272,11 @@ html.reader-zoomed {
   overscroll-behavior-x: contain;
 }
 
+/* Tarikan di batas chapter ditangani reader sendiri. */
+html.reader-pullable {
+  overscroll-behavior-y: none;
+}
+
 html.reader-zoomed body {
   overflow-x: visible;
 }
@@ -3337,17 +3356,109 @@ html.reader-zoomed .reader-stage {
   padding: 3rem 1rem 4rem;
 }
 
-.reader-loading-next {
+.reader-gate {
+  position: relative;
+  display: flex;
+  width: 100%;
+  min-height: 52vh;
+  min-height: 52lvh;
+  align-items: flex-start;
+  justify-content: center;
+  border-top: 1px solid var(--ui-line);
+  background:
+    radial-gradient(circle at 50% 12%, color-mix(in srgb, var(--ui-accent) 8%, transparent), transparent 45%),
+    var(--ui-bg);
+  padding: 2.2rem 1.25rem max(2.5rem, env(safe-area-inset-bottom));
+  text-align: center;
+  overflow-anchor: none;
+}
+
+/* The boundary is part of the reading flow: it scrolls away with the pages
+   instead of pinning the viewport while the meter fills. */
+.reader-gate-inner {
+  display: flex;
+  width: min(34rem, 100%);
+  flex-direction: column;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.5rem 0 0;
+}
+
+.reader-gate-copy {
+  margin: 0.25rem auto 0;
+  max-width: 42ch;
+  color: var(--ui-muted);
+  font-size: 0.78rem;
+  line-height: 1.65;
+}
+
+.reader-gate-copy strong {
+  color: var(--ui-text);
+  font-weight: 700;
+}
+
+.reader-gate-meter {
+  width: min(18rem, 100%);
+  height: 0.4rem;
+  margin-top: 0.65rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--ui-line);
+}
+
+.reader-gate-meter span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--ui-accent);
+  transition: width 0.14s linear;
+}
+
+.reader-gate-status {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 0.6rem;
-  padding: 1.4rem;
+  gap: 0.4rem;
+  margin: 0;
   color: var(--ui-muted);
-  font-size: 0.74rem;
-  font-weight: 700;
+  font-size: 0.65rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
-.reader-loading-next svg { width: 1rem; height: 1rem; }
+
+.reader-gate-status svg { width: 0.95rem; height: 0.95rem; }
+.reader-gate-status .lucide-chevron-up { animation: reader-gate-nudge 1.6s ease-in-out infinite; }
+.reader-gate-status.is-error { color: var(--ui-danger); }
+
+/* Tarikan sudah melewati ambang: tinggal dilepas. */
+.reader-gate.is-ready {
+  border-top-color: color-mix(in srgb, var(--ui-accent) 55%, var(--ui-line));
+}
+
+.reader-gate.is-ready .reader-gate-meter span {
+  box-shadow: 0 0 14px color-mix(in srgb, var(--ui-accent) 55%, transparent);
+}
+
+.reader-gate.is-ready .reader-gate-status {
+  color: var(--ui-accent);
+}
+
+@keyframes reader-gate-nudge {
+  0%, 100% { transform: translateY(2px); }
+  50% { transform: translateY(-2px); }
+}
+
+.reader-gate-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.reader-gate-actions .btn-primary,
+.reader-gate-actions .btn-secondary { min-height: 2.45rem; font-size: 0.7rem; }
 
 .reader-end {
   border-top: 1px solid var(--ui-line);
@@ -3405,8 +3516,76 @@ html.reader-zoomed .reader-stage {
 
 .reader-state p { max-width: 52ch; line-height: 1.65; }
 .reader-state.is-error .kicker { color: var(--ui-danger); }
-.reader-spinner { width: 1.4rem; height: 1.4rem; animation: spin 1s linear infinite; color: var(--ui-accent); }
 .reader-state-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; margin-top: 0.6rem; }
+
+/* ---------- Reader loading skeleton ---------- */
+.reader-loading-top {
+  display: flex;
+  width: min(1180px, 100%);
+  min-height: 3.9rem;
+  flex: 0 0 auto;
+  margin: 0 auto;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.6rem 1.25rem;
+}
+
+.reader-loading-back {
+  display: inline-flex;
+  width: 2.5rem;
+  height: 2.5rem;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-surface);
+  color: var(--ui-text);
+}
+
+.reader-loading-back:hover {
+  border-color: var(--ui-accent);
+  color: var(--ui-accent);
+}
+
+.reader-loading-back svg { width: 1.05rem; height: 1.05rem; }
+
+.reader-loading-meta {
+  display: flex;
+  max-width: 28rem;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.reader-loading-meta span {
+  display: block;
+  width: 8rem;
+  height: 0.6rem;
+  border-radius: 2px;
+}
+
+.reader-loading-meta span:last-child {
+  width: min(22rem, 72%);
+  height: 1rem;
+}
+
+.reader-loading-pages {
+  display: flex;
+  width: min(820px, 100%);
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0 auto;
+  padding-bottom: 3rem;
+}
+
+.reader-loading-page {
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  border-radius: 2px;
+}
 
 .reader-sheet-overlay {
   position: fixed;
@@ -3581,6 +3760,11 @@ html.reader-zoomed .reader-stage {
   .reader-end-actions { flex-direction: column; }
   .reader-end-actions .btn-primary,
   .reader-end-actions .btn-secondary { width: 100%; }
+  .reader-gate { min-height: 52vh; min-height: 52lvh; padding: 1.7rem 1rem max(2.5rem, env(safe-area-inset-bottom)); }
+  .reader-gate-inner { padding: 0; }
+  .reader-gate-actions { flex-direction: column; width: 100%; }
+  .reader-gate-actions .btn-primary,
+  .reader-gate-actions .btn-secondary { width: 100%; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -3589,6 +3773,8 @@ html.reader-zoomed .reader-stage {
   .reader-mobile-bottom,
   .reader-sheet,
   .reader-sheet-overlay { transition: none; }
+  .reader-gate-meter span { transition: none; }
+  .reader-gate-status .lucide-chevron-up { animation: none; }
 }
 
 /* ── Desktop side rail ────────────────────────────────────────────── */
@@ -3640,17 +3826,11 @@ html.reader-zoomed .reader-stage {
   html.rail-collapsed .rail-link {
     justify-content: center;
     gap: 0;
-    min-height: 2.75rem;
     padding-left: 0;
     padding-right: 0;
   }
 
-  html.rail-collapsed .rail-link > span:not(.rail-flag) { display: none; }
-
-  html.rail-collapsed .rail-link svg {
-    width: 1.25rem;
-    height: 1.25rem;
-  }
+  html.rail-collapsed .rail-link > span:not(.rail-icon) { display: none; }
 }
 
 .rail-label {
@@ -3681,7 +3861,7 @@ html.reader-zoomed .reader-stage {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 0.7rem;
+  gap: 0.65rem;
   min-height: 2.5rem;
   padding: 0.45rem 0.7rem;
   border-radius: var(--ui-radius-sm);
@@ -3693,9 +3873,50 @@ html.reader-zoomed .reader-stage {
   transition: background-color 0.15s ease, color 0.15s ease;
 }
 
-.rail-link svg {
-  width: 1.1rem;
-  height: 1.1rem;
+/* The diamond is a state marker, not a badge: a faint outline keeps the
+   rhythm, then the face fills in when the row is hovered or current. */
+.rail-icon {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  flex: 0 0 auto;
+}
+
+.rail-icon::before {
+  content: "";
+  position: absolute;
+  inset: 0.13rem;
+  border-radius: 2px;
+  background: transparent;
+  transform: rotate(45deg);
+  transition: background-color 0.15s ease;
+}
+
+/* The border rides above the artwork, so a flag that fills the face still
+   keeps a crisp diamond around it. */
+.rail-icon::after {
+  content: "";
+  position: absolute;
+  inset: 0.13rem;
+  z-index: 2;
+  border: 1px solid color-mix(in srgb, var(--ui-text) 18%, transparent);
+  border-radius: 2px;
+  transform: rotate(45deg);
+  pointer-events: none;
+  transition: border-color 0.15s ease;
+}
+
+.rail-icon > svg {
+  position: relative;
+  z-index: 1;
+}
+
+.rail-icon svg {
+  width: 1.05rem;
+  height: 1.05rem;
   flex-shrink: 0;
   stroke-width: 1.8;
 }
@@ -3703,6 +3924,14 @@ html.reader-zoomed .reader-stage {
 .rail-link:hover {
   background: var(--ui-surface-raised);
   color: var(--ui-text);
+}
+
+.rail-link:hover .rail-icon::before {
+  background: var(--ui-accent-soft);
+}
+
+.rail-link:hover .rail-icon::after {
+  border-color: color-mix(in srgb, var(--ui-accent) 45%, var(--ui-line));
 }
 
 .rail-link:focus-visible {
@@ -3726,33 +3955,28 @@ html.reader-zoomed .reader-stage {
   background: var(--ui-accent);
 }
 
-.rail-link.is-active svg { color: var(--ui-accent); }
-
-.rail-link .rail-flag {
-  width: 1.35rem;
-  min-width: 1.35rem;
-  height: 0.9rem;
-  border: 1px solid var(--ui-line);
-  border-radius: 2px;
-  background: transparent;
+.rail-link.is-active .rail-icon::before {
+  background: var(--ui-accent);
 }
 
-.rail-link .rail-flag img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
+.rail-link.is-active .rail-icon::after {
+  border-color: var(--ui-accent);
 }
 
-html.rail-collapsed .rail-link .rail-flag {
-  width: 1.25rem;
-  min-width: 1.25rem;
-  height: 0.83rem;
+.rail-link.is-active .rail-icon svg { color: #fff; }
+
+/* Custom origin marks are drawn as diamonds, so they can fill the frame
+   without being cropped from a rectangular flag. The frame moves just
+   outside the artwork, so the outline stays visible with no gap. */
+.rail-icon-flag::after {
+  inset: 0.1rem;
+  border-radius: 0;
 }
 
-html.rail-collapsed .rail-link .rail-flag img {
-  width: 100%;
-  height: 100%;
+.rail-icon > .rail-origin-icon {
+  width: 2.13rem;
+  height: 2.13rem;
+  flex-shrink: 0;
 }
 
 /* The native title tooltip overlaps the expanded rail. Keep a small custom

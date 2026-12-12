@@ -767,7 +767,13 @@ pub fn read_chapter_pages(url: &str) -> Option<(String, Vec<String>)> {
         .optional()
         .ok()?;
     let (title, pages) = row?;
-    Some((title, serde_json::from_str(&pages).unwrap_or_default()))
+    let pages: Vec<String> = serde_json::from_str(&pages).unwrap_or_default();
+    // Older builds cached empty page lists when the upstream markup changed.
+    // Treat those rows as a miss so the parser gets another chance.
+    if pages.is_empty() {
+        return None;
+    }
+    Some((title, pages))
 }
 
 pub fn write_chapter_pages(url: &str, title: &str, pages: &[String]) -> Result<(), String> {

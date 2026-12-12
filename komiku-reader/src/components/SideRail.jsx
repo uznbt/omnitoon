@@ -7,7 +7,7 @@ import {
   Search,
   Settings,
 } from 'lucide-react';
-import OriginFlag from './OriginFlag';
+import RailOriginIcon from './RailOriginIcon';
 import { supportsOfflineDownloads } from '../lib/mobileApp';
 
 const PRIMARY = [
@@ -67,7 +67,9 @@ export default function SideRail() {
               aria-label={item.label}
               data-label={item.label}
             >
-              <Icon aria-hidden="true" />
+              <span className="rail-icon" aria-hidden="true">
+                <Icon />
+              </span>
               <span>{item.label}</span>
             </Link>
           );
@@ -88,11 +90,12 @@ export default function SideRail() {
               aria-label={item.label}
               data-label={item.label}
             >
-              {item.flag ? (
-                <OriginFlag type={item.flag} className="rail-flag" decorative />
-              ) : (
-                <Icon aria-hidden="true" />
-              )}
+              <span
+                className={`rail-icon${item.flag ? ' rail-icon-flag' : ''}`}
+                aria-hidden="true"
+              >
+                {item.flag ? <RailOriginIcon type={item.flag} /> : <Icon />}
+              </span>
               <span>{item.label}</span>
             </Link>
           );

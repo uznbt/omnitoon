@@ -1,6 +1,6 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { Fragment, useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Loader2, Maximize, Minimize, ChevronLeft, ChevronRight, Download, CheckCircle2, Clock, TriangleAlert, MoreVertical, X, Play, Pause, ExternalLink } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Loader2, Maximize, Minimize, ChevronLeft, ChevronRight, ChevronUp, Download, CheckCircle2, Clock, TriangleAlert, MoreVertical, X, Play, Pause, ExternalLink } from 'lucide-react';
 import { sourceFor } from '../lib/format';
 import { markChapterRead } from '../lib/readChapters';
 import {
@@ -14,9 +14,18 @@ import {
 import { readReaderPosition, saveReaderPosition, readPageSizes, savePageSizes, clearReaderPosition } from '../lib/readerScroll';
 import { useReaderBack } from '../lib/navigation';
 import { supportsOfflineDownloads } from '../lib/mobileApp';
+import ReaderLoadingSkeleton from '../components/ReaderLoadingSkeleton';
 
 const AUTO_SCROLL_SPEEDS = [30, 45, 60, 90, 120];
 const AUTO_SCROLL_LABELS = ['0.5x', '0.75x', '1x', '1.5x', '2x'];
+
+// Batas chapter mengisi 80% meter saat baru terlihat penuh. 20% sisanya
+// berasal dari tarikan elastis di dasar halaman, jadi chapter berikutnya
+// tidak pernah terbuka hanya karena gulungan biasa sampai habis.
+const GATE_REVEAL_PERCENT = 80;
+const GATE_PULL_MAX = 180;
+const GATE_PULL_THRESHOLD = 120;
+const GATE_PULL_HOLD_MS = 320;
 
 const historyUrl = (url) => {
   let short = String(url || '');
@@ -57,6 +66,9 @@ export default function Reader() {
   const [activeChapter, setActiveChapter] = useState(null); // { url, title }
   const [loading, setLoading] = useState(true);
   const [loadingNext, setLoadingNext] = useState(false);
+  const [nextLoadError, setNextLoadError] = useState('');
+  const [gatePercent, setGatePercent] = useState(0);
+  const [gateAtBottom, setGateAtBottom] = useState(false);
   const [error, setError] = useState(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
@@ -71,7 +83,15 @@ export default function Reader() {
     const saved = parseInt(localStorage.getItem('komiku_autoscroll_speed') || '2', 10);
     return Number.isInteger(saved) && saved >= 0 && saved < AUTO_SCROLL_SPEEDS.length ? saved : 2;
   });
-  const observerTarget = useRef(null);
+  const gateRef = useRef(null);
+  const gateBasePercentRef = useRef(0);
+  const gatePullRef = useRef(0);
+  const gateSpringRafRef = useRef(0);
+  const gateSettleRafRef = useRef(0);
+  const gateReleaseTimerRef = useRef(null);
+  const gateCommittingRef = useRef(false);
+  const gateCommitCountRef = useRef(0);
+  const isAutoScrollingRef = useRef(false);
   const wakeLockRef = useRef(null);
   const videoRef = useRef(null);
   const stageRef = useRef(null);
@@ -153,6 +173,24 @@ export default function Reader() {
   }
   const prevChapter = currentChapterIndex > 0 ? mangaChapters[currentChapterIndex - 1] : null;
   const nextChapter = currentChapterIndex >= 0 && currentChapterIndex < mangaChapters.length - 1 ? mangaChapters[currentChapterIndex + 1] : null;
+
+  // The gate at the bottom belongs to the last chapter already rendered. It
+  // uses last-loaded state, not the chapter currently under the viewport, so
+  // the title and progress never lag behind while scrolling through the gate.
+  const lastLoadedChapter = loadedChapters[loadedChapters.length - 1] || null;
+  let lastLoadedIndex = -1;
+  if (mangaChapters.length > 0 && lastLoadedChapter) {
+    const lastUrl = lastLoadedChapter.url;
+    lastLoadedIndex = mangaChapters.findIndex(
+      (c) => normalizeUrl(c.url) === normalizeUrl(lastUrl)
+        || normalizeUrl(decodeURIComponent(lastUrl)) === normalizeUrl(c.url)
+    );
+  }
+  const gatePrevChapter = lastLoadedIndex > 0 ? mangaChapters[lastLoadedIndex - 1] : null;
+  const gateNextChapter = lastLoadedIndex >= 0 && lastLoadedIndex < mangaChapters.length - 1
+    ? mangaChapters[lastLoadedIndex + 1]
+    : null;
+  const gateChapterTitle = lastLoadedChapter?.title || 'Chapter';
 
   // Keep the next few chapters ready offline when the reader advances. The
   // queue dedupes by URL, so repeated renders never enqueue the same chapter.
@@ -473,9 +511,18 @@ export default function Reader() {
         window.scrollBy(0, pixels);
       }
 
+      // Auto-scroll berhenti tepat di dasar halaman supaya batas chapter
+      // terbuka penuh dan bisa ditarik. Chapter berikutnya tetap baru
+      // terbuka kalau pembaca sendiri menarik dan melepasnya.
       const atBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
-      if (atBottom && !loadingNext && mangaChapters.length > 0 && !nextChapter) {
+      if (atBottom) {
+        // Snap ke dasar supaya gate langsung terbaca "tarik layar" dan
+        // tarikan pertama tidak cuma menghabiskan sisa beberapa piksel.
+        window.scrollTo(0, document.documentElement.scrollHeight);
+        // Lepas kunci tarikan segera, tanpa menunggu effect sinkronisasi.
+        isAutoScrollingRef.current = false;
         setIsAutoScrolling(false);
+        setShowNav(true);
         return;
       }
 
@@ -486,7 +533,7 @@ export default function Reader() {
     return () => {
       if (frameId !== null) window.cancelAnimationFrame(frameId);
     };
-  }, [isAutoScrolling, autoScrollSpeedIndex, loadingNext, nextChapter, mangaChapters.length]);
+  }, [isAutoScrolling, autoScrollSpeedIndex]);
 
   // Pause auto-scroll when the reader is dragged or wheeled manually
   useEffect(() => {
@@ -820,7 +867,7 @@ export default function Reader() {
 
   // 3. Load the next chapter
   const loadNextChapter = useCallback(async () => {
-    if (!mangaChapters.length || !loadedChapters.length || loadingNext) return;
+    if (!mangaChapters.length || !loadedChapters.length || loadingNext) return false;
 
     // Find the current last loaded chapter in the mangaChapters list
     const lastLoadedUrl = loadedChapters[loadedChapters.length - 1].url;
@@ -836,38 +883,360 @@ export default function Reader() {
       setLoadingNext(true);
       try {
         const data = await fetchChapterData(nextChapterUrl);
+        setNextLoadError('');
         setLoadedChapters(prev => {
           return [...prev, data];
         });
+        return true;
       } catch (err) {
         console.error("Gagal memuat chapter selanjutnya:", err);
+        setNextLoadError(
+          'Gagal memuat chapter berikutnya. Tarik layar ke atas lagi untuk mencoba.'
+        );
+        return false;
       } finally {
         setLoadingNext(false);
       }
     }
+    return false;
   }, [mangaChapters, loadedChapters, loadingNext]);
 
-  // 4. Intersection Observer for Infinite Scroll
   useEffect(() => {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries[0].isIntersecting) {
-          loadNextChapter();
-        }
-      },
-      { rootMargin: '200px' }
-    );
+    isAutoScrollingRef.current = isAutoScrolling;
+  }, [isAutoScrolling]);
 
-    if (observerTarget.current) {
-      observer.observe(observerTarget.current);
+  // Browser tidak boleh mengambil alih tarikan di dasar chapter sebagai
+  // pull-to-refresh atau overscroll bounce.
+  useEffect(() => {
+    document.documentElement.classList.toggle('reader-pullable', !!gateNextChapter);
+    return () => document.documentElement.classList.remove('reader-pullable');
+  }, [gateNextChapter]);
+
+  // Stage ikut tertarik, jadi jari/wheel terasa sedang menarik halaman.
+  // Meter hanya menambah 20% terakhir dari tarikan; 80% pertama mengikuti
+  // seberapa banyak batas chapter yang sudah masuk layar.
+  const applyGatePull = useCallback((value) => {
+    const pull = Math.min(GATE_PULL_MAX, Math.max(0, value));
+    gatePullRef.current = pull;
+    const stage = stageRef.current;
+    if (stage) {
+      stage.style.transform = pull > 0.5 ? `translate3d(0, ${-pull.toFixed(1)}px, 0)` : '';
+      stage.style.willChange = pull > 0.5 ? 'transform' : '';
     }
+    // Tarikan hanya bisa terjadi saat batas sudah terbuka penuh. Pakai
+    // 80% sebagai dasar supaya meter tidak tertinggal kalau event wheel
+    // datang sebelum rAF scroll sempat memperbarui progres dasar.
+    const base = pull > 0.5
+      ? Math.max(gateBasePercentRef.current, GATE_REVEAL_PERCENT)
+      : gateBasePercentRef.current;
+    const percent = Math.min(
+      100,
+      Math.round(base + (pull / GATE_PULL_THRESHOLD) * (100 - GATE_REVEAL_PERCENT))
+    );
+    setGatePercent(percent);
+  }, []);
 
-    return () => {
-      if (observerTarget.current) {
-        observer.unobserve(observerTarget.current);
+  // Lepas sebelum ambang: kembali ke posisi semula, bukan cuma berhenti di
+  // tengah tarikan.
+  const springGatePull = useCallback((duration = 280) => {
+    window.cancelAnimationFrame(gateSpringRafRef.current);
+    const from = gatePullRef.current;
+    if (from <= 0.5) {
+      applyGatePull(0);
+      return;
+    }
+    const startedAt = performance.now();
+    const step = (now) => {
+      const progress = Math.min(1, (now - startedAt) / duration);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      applyGatePull(from * (1 - eased));
+      if (progress < 1) {
+        gateSpringRafRef.current = window.requestAnimationFrame(step);
+      } else {
+        gateSpringRafRef.current = 0;
       }
     };
-  }, [loadNextChapter]);
+    gateSpringRafRef.current = window.requestAnimationFrame(step);
+  }, [applyGatePull]);
+
+  // Tarikan yang berhasil tidak boleh "mental" balik. Transform dilepas sambil
+  // scroll ikut maju dengan jarak yang sama, jadi isi layar tetap diam dan
+  // chapter baru menyambung tepat di bawah batas.
+  const settleGatePull = useCallback(() => {
+    window.cancelAnimationFrame(gateSpringRafRef.current);
+    gateSpringRafRef.current = 0;
+    const from = gatePullRef.current;
+    if (from <= 0.5) {
+      gatePullRef.current = 0;
+      setGatePercent(0);
+      return;
+    }
+    const startScroll = window.scrollY;
+    const startedAt = performance.now();
+    const step = (now) => {
+      const progress = Math.min(1, (now - startedAt) / 320);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      const pull = from * (1 - eased);
+      gatePullRef.current = pull;
+      const stage = stageRef.current;
+      if (stage) {
+        stage.style.transform = pull > 0.5 ? `translate3d(0, ${-pull.toFixed(1)}px, 0)` : '';
+        stage.style.willChange = pull > 0.5 ? 'transform' : '';
+      }
+      window.scrollTo(0, startScroll + from * eased);
+      if (progress < 1) {
+        gateSettleRafRef.current = window.requestAnimationFrame(step);
+      } else {
+        gateSettleRafRef.current = 0;
+        gatePullRef.current = 0;
+        setGatePercent(0);
+      }
+    };
+    gateSettleRafRef.current = window.requestAnimationFrame(step);
+  }, []);
+
+  useEffect(() => () => {
+    window.clearTimeout(gateReleaseTimerRef.current);
+    window.cancelAnimationFrame(gateSpringRafRef.current);
+    window.cancelAnimationFrame(gateSettleRafRef.current);
+    const stage = stageRef.current;
+    if (stage) {
+      stage.style.transform = '';
+      stage.style.willChange = '';
+    }
+  }, []);
+
+  const commitGate = useCallback(() => {
+    if (gateCommittingRef.current) return;
+    window.cancelAnimationFrame(gateSpringRafRef.current);
+    gateSpringRafRef.current = 0;
+    gateCommittingRef.current = true;
+    gateCommitCountRef.current = loadedChapters.length;
+    setGatePercent(100);
+    setNextLoadError('');
+    loadNextChapter().then((loaded) => {
+      if (!loaded) {
+        gateCommittingRef.current = false;
+        springGatePull();
+      }
+    });
+  }, [loadedChapters.length, loadNextChapter, springGatePull]);
+
+  // 4. Chapter gate. Batas tetap diam di alur halaman sampai pembaca menarik
+  // ekstra di dasar dokumen. Saat tarikan dilepas dan ambangnya lewat, baru
+  // chapter berikutnya dimuat.
+  useEffect(() => {
+    if (!gateNextChapter) {
+      gateBasePercentRef.current = 0;
+      gatePullRef.current = 0;
+      const stage = stageRef.current;
+      if (stage) {
+        stage.style.transform = '';
+        stage.style.willChange = '';
+      }
+      setGatePercent(0);
+      setGateAtBottom(false);
+      return undefined;
+    }
+
+    const stage = stageRef.current;
+    let updateFrame = 0;
+    let touchStartY = null;
+    let touchPulling = false;
+
+    const atPageBottom = () => (
+      window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2
+    );
+
+    const update = () => {
+      updateFrame = 0;
+      const node = gateRef.current;
+      if (!node) return;
+
+      const rect = node.getBoundingClientRect();
+      const viewport = Math.max(1, window.innerHeight);
+      const gateHeight = Math.max(1, rect.height);
+      // Saat stage sudah tertarik, rect.top ikut naik. Tambahkan kembali pull
+      // supaya progres dasar tidak menghitung tarikan dua kali.
+      const top = rect.top + gatePullRef.current;
+      const reveal = Math.min(1, Math.max(0, (viewport - top) / gateHeight));
+      const base = Math.round(reveal * GATE_REVEAL_PERCENT);
+      gateBasePercentRef.current = base;
+      const bottom = atPageBottom();
+      setGateAtBottom(bottom);
+
+      if (!gateCommittingRef.current) {
+        setGatePercent(Math.min(
+          100,
+          Math.round(
+            base + (gatePullRef.current / GATE_PULL_THRESHOLD) * (100 - GATE_REVEAL_PERCENT)
+          )
+        ));
+      }
+    };
+
+    const scheduleUpdate = () => {
+      if (!updateFrame) updateFrame = window.requestAnimationFrame(update);
+    };
+
+    const release = () => {
+      if (gateCommittingRef.current) return;
+      if (gatePullRef.current >= GATE_PULL_THRESHOLD) {
+        commitGate();
+      } else {
+        springGatePull();
+      }
+    };
+
+    const armRelease = () => {
+      window.clearTimeout(gateReleaseTimerRef.current);
+      gateReleaseTimerRef.current = window.setTimeout(() => {
+        gateReleaseTimerRef.current = null;
+        release();
+      }, GATE_PULL_HOLD_MS);
+    };
+
+    const onWheel = (event) => {
+      if (event.ctrlKey) return;
+      if (isAutoScrollingRef.current || gateCommittingRef.current) return;
+      const delta = event.deltaMode === 1 ? event.deltaY * 16 : event.deltaY;
+      if (!delta) return;
+
+      if (!atPageBottom()) {
+        if (gatePullRef.current > 0.5) springGatePull(160);
+        return;
+      }
+
+      if (delta > 0) {
+        // Gulungan habis, jadi wheel berikutnya dipakai sebagai tarikan.
+        event.preventDefault();
+        window.cancelAnimationFrame(gateSpringRafRef.current);
+        gateSpringRafRef.current = 0;
+        setNextLoadError((current) => (current ? '' : current));
+        const pull = gatePullRef.current;
+        const stepSize = Math.min(160, Math.abs(delta)) * 0.72;
+        const next = Math.min(
+          GATE_PULL_MAX,
+          pull + stepSize * (1 - Math.min(1, pull / GATE_PULL_MAX) * 0.75)
+        );
+        applyGatePull(next);
+        armRelease();
+      } else if (gatePullRef.current > 0.5) {
+        event.preventDefault();
+        applyGatePull(gatePullRef.current - Math.min(160, Math.abs(delta)) * 0.9);
+        armRelease();
+      }
+    };
+
+    const onTouchStart = (event) => {
+      if (event.touches.length !== 1) return;
+      touchPulling = false;
+      // Saat halaman diperbesar, satu jari dipakai untuk menggeser panel.
+      touchStartY = (
+        zoomRef.current <= 1.005
+        && !isAutoScrollingRef.current
+        && !gateCommittingRef.current
+        && atPageBottom()
+      ) ? event.touches[0].clientY : null;
+    };
+
+    const onTouchMove = (event) => {
+      if (touchStartY === null || event.touches.length !== 1) return;
+      if (zoomRef.current > 1.005 || gateCommittingRef.current || !atPageBottom()) {
+        touchStartY = null;
+        touchPulling = false;
+        return;
+      }
+
+      const dy = touchStartY - event.touches[0].clientY;
+      if (dy <= 0) {
+        if (touchPulling) {
+          event.preventDefault();
+          touchPulling = false;
+          applyGatePull(0);
+          armRelease();
+        }
+        return;
+      }
+
+      event.preventDefault();
+      window.cancelAnimationFrame(gateSpringRafRef.current);
+      gateSpringRafRef.current = 0;
+      setNextLoadError((current) => (current ? '' : current));
+      touchPulling = true;
+      applyGatePull(GATE_PULL_MAX * (1 - Math.exp(-dy / 220)));
+    };
+
+    const onTouchEnd = () => {
+      if (touchStartY === null) return;
+      touchStartY = null;
+      if (!touchPulling) return;
+      touchPulling = false;
+      release();
+    };
+
+    const onScroll = () => {
+      if (gateCommittingRef.current) return;
+      // Scrollbar atau tombol keyboard yang membawa pembaca naik juga
+      // membatalkan tarikan, bukan meninggalkan halaman dalam posisi ketarik.
+      if (!atPageBottom() && gatePullRef.current > 0.5) {
+        springGatePull(160);
+      }
+      scheduleUpdate();
+    };
+
+    const onResize = () => {
+      scheduleUpdate();
+    };
+
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onResize);
+    window.addEventListener('wheel', onWheel, { passive: false });
+    if (stage) {
+      stage.addEventListener('touchstart', onTouchStart, { passive: true });
+      stage.addEventListener('touchmove', onTouchMove, { passive: false });
+      stage.addEventListener('touchend', onTouchEnd, { passive: true });
+      stage.addEventListener('touchcancel', onTouchEnd, { passive: true });
+    }
+    update();
+
+    return () => {
+      if (updateFrame) window.cancelAnimationFrame(updateFrame);
+      window.clearTimeout(gateReleaseTimerRef.current);
+      gateReleaseTimerRef.current = null;
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('wheel', onWheel);
+      if (stage) {
+        stage.removeEventListener('touchstart', onTouchStart);
+        stage.removeEventListener('touchmove', onTouchMove);
+        stage.removeEventListener('touchend', onTouchEnd);
+        stage.removeEventListener('touchcancel', onTouchEnd);
+      }
+      if (!gateCommittingRef.current && !gateSettleRafRef.current && !gateSpringRafRef.current) {
+        gatePullRef.current = 0;
+        if (stage) {
+          stage.style.transform = '';
+          stage.style.willChange = '';
+        }
+      }
+    };
+  }, [gateNextChapter, loadNextChapter, commitGate, applyGatePull, springGatePull]);
+
+  // 4b. Chapter baru sudah masuk DOM: lepas tarikan sambil maju sedikit, jadi
+  // posisi layar tidak melompat ke atas chapter baru.
+  useEffect(() => {
+    if (!gateCommittingRef.current) return;
+    if (nextLoadError) {
+      gateCommittingRef.current = false;
+      springGatePull();
+      return;
+    }
+    if (loadedChapters.length > gateCommitCountRef.current) {
+      gateCommittingRef.current = false;
+      settleGatePull();
+    }
+  }, [loadedChapters.length, nextLoadError, settleGatePull, springGatePull]);
 
   // 5. Update URL on Scroll based on visible chapter
   useEffect(() => {
@@ -912,16 +1281,7 @@ export default function Reader() {
   )}`;
 
   if (loading) {
-    return (
-      <div className="reader-state">
-        <p className="kicker">Menyiapkan panel</p>
-        <Loader2 className="reader-spinner" aria-hidden="true" />
-        <p>Mengunduh gambar panel manga...</p>
-        <button type="button" onClick={goBackToDetail} className="btn-text">
-          Kembali ke detail
-        </button>
-      </div>
-    );
+    return <ReaderLoadingSkeleton slug={slug} />;
   }
 
   if (error || !loadedChapters.length) {
@@ -1393,89 +1753,181 @@ export default function Reader() {
           if (window.innerWidth < 768) setShowNav(prev => !prev);
         }}
       >
-        {loadedChapters.map((chapter, cIdx) => (
-          <section key={chapter.url} className="reader-chapter chapter-container" data-chapter-url={chapter.url}>
-            {cIdx > 0 && (
-              <div className="reader-chapter-sep">
-                <span aria-hidden="true" />
-                <div>
-                  <p className="kicker">
-                    Chapter baru
-                    {chapter.source === 'offline' && <span className="reader-offline-tag"> · Offline</span>}
-                  </p>
-                  <h2>{chapter.title}</h2>
-                </div>
-                <span aria-hidden="true" />
-              </div>
-            )}
+        {loadedChapters.map((chapter, cIdx) => {
+          const chapterIndex = mangaChapters.findIndex(
+            (c) => normalizeUrl(c.url) === normalizeUrl(chapter.url)
+              || normalizeUrl(decodeURIComponent(chapter.url)) === normalizeUrl(c.url)
+          );
+          const followingChapter = chapterIndex >= 0 && chapterIndex < mangaChapters.length - 1
+            ? mangaChapters[chapterIndex + 1]
+            : null;
+          const followingLabel = followingChapter
+            ? followingChapter.title || followingChapter.label || `Chapter ${followingChapter.num ?? ''}`.trim()
+            : '';
+          const isLastLoaded = cIdx === loadedChapters.length - 1;
 
-            <div className="reader-pages">
-              {chapter.pages.map((imgUrl, i) => {
-                const size = chapter.sizes?.[i];
-                return (
-                  <div
-                    key={`${chapter.url}-${i}`}
-                    className="reader-page"
-                    style={size ? { aspectRatio: `${size[0]} / ${size[1]}` } : undefined}
-                  >
-                    <span className="reader-page-loader" aria-hidden="true">
-                      <Loader2 className="animate-spin" />
-                    </span>
-                    <img
-                      src={imgUrl}
-                      alt={`Halaman ${i + 1}`}
-                      loading="lazy"
-                      decoding="async"
-                      referrerPolicy="no-referrer"
-                      onLoad={(event) => recordPageSize(chapter.url, i, event.currentTarget)}
-                      onError={(event) => {
-                        event.currentTarget.onerror = null;
-                        event.currentTarget.src = BROKEN_PAGE;
-                      }}
-                    />
+          return (
+            <Fragment key={chapter.url}>
+              <section className="reader-chapter chapter-container" data-chapter-url={chapter.url}>
+                {cIdx > 0 && (
+                  <div className="reader-chapter-sep">
+                    <span aria-hidden="true" />
+                    <div>
+                      <p className="kicker">
+                        Chapter baru
+                        {chapter.source === 'offline' && <span className="reader-offline-tag"> · Offline</span>}
+                      </p>
+                      <h2>{chapter.title}</h2>
+                    </div>
+                    <span aria-hidden="true" />
                   </div>
-                );
-              })}
-            </div>
-          </section>
-        ))}
+                )}
+
+                <div className="reader-pages">
+                  {chapter.pages.map((imgUrl, i) => {
+                    const size = chapter.sizes?.[i];
+                    return (
+                      <div
+                        key={`${chapter.url}-${i}`}
+                        className="reader-page"
+                        style={size ? { aspectRatio: `${size[0]} / ${size[1]}` } : undefined}
+                      >
+                        <span className="reader-page-loader" aria-hidden="true">
+                          <Loader2 className="animate-spin" />
+                        </span>
+                        <img
+                          src={imgUrl}
+                          alt={`Halaman ${i + 1}`}
+                          loading="lazy"
+                          decoding="async"
+                          referrerPolicy="no-referrer"
+                          onLoad={(event) => recordPageSize(chapter.url, i, event.currentTarget)}
+                          onError={(event) => {
+                            event.currentTarget.onerror = null;
+                            event.currentTarget.src = BROKEN_PAGE;
+                          }}
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+
+              {followingChapter && isLastLoaded && (
+                <section
+                  ref={gateRef}
+                  className={`reader-gate${gatePercent >= 100 && !nextLoadError ? ' is-ready' : ''}`}
+                  aria-label={`Batas ${chapter.title}`}
+                  onClick={(event) => event.stopPropagation()}
+                >
+                  <div className="reader-gate-inner">
+                    <p className="reader-gate-copy">
+                      {nextLoadError || (
+                        gatePercent >= 100 ? (
+                          <>
+                            Lepas untuk membuka{' '}
+                            <strong>{followingLabel || 'chapter berikutnya'}</strong>.
+                          </>
+                        ) : gateAtBottom ? (
+                          <>
+                            Tarik layar ke atas untuk membuka{' '}
+                            <strong>{followingLabel || 'chapter berikutnya'}</strong>.
+                            Lepas untuk membatalkan.
+                          </>
+                        ) : (
+                          <>
+                            Terus gulir untuk membuka{' '}
+                            <strong>{followingLabel || 'chapter berikutnya'}</strong>.
+                          </>
+                        )
+                      )}
+                    </p>
+                    <div
+                      className="reader-gate-meter"
+                      role="progressbar"
+                      aria-label={`Progres membuka ${followingLabel || 'chapter berikutnya'}`}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={gatePercent}
+                    >
+                      <span style={{ width: `${gatePercent}%` }} />
+                    </div>
+                    <p className={`reader-gate-status${nextLoadError ? ' is-error' : ''}`}>
+                      {nextLoadError ? (
+                        <TriangleAlert aria-hidden="true" />
+                      ) : loadingNext ? (
+                        <Loader2 className="animate-spin" aria-hidden="true" />
+                      ) : (
+                        <ChevronUp aria-hidden="true" />
+                      )}
+                      <span>
+                        {nextLoadError
+                          ? 'Gagal memuat · tarik lagi untuk mencoba'
+                          : loadingNext
+                            ? `Membuka ${followingLabel || 'chapter berikutnya'}...`
+                            : gatePercent >= 100
+                              ? 'Lepas untuk membuka'
+                              : gateAtBottom
+                                ? `${gatePercent}% · tarik layar ke atas`
+                                : `${gatePercent}% · terus gulir`}
+                      </span>
+                    </p>
+                    <div className="reader-gate-actions">
+                      {gatePrevChapter && (
+                        <button
+                          type="button"
+                          onClick={() => handleNavigateChapter(gatePrevChapter)}
+                          className="btn-secondary"
+                        >
+                          <ChevronLeft aria-hidden="true" />
+                          Sebelumnya
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleNavigateChapter(followingChapter)}
+                        className="btn-primary"
+                        disabled={loadingNext}
+                      >
+                        Lanjut sekarang
+                        <ChevronRight aria-hidden="true" />
+                      </button>
+                    </div>
+                  </div>
+                </section>
+              )}
+            </Fragment>
+          );
+        })}
       </div>
 
-      <div ref={observerTarget} className="reader-footer">
-        {loadingNext ? (
-          <div className="reader-loading-next">
-            <Loader2 className="animate-spin" aria-hidden="true" />
-            <span>Memuat chapter selanjutnya...</span>
-          </div>
-        ) : (
+      {!gateNextChapter && (
+        <div className="reader-footer">
           <div className="reader-end">
             <p className="kicker">Akhir chapter</p>
-            <h2>{currentTitle}</h2>
+            <h2>{gateChapterTitle}</h2>
             <p className="reader-end-copy">
-              {nextChapter ? 'Lanjut ke chapter berikutnya, atau kembali ke daftar chapter.' : 'Kamu sudah di chapter terakhir yang tersedia.'}
+              Kamu sudah di chapter terakhir yang tersedia.
             </p>
             <div className="reader-end-actions">
-              {prevChapter && (
-                <button type="button" onClick={() => handleNavigateChapter(prevChapter)} className="btn-secondary">
+              {gatePrevChapter && (
+                <button
+                  type="button"
+                  onClick={() => handleNavigateChapter(gatePrevChapter)}
+                  className="btn-secondary"
+                >
                   <ChevronLeft aria-hidden="true" />
                   Sebelumnya
                 </button>
               )}
-              {nextChapter ? (
-                <button type="button" onClick={() => handleNavigateChapter(nextChapter)} className="btn-primary">
-                  Chapter selanjutnya
-                  <ChevronRight aria-hidden="true" />
-                </button>
-              ) : (
-                <button type="button" onClick={goBackToDetail} className="btn-primary">
-                  Selesai membaca
-                  <ArrowRight aria-hidden="true" />
-                </button>
-              )}
+              <button type="button" onClick={goBackToDetail} className="btn-primary">
+                Selesai membaca
+                <ArrowRight aria-hidden="true" />
+              </button>
             </div>
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
       {downloadNote && (
         <p

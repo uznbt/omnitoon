@@ -5,7 +5,6 @@ import { MangaCacheContext } from '../App';
 import MangaCard from '../components/MangaCard';
 import { readRecommendationCache } from '../lib/recommendations';
 import { writeHomeCache } from '../lib/homeCache';
-import MascotArt from '../components/MascotArt';
 import { isTunnelCommand, tunnelPassphrase, tunnelPlatform, tunnelResultNote, unlockTunnel } from '../lib/tunnel';
 
 const formatCount = (value) => {
@@ -398,7 +397,6 @@ export default function SearchMobile() {
           )}
           {results.length === 0 && !loading && !error && query && (
             <div className="search-empty">
-              <MascotArt />
               <p className="kicker">Nol hasil</p>
               <h3>Tidak ada judul untuk “{query}”.</h3>
               <p>Coba ejaan lain, judul yang lebih pendek, atau telusuri lewat indeks genre.</p>
