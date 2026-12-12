@@ -298,28 +298,41 @@ async fn api_pustaka(
         return ok(json!({ "results": value }));
     }
 
-    if let Ok(db_results) = db::query_pustaka(&tipe, &genre, limit, offset) {
+    let db_results = db::query_pustaka(&tipe, &genre, limit, offset).ok();
+    let db_is_complete = db_results.as_ref().is_some_and(|rows| {
         // A partial genre page still needs scraping. Tipe-only queries are
         // served from cache when available, but a fresh install has no rows
         // yet, so fall back to the live catalog instead of showing nothing.
-        let incomplete_genre = !genre.is_empty() && db_results.len() < limit as usize;
-        let empty_tipe = genre.is_empty() && db_results.is_empty();
-        if !incomplete_genre && !empty_tipe {
-            let mut results: Vec<Value> = db_results
-                .into_iter()
-                .map(|row| pustaka_value(row, &tipe))
-                .collect();
-            results = filters::filter_manga_list(results, &filters);
-            let mut value = Value::Array(results);
-            translate_all(&mut value);
-            return ok(json!({ "results": value }));
-        }
+        !(!genre.is_empty() && rows.len() < limit as usize)
+            && !(genre.is_empty() && rows.is_empty())
+    });
+    if db_is_complete {
+        let rows = db_results.unwrap_or_default();
+        let mut results: Vec<Value> = rows
+            .into_iter()
+            .map(|row| pustaka_value(row, &tipe))
+            .collect();
+        results = filters::filter_manga_list(results, &filters);
+        let mut value = Value::Array(results);
+        translate_all(&mut value);
+        return ok(json!({ "results": value }));
     }
 
     let mut results = komiku::pustaka_scrape(&tipe, &genre, page).await;
     if results.is_empty() && !genre.is_empty() && page == 1 {
         if let Some(name) = filters::external_only_genre(&genre) {
             results = external_only_genre_results(name, limit as usize).await;
+        }
+    }
+    if results.is_empty() {
+        // Genre DB-only (mis. tag CGBUM) tidak selalu punya padanan di
+        // Komiku. Jangan buang hasil database hanya karena halaman pertama
+        // tidak mencapai 24 judul.
+        if let Some(rows) = db_results {
+            results = rows
+                .into_iter()
+                .map(|row| pustaka_value(row, &tipe))
+                .collect();
         }
     }
     results = filters::filter_manga_list(results, &filters);
