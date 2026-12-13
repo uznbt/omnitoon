@@ -193,7 +193,9 @@ async function main() {
           kind: 'new_series',
           title: recent.length === 1 ? truncate(recent[0].title, 45) : `${recent.length} judul baru di Omnitoon`,
           body,
-          url: `${API_BASE}/`,
+          url: recent.length === 1
+            ? `${API_BASE}/manga/${encodeURIComponent(recent[0].slug)}`
+            : `${API_BASE}/`,
           slug: picks[0].slug,
         },
         android: { priority: 'high' },

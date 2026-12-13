@@ -252,10 +252,12 @@ async function checkNewSeries() {
 
   let title;
   let body;
+  let url = '/';
   if (recent.length === 1) {
     const [item] = recent;
     title = truncate(item.title, 45);
     body = truncate(`${item.genre} · Chapter 1 · baru di Omnitoon.`, 90);
+    url = `/manga/${encodeURIComponent(item.slug)}`;
   } else {
     const picks = recent.slice(0, 3).map((item) => truncate(item.title, 20));
     const rest = recent.length - picks.length;
@@ -266,7 +268,7 @@ async function checkNewSeries() {
   // One digest per day even when the OS permission is still missing, so the
   // same summary does not try to appear on every check.
   writeJson(NEW_LAST_KEY, { day, at: now });
-  await notifySystem({ title, body, tag: 'new-series', url: '/' });
+  await notifySystem({ title, body, tag: 'new-series', url });
 }
 
 /** Android gets its chapter push from FCM; this only runs on desktop/web. */
