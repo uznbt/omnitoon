@@ -291,6 +291,24 @@ class MainActivity : TauriActivity() {
           }
         }
 
+        // Manga and chapter links leave through Android's own chooser so the
+        // WebView does not need a share plugin or clipboard permission.
+        @JavascriptInterface
+        fun shareText(value: String) {
+          val body = value.trim()
+          if (body.isEmpty()) return
+          runOnUiThread {
+            val send = Intent(Intent.ACTION_SEND).apply {
+              type = "text/plain"
+              putExtra(Intent.EXTRA_TEXT, body)
+            }
+            try {
+              startActivity(Intent.createChooser(send, "Bagikan lewat"))
+            } catch (_: Exception) {
+            }
+          }
+        }
+
         // The web layer asks Android for the installed version and ABI instead
         // of guessing them, so the update check always picks a compatible APK.
         @JavascriptInterface

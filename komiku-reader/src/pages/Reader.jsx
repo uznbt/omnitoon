@@ -1,6 +1,6 @@
 import { Fragment, useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Loader2, Maximize, Minimize, ChevronLeft, ChevronRight, ChevronUp, Download, CheckCircle2, Clock, TriangleAlert, MoreVertical, X, Play, Pause, ExternalLink } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Loader2, Maximize, Minimize, ChevronLeft, ChevronRight, ChevronUp, Download, CheckCircle2, Clock, TriangleAlert, MoreVertical, X, Play, Pause, ExternalLink, Share2 } from 'lucide-react';
 import { sourceFor } from '../lib/format';
 import { markChapterRead } from '../lib/readChapters';
 import {
@@ -14,6 +14,7 @@ import {
 import { readReaderPosition, saveReaderPosition, readPageSizes, savePageSizes, clearReaderPosition } from '../lib/readerScroll';
 import { useReaderBack } from '../lib/navigation';
 import { supportsOfflineDownloads } from '../lib/mobileApp';
+import { chapterShareUrl, shareLink } from '../lib/shareLink';
 import ReaderLoadingSkeleton from '../components/ReaderLoadingSkeleton';
 
 const AUTO_SCROLL_SPEEDS = [30, 45, 60, 90, 120];
@@ -1414,6 +1415,19 @@ export default function Reader() {
   const isReadingOffline = offlineDownloads && activeChapter?.source === 'offline';
 
   const currentTitle = activeChapter?.title || loadedChapters[0]?.title || 'Chapter';
+
+  const handleShareChapter = async () => {
+    const result = await shareLink({
+      title: currentTitle,
+      text: `${mangaInfo?.title || 'Omnitoon'} — ${currentTitle}`,
+      url: chapterShareUrl(slug, chapterUrl),
+    });
+    if (result === 'copied') {
+      flashDownloadNote('Link chapter disalin.', 'ok', 4000);
+    } else if (result === 'failed') {
+      flashDownloadNote('Link chapter gagal disalin.', 'error', 5000);
+    }
+  };
   const chapterPosition = currentChapterIndex >= 0 ? `${currentChapterIndex + 1} / ${mangaChapters.length}` : '';
   const stopVideoFallback = () => {
     if (videoRef.current) {
@@ -1486,6 +1500,16 @@ export default function Reader() {
               aria-label={isFullscreen ? 'Keluar layar penuh' : 'Layar penuh'}
             >
               {isFullscreen ? <Minimize aria-hidden="true" /> : <Maximize aria-hidden="true" />}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleShareChapter}
+              className="reader-icon-btn"
+              title="Bagikan chapter"
+              aria-label="Bagikan chapter"
+            >
+              <Share2 aria-hidden="true" />
             </button>
 
             <button
@@ -1629,6 +1653,18 @@ export default function Reader() {
             <span>
               <span className="mobile-reader-row-label">{isFullscreen ? 'Keluar layar penuh' : 'Layar penuh'}</span>
               <span className="mobile-reader-row-meta">Penuhi layar bacaan.</span>
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => { handleShareChapter(); setShowMobileMenu(false); }}
+            className="mobile-reader-row"
+          >
+            <Share2 aria-hidden="true" />
+            <span>
+              <span className="mobile-reader-row-label">Bagikan chapter</span>
+              <span className="mobile-reader-row-meta">Kirim link chapter ini ke WhatsApp atau aplikasi lain.</span>
             </span>
           </button>
 

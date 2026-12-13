@@ -698,6 +698,8 @@ jobs:
             aplikasi Android. Kalau Android belum memverifikasi tautannya,
             aktifkan omnitoon.my.id di Pengaturan > Aplikasi > Omnitoon >
             Buka secara default.
+          - Tombol Bagikan di detail manga dan reader mengirim link lewat
+            chooser Android, atau menyalinnya ke clipboard di desktop.
           - Unduhan massal di halaman detail: pilih beberapa chapter, lalu
             antrekan satu per satu. Antrean bisa dijeda, dilanjutkan, dan
             chapter yang gagal bisa dicoba ulang tanpa mengulang yang sudah

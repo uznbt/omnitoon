@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useContext } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { ArrowLeft, ArrowDownUp, Bookmark, BookOpen, Check, CheckCircle2, ChevronRight, Download, ExternalLink, Loader2 } from 'lucide-react';
+import { ArrowLeft, ArrowDownUp, Bookmark, BookOpen, Check, CheckCircle2, ChevronRight, Download, ExternalLink, Loader2, Share2 } from 'lucide-react';
 import { MangaCacheContext } from '../App';
 import MangaCard from '../components/MangaCard';
 import NotFound from './NotFound';
@@ -9,6 +9,7 @@ import { readChapterSet, markChapterRead } from '../lib/readChapters';
 import { addToDownloadQueue, useDownloadQueue } from '../lib/downloadQueue';
 import { useSmartBack } from '../lib/navigation';
 import { supportsOfflineDownloads } from '../lib/mobileApp';
+import { mangaShareUrl, shareLink } from '../lib/shareLink';
 
 const chapterPath = (url) => {
   const parts = url.split('/').filter(Boolean);
@@ -83,6 +84,7 @@ export default function MangaDetail() {
   const [selectMode, setSelectMode] = useState(false);
   const [selectedChapters, setSelectedChapters] = useState(() => new Set());
   const [queueNote, setQueueNote] = useState('');
+  const [shareNote, setShareNote] = useState('');
 
   const [previewData, setPreviewData] = useState(null);
   const [previewLoading, setPreviewLoading] = useState(false);
@@ -298,6 +300,23 @@ export default function MangaDetail() {
       setIsBookmarked(true);
     }
     localStorage.setItem('komiku_bookmarks', JSON.stringify(savedBookmarks));
+  };
+
+  const handleShare = async () => {
+    if (!manga) return;
+    const result = await shareLink({
+      title: manga.title,
+      text: `${manga.title} di Omnitoon`,
+      url: mangaShareUrl(slug),
+    });
+    if (result === 'copied') {
+      setShareNote('Link disalin. Tempel di WhatsApp atau aplikasi lain.');
+    } else if (result === 'failed') {
+      setShareNote('Link gagal disalin. Coba lagi.');
+    } else {
+      return;
+    }
+    window.setTimeout(() => setShareNote(''), 4000);
   };
 
   useEffect(() => {
@@ -595,6 +614,15 @@ export default function MangaDetail() {
             >
               <Bookmark className={isBookmarked ? 'fill-current' : ''} aria-hidden="true" />
               {isBookmarked ? 'Tersimpan' : 'Simpan'}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleShare}
+              className="btn-secondary"
+            >
+              <Share2 aria-hidden="true" />
+              Bagikan
             </button>
           </div>
 
@@ -993,6 +1021,10 @@ export default function MangaDetail() {
             <div className="detail-panel-note"><p>Belum ada rekomendasi untuk manga ini.</p></div>
           )}
         </section>
+      )}
+
+      {shareNote && (
+        <p className="reader-toast" role="status">{shareNote}</p>
       )}
     </main>
   );
