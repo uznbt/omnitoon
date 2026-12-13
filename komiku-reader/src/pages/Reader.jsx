@@ -1,6 +1,6 @@
 import { Fragment, useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Loader2, Maximize, Minimize, ChevronLeft, ChevronRight, ChevronUp, Download, CheckCircle2, Clock, TriangleAlert, MoreVertical, X, Play, Pause, ExternalLink, Share2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Loader2, Maximize, Minimize, ChevronLeft, ChevronRight, ChevronUp, Download, CheckCircle2, Clock, TriangleAlert, MoreVertical, X, Play, Pause, ExternalLink, Share2, RotateCw } from 'lucide-react';
 import { sourceFor } from '../lib/format';
 import { markChapterRead } from '../lib/readChapters';
 import {
@@ -53,6 +53,72 @@ const pdfFilename = (title, disposition) => {
     .replace(/\s+/g, '_');
   return `${safe || 'chapter'}.pdf`;
 };
+
+// Broken pages keep the reader in place and offer the same single-button
+// retry Webtoon uses instead of replacing the panel with an error label.
+function ReaderPage({ src, index, size, onSize }) {
+  const [attempt, setAttempt] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+
+  let retrySrc = src;
+  if (attempt) {
+    try {
+      const url = new URL(src, window.location.href);
+      if (url.origin === window.location.origin) {
+        url.searchParams.set('_retry', String(attempt));
+        retrySrc = url.toString();
+      }
+    } catch {
+      retrySrc = src;
+    }
+  }
+
+  const retry = (event) => {
+    event.stopPropagation();
+    setFailed(false);
+    setLoaded(false);
+    setAttempt((value) => value + 1);
+  };
+
+  return (
+    <div
+      className={`reader-page${failed ? ' is-failed' : ''}`}
+      style={size ? { aspectRatio: `${size[0]} / ${size[1]}` } : undefined}
+    >
+      {!loaded && !failed && (
+        <span className="reader-page-loader" aria-hidden="true">
+          <Loader2 className="animate-spin" />
+        </span>
+      )}
+      <img
+        key={attempt}
+        src={retrySrc}
+        alt={`Halaman ${index + 1}`}
+        loading="lazy"
+        decoding="async"
+        referrerPolicy="no-referrer"
+        className={failed ? 'is-hidden' : undefined}
+        onLoad={(event) => {
+          setLoaded(true);
+          onSize(event.currentTarget);
+        }}
+        onError={() => setFailed(true)}
+      />
+      {failed && (
+        <button
+          type="button"
+          className="reader-page-retry"
+          onClick={retry}
+          aria-label={`Muat ulang halaman ${index + 1}`}
+          title="Muat ulang halaman"
+        >
+          <RotateCw aria-hidden="true" />
+        </button>
+      )}
+    </div>
+  );
+}
 
 export default function Reader() {
   const { slug, chapterUrl } = useParams();
@@ -1231,10 +1297,6 @@ export default function Reader() {
     };
   }, [loadedChapters, slug]);
 
-  const BROKEN_PAGE = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="720" height="1024" viewBox="0 0 720 1024"><rect width="720" height="1024" fill="#18140f"/><text x="360" y="512" fill="#b8a995" font-family="sans-serif" font-size="22" text-anchor="middle">Panel tidak tersedia</text></svg>`
-  )}`;
-
   if (loading) {
     return <ReaderLoadingSkeleton slug={slug} />;
   }
@@ -1774,32 +1836,15 @@ export default function Reader() {
                 )}
 
                 <div className="reader-pages">
-                  {chapter.pages.map((imgUrl, i) => {
-                    const size = chapter.sizes?.[i];
-                    return (
-                      <div
-                        key={`${chapter.url}-${i}`}
-                        className="reader-page"
-                        style={size ? { aspectRatio: `${size[0]} / ${size[1]}` } : undefined}
-                      >
-                        <span className="reader-page-loader" aria-hidden="true">
-                          <Loader2 className="animate-spin" />
-                        </span>
-                        <img
-                          src={imgUrl}
-                          alt={`Halaman ${i + 1}`}
-                          loading="lazy"
-                          decoding="async"
-                          referrerPolicy="no-referrer"
-                          onLoad={(event) => recordPageSize(chapter.url, i, event.currentTarget)}
-                          onError={(event) => {
-                            event.currentTarget.onerror = null;
-                            event.currentTarget.src = BROKEN_PAGE;
-                          }}
-                        />
-                      </div>
-                    );
-                  })}
+                  {chapter.pages.map((imgUrl, i) => (
+                    <ReaderPage
+                      key={`${chapter.url}-${i}`}
+                      src={imgUrl}
+                      index={i}
+                      size={chapter.sizes?.[i]}
+                      onSize={(img) => recordPageSize(chapter.url, i, img)}
+                    />
+                  ))}
                 </div>
               </section>
             </Fragment>

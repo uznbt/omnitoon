@@ -703,6 +703,8 @@ jobs:
             Buka secara default.
           - Gambar pratinjau tautan di WhatsApp dan media sosial: hiasan O
             gelap yang terpotong di sisi kanan diganti tanda O oranye utuh.
+          - Panel chapter yang gagal dimuat sekarang menampilkan tombol muat
+            ulang di tengah panel, tanpa teks error.
           - Tombol Bagikan di detail manga dan reader mengirim link lewat
             chooser Android, atau menyalinnya ke clipboard di desktop.
             Di halaman detail, tombolnya berupa ikon di kanan bilah atas.
