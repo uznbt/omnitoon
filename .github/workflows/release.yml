@@ -756,6 +756,10 @@ jobs:
           - Callback pengamat chapter di Reader tidak lagi menulis URL setelah
             pembaca keluar dari halaman baca.
 
+          Perbaikan:
+          - Notifikasi desktop di Linux memakai ikon Omnitoon, bukan ikon
+            berkas kosong.
+
           Periksa SHA256SUMS.txt untuk checksum semua berkas.
           EOF
           sed -i "s/@TAG@/$TAG/g" NOTES.md

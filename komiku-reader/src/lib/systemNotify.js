@@ -1,6 +1,24 @@
 import { isDesktopShell, isNativeShell } from './mobileApp';
 
 let desktopActions = null;
+let desktopIcon = '';
+
+/**
+ * Linux resolves the notification icon by executable name, which does not
+ * match the mark shipped in the packages. Hand the plugin an absolute path to
+ * the bundled icon instead.
+ */
+async function desktopNotificationIcon() {
+  if (desktopIcon) return desktopIcon;
+  try {
+    const { resolveResource } = await import('@tauri-apps/api/path');
+    const path = await resolveResource('icons/notification.png');
+    if (path) desktopIcon = path;
+  } catch (error) {
+    console.warn('Ikon notifikasi desktop tidak ditemukan:', error);
+  }
+  return desktopIcon;
+}
 
 /**
  * Desktop notifications keep their target in the extra payload. The listener
@@ -40,7 +58,10 @@ async function sendSystemNotification(title, body, tag, url) {
       }
       if (!granted) return false;
       await ensureDesktopActions();
-      sendNotification({ title, body, extra: url ? { url } : undefined });
+      const icon = await desktopNotificationIcon();
+      const options = { title, body, extra: url ? { url } : undefined };
+      if (icon) options.icon = icon;
+      sendNotification(options);
       return true;
     }
 

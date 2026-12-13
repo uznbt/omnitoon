@@ -1,7 +1,7 @@
 {
   "name": "komiku-reader",
   "private": true,
-  "version": "1.0.5",
+  "version": "1.0.6",
   "license": "GPL-3.0-only",
   "type": "module",
   "scripts": {
@@ -14,6 +14,7 @@
     "desktop:build:fast": "tauri build --no-bundle"
   },
   "dependencies": {
+    "@tauri-apps/api": "2.12.5",
     "@tauri-apps/plugin-notification": "^2.8.1",
     "lucide-react": "^1.72.0",
     "react": "^19.3.1",
