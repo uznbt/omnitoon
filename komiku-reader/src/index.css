@@ -5121,6 +5121,47 @@ html.rail-collapsed .rail-link:focus-visible::after {
   height: 8px;
 }
 
+/* GTK drops the native resize band when a window is undecorated, so the
+   frameless shell provides its own edges. The visible layout never changes;
+   only the cursor and the resize drag handle live in these strips. */
+.window-resize {
+  position: fixed;
+  z-index: 10002;
+}
+
+.window-resize-n,
+.window-resize-s {
+  right: 8px;
+  left: 8px;
+  height: 5px;
+}
+
+.window-resize-n { top: 0; cursor: ns-resize; }
+.window-resize-s { bottom: 0; cursor: ns-resize; }
+
+.window-resize-e,
+.window-resize-w {
+  top: 8px;
+  bottom: 8px;
+  width: 5px;
+}
+
+.window-resize-e { right: 0; cursor: ew-resize; }
+.window-resize-w { left: 0; cursor: ew-resize; }
+
+.window-resize-ne,
+.window-resize-nw,
+.window-resize-se,
+.window-resize-sw {
+  width: 8px;
+  height: 8px;
+}
+
+.window-resize-ne { top: 0; right: 0; cursor: nesw-resize; }
+.window-resize-nw { top: 0; left: 0; cursor: nwse-resize; }
+.window-resize-se { right: 0; bottom: 0; cursor: nwse-resize; }
+.window-resize-sw { bottom: 0; left: 0; cursor: nesw-resize; }
+
 /* Reserve a caption zone at the right edge, like a native title bar. */
 .window-frameless .app-nav > div { padding-right: 8.75rem; }
 

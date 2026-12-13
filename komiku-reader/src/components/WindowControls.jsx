@@ -2,6 +2,17 @@ import { useEffect, useRef, useState } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { isDesktopShell } from '../lib/mobileApp';
 
+const RESIZE_EDGES = [
+  { direction: 'North', edge: 'n' },
+  { direction: 'South', edge: 's' },
+  { direction: 'East', edge: 'e' },
+  { direction: 'West', edge: 'w' },
+  { direction: 'NorthEast', edge: 'ne' },
+  { direction: 'NorthWest', edge: 'nw' },
+  { direction: 'SouthEast', edge: 'se' },
+  { direction: 'SouthWest', edge: 'sw' },
+];
+
 /**
  * Caption buttons for the frameless Windows/Linux window. The native title
  * bar is removed in the Tauri setup hook, so these buttons are the only way
@@ -84,6 +95,18 @@ export default function WindowControls() {
   return (
     <>
       <div className="window-drag-strip" data-tauri-drag-region aria-hidden="true" />
+      {!maximized && RESIZE_EDGES.map(({ direction, edge }) => (
+        <div
+          key={direction}
+          className={`window-resize window-resize-${edge}`}
+          onPointerDown={(event) => {
+            if (event.button !== 0) return;
+            event.preventDefault();
+            windowRef.current?.startResizeDragging(direction).catch(() => {});
+          }}
+          aria-hidden="true"
+        />
+      ))}
       <div className="window-controls" role="group" aria-label="Kontrol jendela">
         <button
           type="button"
