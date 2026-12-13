@@ -8,6 +8,7 @@
 //! APK that matches the device ABI.
 
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use axum::http::StatusCode;
@@ -65,12 +66,31 @@ struct PrepareState {
 static PREPARE_STATE: Lazy<tokio::sync::Mutex<PrepareState>> =
     Lazy::new(|| tokio::sync::Mutex::new(PrepareState::default()));
 
+/// Version reported by the shell app that embeds the core. The core crate can
+/// be bumped independently, so using its `CARGO_PKG_VERSION` makes an updated
+/// app keep offering the same release forever.
+static APP_VERSION: OnceLock<String> = OnceLock::new();
+
+pub fn set_app_version(version: impl Into<String>) {
+    let version = version.into();
+    if !version.trim().is_empty() {
+        let _ = APP_VERSION.set(version.trim().to_string());
+    }
+}
+
+fn app_version() -> String {
+    APP_VERSION
+        .get()
+        .cloned()
+        .unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string())
+}
+
 /// Latest release for the running build. `abi` is the Android ABI reported by
 /// the native bridge; desktop and web callers leave it empty and only get the
 /// version metadata.
 pub async fn check(abi: &str) -> Result<Value, (StatusCode, String)> {
     let release = cached_release().await?;
-    Ok(payload(&release, abi))
+    Ok(payload(&release, abi, &app_version()))
 }
 
 async fn cached_release() -> Result<Value, (StatusCode, String)> {
@@ -118,13 +138,12 @@ async fn cached_release() -> Result<Value, (StatusCode, String)> {
     Ok(release)
 }
 
-fn payload(release: &Value, abi: &str) -> Value {
+fn payload(release: &Value, abi: &str, current: &str) -> Value {
     let tag = release
         .get("tag_name")
         .and_then(Value::as_str)
         .unwrap_or_default();
     let latest = tag.trim_start_matches(['v', 'V']);
-    let current = env!("CARGO_PKG_VERSION");
     let assets = release
         .get("assets")
         .and_then(Value::as_array)
@@ -828,16 +847,25 @@ mod tests {
     #[test]
     fn payload_marks_newer_release_and_keeps_notes() {
         let release = release(&[("Omnitoon-universal.apk", "https://example.test/u.apk")]);
-        let value = payload(&release, "arm64-v8a");
+        let value = payload(&release, "arm64-v8a", "0.1.5");
 
-        assert_eq!(value["current"], env!("CARGO_PKG_VERSION"));
+        assert_eq!(value["current"], "0.1.5");
         assert_eq!(value["latest"], "0.1.6");
         assert_eq!(value["notes"], "Catatan rilis");
         assert_eq!(value["asset"]["name"], "Omnitoon-universal.apk");
         assert_eq!(value["asset"]["digest"], "sha256:abc");
         assert_eq!(value["local_url"], "/api/update/apk?abi=arm64-v8a");
         assert_eq!(value["asset"]["local_url"], "/api/update/apk?abi=arm64-v8a");
-        assert_eq!(value["update_available"], is_newer("0.1.6", env!("CARGO_PKG_VERSION")));
+        assert!(value["update_available"].as_bool().unwrap());
+    }
+
+    #[test]
+    fn payload_uses_shell_version_instead_of_crate_version() {
+        let release = release(&[("Omnitoon-universal.apk", "https://example.test/u.apk")]);
+        let value = payload(&release, "arm64-v8a", "0.1.6");
+
+        assert_eq!(value["current"], "0.1.6");
+        assert_eq!(value["update_available"], false);
     }
 
     #[test]

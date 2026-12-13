@@ -2657,6 +2657,9 @@ pub struct CoreConfig {
     /// core seeds it into the data directory before opening SQLite. Android
     /// keeps its own copy inside the APK and seeds it separately.
     pub catalog: Option<&'static [u8]>,
+    /// Version of the shell app that embeds the core. The update check compares
+    /// releases against this value instead of the core crate's own version.
+    pub app_version: Option<String>,
 }
 
 impl std::fmt::Debug for CoreConfig {
@@ -2667,6 +2670,7 @@ impl std::fmt::Debug for CoreConfig {
             .field("dist_dir", &self.dist_dir)
             .field("assets", &self.assets.as_ref().map(|_| "embedded"))
             .field("catalog", &self.catalog.map(<[u8]>::len))
+            .field("app_version", &self.app_version)
             .finish()
     }
 }
@@ -2688,6 +2692,7 @@ impl CoreConfig {
             dist_dir: env_path(&["MANGATERMUX_DIST", "OMNITOON_DIST"]),
             assets: None,
             catalog: None,
+            app_version: None,
         }
     }
 }
@@ -2714,6 +2719,9 @@ pub fn init(config: CoreConfig) -> Result<(), String> {
     }
     if let Some(assets) = config.assets {
         util::set_asset_provider(assets)?;
+    }
+    if let Some(version) = config.app_version {
+        update::set_app_version(version);
     }
 
     let base = util::base_dir();

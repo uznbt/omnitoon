@@ -107,6 +107,7 @@ fn start_core(app: &tauri::App) -> Result<u16, String> {
         assets: Some(assets),
         #[cfg(not(target_os = "android"))]
         catalog: Some(CATALOG),
+        app_version: Some(app.package_info().version.to_string()),
         ..Default::default()
     };
     omnitoon::init(config)?;
