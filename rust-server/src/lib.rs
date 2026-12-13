@@ -30,6 +30,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tokio::io::{AsyncReadExt, AsyncSeekExt, SeekFrom};
 use tokio_util::io::ReaderStream;
+use tower_http::compression::predicate::{DefaultPredicate, NotForContentType, Predicate};
 use tower_http::compression::CompressionLayer;
 use tower_http::cors::{AllowOrigin, CorsLayer};
 use url::Url;
@@ -2766,7 +2767,12 @@ pub fn router() -> Router {
         .route("/placeholder.png", get(placeholder))
         .route("/", get(serve_root))
         .fallback(get(serve_catchall))
-        .layer(CompressionLayer::new())
+        .layer(CompressionLayer::new().compress_when(
+            // APK sudah terkompresi. Jangan bungkus lagi: client butuh
+            // Content-Length asli untuk menampilkan ukuran unduhan.
+            DefaultPredicate::new()
+                .and(NotForContentType::const_new("application/vnd.android.package-archive")),
+        ))
         .layer(cors)
         .layer(middleware::from_fn(security_headers))
 }

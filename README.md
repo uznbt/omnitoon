@@ -16,8 +16,9 @@
 
 <p align="center">
   Omnitoon menyatukan katalog <b>Komiku</b>, <b>Wurmz</b>, dan <b>CGBUM</b> dalam satu aplikasi.
-  Backend Rust berjalan lokal, katalog tertanam di paket, dan chapter bisa dibaca
-  lewat browser, desktop, atau HP Android.
+  Lebih dari <b>25.000 judul</b> bisa dijelajahi lewat Pustaka terkurasi, pencarian,
+  dan genre pilihan. Backend Rust berjalan lokal, katalog tertanam di paket, dan
+  chapter bisa dibaca lewat browser, desktop, atau HP Android.
 </p>
 
 <p align="center">
@@ -37,6 +38,8 @@
 | | Fitur | Keterangan |
 |:---:|---|---|
 | 📚 | **Satu rak, banyak sumber** | Katalog Komiku, Wurmz, dan CGBUM dalam satu antarmuka. |
+| 🗂️ | **Pustaka terkurasi** | 34 genre pilihan dengan tab Manga, Manhwa, dan Manhua. Bukan daftar tag mentah seperti situs sumber. |
+| 🛡️ | **Filter orang tua** | Umur di bawah 18 otomatis menyembunyikan genre sensitif. Genre dewasa dipisah di Pengaturan dan bisa dinyalakan sendiri. |
 | 📖 | **Reader yang nyaman** | Mode baca vertikal, riwayat chapter, dan bookmark tersimpan lokal. Di akhir chapter ada batas dengan meter gulir; chapter berikutnya baru dimuat setelah batas itu ditarik dan dilepas. |
 | 📥 | **Baca tanpa internet** | Di aplikasi, chapter offline ditandai centang, unduhan massal berjalan berurutan dengan progres halaman, dan simpan manual diprioritaskan. Di browser, tombol unduh langsung menghasilkan PDF. |
 | 🖼️ | **Proxy gambar** | Cover dan halaman dimuat lewat backend sendiri agar tidak kena hotlink. |
@@ -44,11 +47,23 @@
 | 🔄 | **Pembaruan terverifikasi** | Unduhan APK bisa dilanjutkan, dicek SHA-256, lalu dipasang dari cache lokal. |
 | 🌐 | **Mirror opsional** | Bagikan rak bacaan lewat Cloudflare Tunnel langsung dari HP atau desktop. |
 
+## Katalog
+
+Katalog bawaan per Desember 2026 berisi **±25.000 judul**: Komiku ±8.200,
+Wurmz ±11.900, dan CGBUM ±4.800. Pustaka memakai 34 genre kurasi, sedangkan
+`/api/genres` menyediakan 230 genre dengan penanda `sensitive` untuk konten
+dewasa. Genre sensitif disembunyikan secara default dan bisa diaktifkan lewat
+**Pengaturan → Konten sensitif**.
+
 ## Tampilan
 
-| Beranda desktop | Detail manga |
+| Beranda desktop | Pustaka |
 |:---:|:---:|
-| <img src="assets/home-desktop.webp" alt="Beranda Omnitoon di desktop" width="100%"> | <img src="assets/detail-desktop.webp" alt="Halaman detail manga" width="100%"> |
+| <img src="assets/home-desktop.webp" alt="Beranda Omnitoon di desktop" width="100%"> | <img src="assets/pustaka-desktop.webp" alt="Pustaka dengan genre dan katalog manga" width="100%"> |
+
+| Detail manga | Mode baca |
+|:---:|:---:|
+| <img src="assets/detail-desktop.webp" alt="Halaman detail manga" width="100%"> | <img src="assets/reader-desktop.webp" alt="Mode baca chapter" width="100%"> |
 
 <table align="center">
   <tr>
@@ -67,10 +82,10 @@
 
 | Berkas | Cocok untuk | Ukuran |
 | --- | --- | ---: |
-| [Omnitoon-universal.apk](https://github.com/uznbt/omnitoon/releases/latest/download/Omnitoon-universal.apk) | Hampir semua HP. Pilih ini kalau ragu. | ±100 MB |
-| [Omnitoon-arm64-v8a.apk](https://github.com/uznbt/omnitoon/releases/latest/download/Omnitoon-arm64-v8a.apk) | HP Android 64-bit ARM modern. | ±51 MB |
-| [Omnitoon-armeabi-v7a.apk](https://github.com/uznbt/omnitoon/releases/latest/download/Omnitoon-armeabi-v7a.apk) | HP Android 32-bit ARM yang lebih lama. | ±50 MB |
-| [Omnitoon-x86_64.apk](https://github.com/uznbt/omnitoon/releases/latest/download/Omnitoon-x86_64.apk) | Emulator x86_64. Statusnya eksperimental. | ±53 MB |
+| [Omnitoon-universal.apk](https://github.com/uznbt/omnitoon/releases/latest/download/Omnitoon-universal.apk) | Hampir semua HP. Pilih ini kalau ragu. | ±61 MB |
+| [Omnitoon-arm64-v8a.apk](https://github.com/uznbt/omnitoon/releases/latest/download/Omnitoon-arm64-v8a.apk) | HP Android 64-bit ARM modern. | ±34 MB |
+| [Omnitoon-armeabi-v7a.apk](https://github.com/uznbt/omnitoon/releases/latest/download/Omnitoon-armeabi-v7a.apk) | HP Android 32-bit ARM yang lebih lama. | ±30 MB |
+| [Omnitoon-x86_64.apk](https://github.com/uznbt/omnitoon/releases/latest/download/Omnitoon-x86_64.apk) | Emulator x86_64. Statusnya eksperimental. | ±36 MB |
 
 Minimal Android 7.0 (`minSdk 24`). APK dipasang di luar Play Store, jadi Android
 akan meminta izin pemasangan sekali.
@@ -99,21 +114,21 @@ akan meminta izin pemasangan sekali.
 | `Omnitoon-<versi>-linux-x86_64-portable.tar.gz` | Semua distro x86_64 |
 | `omnitoon-bin-<versi>-1-x86_64.pkg.tar.zst` | Arch, Manjaro |
 
-Contoh pemasangan (ganti `0.1.8` dengan versi terbaru):
+Contoh pemasangan (ganti `0.1.40` dengan versi terbaru):
 
 ```sh
 # Debian/Ubuntu
-sudo apt install ./Omnitoon_0.1.8_amd64.deb
+sudo apt install ./Omnitoon_0.1.40_amd64.deb
 
 # Fedora/openSUSE
-sudo dnf install ./Omnitoon-0.1.8-1.x86_64.rpm
+sudo dnf install ./Omnitoon-0.1.40-1.x86_64.rpm
 
 # Arch/Manjaro
-sudo pacman -U omnitoon-bin-0.1.8-1-x86_64.pkg.tar.zst
+sudo pacman -U omnitoon-bin-0.1.40-1-x86_64.pkg.tar.zst
 
 # AppImage
-chmod +x Omnitoon_0.1.8_amd64.AppImage
-./Omnitoon_0.1.8_amd64.AppImage
+chmod +x Omnitoon_0.1.40_amd64.AppImage
+./Omnitoon_0.1.40_amd64.AppImage
 ```
 
 ## Memasang di Android

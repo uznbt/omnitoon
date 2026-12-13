@@ -7,7 +7,7 @@ import { isLocalServer, isNativeShell } from '../lib/mobileApp';
 const STEPS = [
   {
     title: 'Unduh berkasnya',
-    copy: 'Ketuk tombol unduh. Berkasnya sekitar 35 MB, jadi sebaiknya pakai WiFi.',
+    copy: 'Ketuk tombol unduh. Berkasnya sekitar 61 MB, jadi sebaiknya pakai WiFi.',
   },
   {
     title: 'Izinkan pemasangan',
@@ -130,7 +130,7 @@ export default function DownloadApp() {
           <ul className="download-facts">
             <li>
               <span>Ukuran</span>
-              <strong>{size || '±35 MB'}</strong>
+              <strong>{size || '±61 MB'}</strong>
             </li>
             <li>
               <span>Minimal</span>
