@@ -5059,18 +5059,21 @@ html.rail-collapsed .rail-link:focus-visible::after {
   right: 0;
   z-index: 10001;
   display: flex;
-  height: 65px;
-  background: var(--ui-bg);
+  height: 39px;
+  background: var(--nav-bg);
   user-select: none;
   transition: transform 0.18s ease, opacity 0.18s ease;
 }
 
+/* Obsidian metrics: 12px glyph inside 16px side padding, full titlebar
+   height. The bar itself is only a backdrop; the hover fill marks the hit
+   area instead of drawing a permanent caption block. */
 .window-control {
   display: inline-flex;
-  width: 46px;
   height: 100%;
   align-items: center;
   justify-content: center;
+  padding: 0 16px;
   border: 0;
   background: transparent;
   color: var(--ui-muted);
@@ -5079,12 +5082,12 @@ html.rail-collapsed .rail-link:focus-visible::after {
 }
 
 .window-control:hover {
-  background: color-mix(in srgb, var(--ui-text) 9%, transparent);
+  background: color-mix(in srgb, var(--ui-text) 7.5%, transparent);
   color: var(--ui-text);
 }
 
 .window-control:active {
-  background: color-mix(in srgb, var(--ui-text) 15%, transparent);
+  background: color-mix(in srgb, var(--ui-text) 12%, transparent);
 }
 
 .window-control:focus-visible {
@@ -5093,23 +5096,28 @@ html.rail-collapsed .rail-link:focus-visible::after {
 }
 
 .window-control.is-close:hover {
-  background: #c42b1c;
+  background: #e4374b;
   color: #ffffff;
 }
 
 .window-control.is-close:active {
-  background: #a82316;
+  background: #d02c40;
   color: #ffffff;
 }
 
+html.light .window-control.is-close:hover {
+  background: #fb464c;
+}
+
+html.light .window-control.is-close:active {
+  background: #e63946;
+}
+
 .window-control svg {
-  width: 10px;
-  height: 10px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1;
-  stroke-linecap: square;
-  stroke-linejoin: miter;
+  display: block;
+  width: 12px;
+  height: 12px;
+  flex: 0 0 auto;
 }
 
 .window-drag-strip {
@@ -5136,7 +5144,9 @@ html.rail-collapsed .rail-link:focus-visible::after {
   height: 5px;
 }
 
-.window-resize-n { top: 0; cursor: ns-resize; }
+/* Keep the caption buttons clickable along the top edge; the corner
+   handles still cover the actual resize zones. */
+.window-resize-n { top: 0; right: 140px; cursor: ns-resize; }
 .window-resize-s { bottom: 0; cursor: ns-resize; }
 
 .window-resize-e,
@@ -5146,7 +5156,7 @@ html.rail-collapsed .rail-link:focus-visible::after {
   width: 5px;
 }
 
-.window-resize-e { right: 0; cursor: ew-resize; }
+.window-resize-e { top: 39px; right: 0; cursor: ew-resize; }
 .window-resize-w { left: 0; cursor: ew-resize; }
 
 .window-resize-ne,
@@ -5162,14 +5172,15 @@ html.rail-collapsed .rail-link:focus-visible::after {
 .window-resize-se { right: 0; bottom: 0; cursor: nwse-resize; }
 .window-resize-sw { bottom: 0; left: 0; cursor: nesw-resize; }
 
-/* Reserve a caption zone at the right edge, like a native title bar. */
-.window-frameless .app-nav > div { padding-right: 8.75rem; }
+/* Reserve a caption zone at the right edge, like a native title bar.
+   Three 44px buttons, matching Obsidian's 126px frame allowance plus slack. */
+.window-frameless .app-nav > div { padding-right: 8.25rem; }
 
 @media (max-width: 1500px) {
   .window-frameless .reader-topbar-inner {
-    padding-right: calc(1.25rem + 8.75rem);
+    padding-right: calc(1.25rem + 8.25rem);
   }
-  .window-frameless .download-top { padding-right: 8.75rem; }
+  .window-frameless .download-top { padding-right: 8.25rem; }
 }
 
 html.reader-chrome-hidden .window-controls {

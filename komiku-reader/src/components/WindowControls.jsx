@@ -115,8 +115,8 @@ export default function WindowControls() {
           aria-label="Minimalkan jendela"
           title="Minimalkan"
         >
-          <svg viewBox="0 0 10 10" aria-hidden="true" focusable="false">
-            <path d="M0 5.5h10" />
+          <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" focusable="false">
+            <rect fill="currentColor" width="10" height="1" x="1" y="6" />
           </svg>
         </button>
         <button
@@ -127,14 +127,14 @@ export default function WindowControls() {
           aria-pressed={maximized}
           title={maximized ? 'Pulihkan' : 'Maksimalkan'}
         >
-          <svg viewBox="0 0 10 10" aria-hidden="true" focusable="false">
+          <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" focusable="false">
             {maximized ? (
               <>
-                <path d="M2.5 2.5V0.5h7v7h-2" />
-                <rect x="0.5" y="2.5" width="7" height="7" rx="0.6" />
+                <path d="M1.5 3.5H8.5V10.5H1.5V3.5Z" stroke="currentColor" fill="none" />
+                <path d="M4 2H10V8H9V9H11V1H3V3H4V2Z" fill="currentColor" />
               </>
             ) : (
-              <rect x="0.5" y="0.5" width="9" height="9" rx="0.6" />
+              <rect width="9" height="9" x="1.5" y="1.5" fill="none" stroke="currentColor" />
             )}
           </svg>
         </button>
@@ -145,8 +145,9 @@ export default function WindowControls() {
           aria-label="Tutup jendela"
           title="Tutup"
         >
-          <svg viewBox="0 0 10 10" aria-hidden="true" focusable="false">
-            <path d="M0.5 0.5l9 9M9.5 0.5l-9 9" />
+          <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" focusable="false">
+            <path fill="currentColor" fillRule="evenodd" d="M10.052 10.968 1.03 1.93l.849-.848 9.023 9.037-.849.848Z" />
+            <path fill="currentColor" fillRule="evenodd" d="M1.023 10.112 10.06 1.09l.848.85-9.037 9.023-.848-.85Z" />
           </svg>
         </button>
       </div>
