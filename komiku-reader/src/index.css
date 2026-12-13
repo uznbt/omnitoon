@@ -5055,19 +5055,17 @@ html.rail-collapsed .rail-link:focus-visible::after {
    the caption buttons. macOS keeps its traffic lights and never shows this. */
 .window-controls {
   position: fixed;
-  top: 0;
+  top: 13px;
   right: 0;
   z-index: 10001;
   display: flex;
   height: 39px;
-  background: var(--nav-bg);
   user-select: none;
   transition: transform 0.18s ease, opacity 0.18s ease;
 }
 
-/* Obsidian metrics: 12px glyph inside 16px side padding, full titlebar
-   height. The bar itself is only a backdrop; the hover fill marks the hit
-   area instead of drawing a permanent caption block. */
+/* Obsidian metrics: 12px glyph inside 16px side padding, centered in the
+   65px navbar so the icons line up with the search field and menu buttons. */
 .window-control {
   display: inline-flex;
   height: 100%;
@@ -5156,7 +5154,7 @@ html.light .window-control.is-close:active {
   width: 5px;
 }
 
-.window-resize-e { top: 39px; right: 0; cursor: ew-resize; }
+.window-resize-e { top: 52px; right: 0; cursor: ew-resize; }
 .window-resize-w { left: 0; cursor: ew-resize; }
 
 .window-resize-ne,
