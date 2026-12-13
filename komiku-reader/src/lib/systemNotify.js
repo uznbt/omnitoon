@@ -1,5 +1,31 @@
 import { isDesktopShell, isNativeShell } from './mobileApp';
 
+let desktopActions = null;
+
+/**
+ * Desktop notifications keep their target in the extra payload. The listener
+ * has to exist before the notification is shown, so register it lazily on the
+ * first alert and reuse it afterwards.
+ */
+async function ensureDesktopActions() {
+  if (!desktopActions) {
+    desktopActions = (async () => {
+      const { onAction } = await import('@tauri-apps/plugin-notification');
+      await onAction((event) => {
+        if (event.actionId !== 'tap') return;
+        const url = event.notification?.extra?.url;
+        if (typeof url !== 'string' || !url.startsWith('/')) return;
+        window.focus();
+        window.location.assign(url);
+      });
+    })().catch((error) => {
+      console.warn('Aksi notifikasi desktop tidak tersedia:', error);
+      desktopActions = null;
+    });
+  }
+  return desktopActions;
+}
+
 async function sendSystemNotification(title, body, tag, url) {
   try {
     if (isDesktopShell()) {
@@ -13,7 +39,8 @@ async function sendSystemNotification(title, body, tag, url) {
         granted = (await requestPermission()) === 'granted';
       }
       if (!granted) return false;
-      sendNotification({ title, body });
+      await ensureDesktopActions();
+      sendNotification({ title, body, extra: url ? { url } : undefined });
       return true;
     }
 
