@@ -16,6 +16,12 @@
 # debugging stack traces.
 #-keepattributes SourceFile,LineNumberTable
 
+# WorkManager stores the worker class name and recreates it by reflection after
+# an app update, so the class and its constructor must survive R8.
+-keep class com.omnitoon.reader.ReminderWorker {
+    public <init>(android.content.Context, androidx.work.WorkerParameters);
+}
+
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile

@@ -96,6 +96,7 @@ class MainActivity : TauriActivity() {
     pendingLink = linkFromIntent(intent)
     registerUpdateReceiver()
     requestNodeNotificationPermission()
+    createNotificationChannels()
     subscribeToReleaseTopic()
 
     // Tauri destroys its window with the activity and never rebuilds it in the
@@ -1005,6 +1006,18 @@ class MainActivity : TauriActivity() {
       FirebaseMessaging.getInstance().subscribeToTopic(OmnitoonMessagingService.TOPIC)
     } catch (e: Exception) {
       e.printStackTrace()
+    }
+  }
+
+  /** Create every channel up front so Android notification settings show them. */
+  private fun createNotificationChannels() {
+    for (kind in listOf(
+      OmnitoonMessagingService.KIND_RELEASE,
+      OmnitoonMessagingService.KIND_CHAPTER,
+      OmnitoonMessagingService.KIND_NEW_SERIES,
+      OmnitoonMessagingService.KIND_REMINDER,
+    )) {
+      OmnitoonMessagingService.ensureChannel(this, kind)
     }
   }
 
