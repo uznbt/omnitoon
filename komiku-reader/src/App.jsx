@@ -4,7 +4,7 @@ import Navbar from './components/Navbar';
 import BrandMark from './components/BrandMark';
 import MobileNav from './components/MobileNav';
 import SideRail from './components/SideRail';
-import UpdateNotice from './components/UpdateNotice';
+import UpdateNotifier from './components/UpdateNotifier';
 import { isLocalServer, isNativeShell } from './lib/mobileApp';
 import { readHomeCache } from './lib/homeCache';
 
@@ -224,7 +224,7 @@ export default function App() {
         </Suspense>
         {!isBarePage && <SiteFooter />}
         {!isBarePage && <MobileNav />}
-        <UpdateNotice />
+        <UpdateNotifier />
       </div>
     </MangaCacheContext.Provider>
   )
