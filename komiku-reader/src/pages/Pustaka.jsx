@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ChevronDown, Loader2, Search, X } from 'lucide-react';
 import MangaCard from '../components/MangaCard';
@@ -105,17 +105,61 @@ export default function Pustaka() {
   const activeKey = `${tipe}|${genre}`;
   const genreTail = (genre.split('/').filter(Boolean).pop() || '').replace(/-/g, ' ').toLowerCase();
 
-  const [visibleGenres] = useState(() => {
-    const hidden = readHiddenGenres();
-    return PRIMARY_GENRES.filter((item) => {
-      const slug = item.slug.toLowerCase();
-      const label = item.label.toLowerCase();
-      return !hidden.some((blocked) =>
-        slug === blocked || label === blocked || slug.includes(blocked) || label.includes(blocked)
-      );
-    });
-  });
+  const [apiGenres, setApiGenres] = useState([]);
   const [genreOpen, setGenreOpen] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/genres')
+      .then((response) => response.json())
+      .then((data) => {
+        if (!cancelled && Array.isArray(data?.genres)) setApiGenres(data.genres);
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
+
+  const visibleGenres = useMemo(() => {
+    const hidden = readHiddenGenres();
+    const isHidden = (slug, label) => {
+      const slugKey = String(slug || '').toLowerCase();
+      const labelKey = String(label || '').toLowerCase();
+      return hidden.some((blocked) =>
+        slugKey === blocked ||
+        labelKey === blocked ||
+        slugKey.includes(blocked) ||
+        labelKey.includes(blocked)
+      );
+    };
+
+    const merged = [];
+    const seen = new Set();
+    for (const item of PRIMARY_GENRES) {
+      if (isHidden(item.slug, item.label)) continue;
+      seen.add(item.slug.toLowerCase());
+      merged.push(item);
+    }
+
+    const extras = apiGenres
+      .filter((item) => item && item.slug && !item.sensitive)
+      .map((item) => ({
+        slug: item.slug,
+        label: item.name || prettySlug(item.slug),
+      }))
+      .filter((item) => {
+        const key = item.slug.toLowerCase();
+        return !seen.has(key) && !isHidden(item.slug, item.label);
+      })
+      .sort((a, b) => a.label.localeCompare(b.label, 'id'));
+
+    for (const item of extras) {
+      const key = item.slug.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      merged.push(item);
+    }
+    return merged;
+  }, [apiGenres]);
   const [genreQuery, setGenreQuery] = useState('');
   const [reloadToken, setReloadToken] = useState(0);
   const [catalog, setCatalog] = useState({
