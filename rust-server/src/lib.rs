@@ -13,11 +13,12 @@ pub mod update;
 pub mod util;
 
 use std::collections::{HashMap, HashSet};
+use std::net::SocketAddr;
 use std::path::{Path as FsPath, PathBuf};
 
 use ab_glyph::{Font, FontRef, PxScale, ScaleFont};
 use axum::body::Body;
-use axum::extract::{Query, Request};
+use axum::extract::{ConnectInfo, Query, Request};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
@@ -2176,12 +2177,22 @@ fn is_loopback_request(headers: &HeaderMap) -> bool {
         .any(|candidate| hostname.eq_ignore_ascii_case(candidate))
 }
 
+/// A local request must come from a loopback peer as well as carry a loopback
+/// `Host`. Checking only headers lets a device on the same LAN spoof the Host.
+fn is_local_request(peer: SocketAddr, headers: &HeaderMap) -> bool {
+    peer.ip().is_loopback() && is_loopback_request(headers)
+}
+
 /// Reports the newest GitHub release and the APK that matches the caller's
 /// Android ABI. Loopback only, like `/api/apk`: the native shell is the only
 /// caller that can install the download, and public traffic should not spend
 /// the GitHub rate limit.
-async fn api_update(headers: HeaderMap, Query(params): Query<HashMap<String, String>>) -> Response {
-    if !is_loopback_request(&headers) {
+async fn api_update(
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Query(params): Query<HashMap<String, String>>,
+) -> Response {
+    if !is_local_request(peer, &headers) {
         return error(
             StatusCode::NOT_FOUND,
             "pembaruan hanya tersedia dari perangkat ini",
@@ -2197,8 +2208,11 @@ async fn api_update(headers: HeaderMap, Query(params): Query<HashMap<String, Str
 /// Streams the installable APK to the local download page. Reading it into
 /// memory would pin ~45 MB per request. Public requests get a plain 404 so the
 /// endpoint does not advertise what it holds.
-async fn api_apk(headers: HeaderMap) -> Response {
-    if !is_loopback_request(&headers) {
+async fn api_apk(
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+) -> Response {
+    if !is_local_request(peer, &headers) {
         return error(
             StatusCode::NOT_FOUND,
             "APK hanya tersedia dari perangkat ini",
@@ -2214,10 +2228,11 @@ async fn api_apk(headers: HeaderMap) -> Response {
 /// GitHub with resume/retry first, so Android's DownloadManager only talks to
 /// loopback and never installs a truncated file.
 async fn api_update_apk(
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     Query(params): Query<HashMap<String, String>>,
 ) -> Response {
-    if !is_loopback_request(&headers) {
+    if !is_local_request(peer, &headers) {
         return error(
             StatusCode::NOT_FOUND,
             "pembaruan hanya tersedia dari perangkat ini",
@@ -2242,10 +2257,11 @@ async fn api_update_apk(
 /// handing DownloadManager a loopback URL, because DownloadManager times out
 /// after 20 seconds without a response.
 async fn api_update_prepare(
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     Query(params): Query<HashMap<String, String>>,
 ) -> Response {
-    if !is_loopback_request(&headers) {
+    if !is_local_request(peer, &headers) {
         return error(
             StatusCode::NOT_FOUND,
             "pembaruan hanya tersedia dari perangkat ini",
@@ -2262,10 +2278,11 @@ async fn api_update_prepare(
 }
 
 async fn api_update_status(
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     Query(params): Query<HashMap<String, String>>,
 ) -> Response {
-    if !is_loopback_request(&headers) {
+    if !is_local_request(peer, &headers) {
         return error(
             StatusCode::NOT_FOUND,
             "pembaruan hanya tersedia dari perangkat ini",
@@ -2746,8 +2763,12 @@ pub fn start_background_tasks() {
     });
 }
 
-async fn local_only(request: Request, next: Next) -> Response {
-    if !is_loopback_request(request.headers()) {
+async fn local_only(
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    request: Request,
+    next: Next,
+) -> Response {
+    if !is_local_request(peer, request.headers()) {
         return error(StatusCode::FORBIDDEN, "Hanya tersedia di perangkat ini.");
     }
     next.run(request).await
@@ -2838,7 +2859,11 @@ pub async fn run(addr: &str) -> Result<(), String> {
         .unwrap_or_else(|_| addr.to_string());
     println!("[OMNITOON] Rust server listening on http://{local}");
 
-    let server = axum::serve(listener, router()).with_graceful_shutdown(shutdown_signal());
+    let server = axum::serve(
+        listener,
+        router().into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown_signal());
     server.await.map_err(|err| format!("server error: {err}"))
 }
 
@@ -2868,8 +2893,9 @@ pub async fn shutdown_signal() {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_loopback_request, parse_byte_range, safe_dist_path};
+    use super::{is_local_request, is_loopback_request, parse_byte_range, safe_dist_path};
     use axum::http::{HeaderMap, HeaderValue, header};
+    use std::net::SocketAddr;
     use std::path::PathBuf;
 
     fn headers(host: &str) -> HeaderMap {
@@ -2899,6 +2925,15 @@ mod tests {
         let mut proxied = headers("127.0.0.1:8080");
         proxied.insert("cf-ray", HeaderValue::from_static("abc-SIN"));
         assert!(!is_loopback_request(&proxied));
+    }
+
+    #[test]
+    fn local_requests_require_a_loopback_peer() {
+        let local: SocketAddr = "127.0.0.1:5000".parse().unwrap();
+        let lan: SocketAddr = "192.168.1.20:5000".parse().unwrap();
+        assert!(is_local_request(local, &headers("127.0.0.1:8080")));
+        assert!(!is_local_request(lan, &headers("127.0.0.1:8080")));
+        assert!(!is_local_request(local, &headers("omnitoon.my.id")));
     }
 
     #[test]

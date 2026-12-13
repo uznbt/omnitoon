@@ -165,14 +165,22 @@ fn start_core(app: &tauri::App) -> Result<u16, String> {
                     }
                 };
 
-                let server =
-                    axum::serve(listener, omnitoon::router()).with_graceful_shutdown(async move {
-                        let _ = shutdown_rx.await;
-                    });
+                let server = axum::serve(
+                    listener,
+                    omnitoon::router()
+                        .into_make_service_with_connect_info::<std::net::SocketAddr>(),
+                )
+                .with_graceful_shutdown(async move {
+                    let _ = shutdown_rx.await;
+                });
 
                 match node_listener {
                     Some(node_listener) => {
-                        let node_server = axum::serve(node_listener, omnitoon::router());
+                        let node_server = axum::serve(
+                            node_listener,
+                            omnitoon::router()
+                                .into_make_service_with_connect_info::<std::net::SocketAddr>(),
+                        );
                         tokio::select! {
                             result = server => {
                                 if let Err(err) = result {

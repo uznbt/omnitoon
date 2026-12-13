@@ -760,7 +760,9 @@ jobs:
           - Notifikasi desktop di Linux memakai ikon Omnitoon, bukan ikon
             berkas kosong.
           - Daftar unduhan, ruang penyimpanan, dan berkas offline hanya bisa
-            diakses dari perangkat host, tidak lewat domain publik.
+            diakses dari perangkat host, tidak lewat domain publik. Alamat
+            peer juga diperiksa agar perangkat lain di jaringan tidak bisa
+            memalsukan Host lokal.
 
           Periksa SHA256SUMS.txt untuk checksum semua berkas.
           EOF
