@@ -5055,7 +5055,7 @@ html.rail-collapsed .rail-link:focus-visible::after {
    the caption buttons. macOS keeps its traffic lights and never shows this. */
 .window-controls {
   position: fixed;
-  top: 13px;
+  top: 0;
   right: 0;
   z-index: 10001;
   display: flex;
@@ -5064,8 +5064,9 @@ html.rail-collapsed .rail-link:focus-visible::after {
   transition: transform 0.18s ease, opacity 0.18s ease;
 }
 
-/* Obsidian metrics: 12px glyph inside 16px side padding, centered in the
-   65px navbar so the icons line up with the search field and menu buttons. */
+/* Obsidian metrics: 12px glyph inside 16px side padding. The navbar below
+   uses the same 39px row, so the close X stays flush with the top edge and
+   the search field and menu icons sit on the same centre line. */
 .window-control {
   display: inline-flex;
   height: 100%;
@@ -5154,7 +5155,7 @@ html.light .window-control.is-close:active {
   width: 5px;
 }
 
-.window-resize-e { top: 52px; right: 0; cursor: ew-resize; }
+.window-resize-e { top: 39px; right: 0; cursor: ew-resize; }
 .window-resize-w { left: 0; cursor: ew-resize; }
 
 .window-resize-ne,
@@ -5173,6 +5174,24 @@ html.light .window-control.is-close:active {
 /* Reserve a caption zone at the right edge, like a native title bar.
    Three 44px buttons, matching Obsidian's 126px frame allowance plus slack. */
 .window-frameless .app-nav > div { padding-right: 8.25rem; }
+
+/* The caption buttons own the top 39px. On a frameless window the navbar
+   shrinks to that row instead of the usual 65px, so the search field and menu
+   icons line up with minimize/maximize/close without pushing the X down. */
+.window-frameless .app-nav {
+  height: 39px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+.window-frameless .app-nav > div { height: 100%; }
+.window-frameless .app-nav .icon-btn,
+.window-frameless .app-nav .nav-rail-toggle {
+  width: 2.375rem;
+  height: 2.375rem;
+}
+.window-frameless .app-nav .nav-link { min-height: 2.375rem; }
+.window-frameless .desktop-shell { padding-top: 39px; }
+.window-frameless .desktop-shell .side-rail { top: 39px; }
 
 @media (max-width: 1500px) {
   .window-frameless .reader-topbar-inner {
