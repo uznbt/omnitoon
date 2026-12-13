@@ -129,44 +129,57 @@
         <div class="section-body">
           <div class="section-heading">
             <h2 id="install-title">Sebelum memasang.</h2>
-            <p>Paket desktop belum ditandatangani. Windows dan macOS akan menampilkan peringatan saat pertama dibuka; ini normal untuk rilis ini.</p>
+            <p>Paket desktop belum ditandatangani. Windows dan macOS akan menampilkan peringatan saat pertama dibuka; ini normal untuk rilis ini. Sebelum memasang, cocokkan SHA-256 file dengan <a class="text-link" href="https://github.com/uznbt/omnitoon/releases/latest/download/SHA256SUMS.txt">checksum desktop</a> atau <a class="text-link" href="https://github.com/uznbt/omnitoon/releases/latest/download/SHA256SUMS-apk.txt">checksum Android</a>.</p>
           </div>
 
           <div class="details-list">
             <details data-install-details="windows">
               <summary>Windows</summary>
               <div class="details-body">
-                <p>Jalankan installer <strong>.exe</strong>. Kalau SmartScreen muncul, pilih <strong>More info</strong>, lalu <strong>Run anyway</strong>.</p>
-                <p>MSI bisa dipasang dengan klik dua kali. Zip portable tidak perlu instalasi, cukup ekstrak lalu jalankan aplikasinya. Exe langsung juga bisa dijalankan tanpa installer.</p>
+                <p><strong>Installer .exe</strong> adalah pilihan termudah. Jalankan file, ikuti wizard, lalu buka Omnitoon dari Start Menu. Kalau SmartScreen muncul, pilih <strong>More info</strong>, lalu <strong>Run anyway</strong>.</p>
+                <p><strong>MSI</strong> juga memakai wizard installer. <strong>Zip portable</strong> tidak perlu instalasi: ekstrak ke folder biasa, lalu jalankan <code>Omnitoon.exe</code>. <strong>Exe langsung</strong> bisa dijalankan tanpa installer, tetapi tetap memicu peringatan yang sama.</p>
+                <p>Dibutuhkan Windows 10 atau 11 64-bit. Kalau ragu, pakai installer .exe.</p>
               </div>
             </details>
 
             <details data-install-details="macos">
               <summary>macOS</summary>
               <div class="details-body">
-                <p>Buka DMG, lalu seret Omnitoon ke folder Applications. Saat pertama dibuka, klik kanan aplikasi, pilih <strong>Open</strong>, lalu <strong>Open</strong> sekali lagi.</p>
-                <p>Pilih DMG universal kalau kamu tidak yakin chip Mac yang dipakai. DMG terpisah lebih kecil dan hanya jalan di arsitektur yang sesuai.</p>
+                <p>Cek chip lewat menu Apple → <strong>About This Mac</strong>. Pilih DMG universal kalau kamu tidak yakin; DMG Apple Silicon dan Intel lebih kecil dan hanya jalan di arsitektur yang sesuai.</p>
+                <p>Buka DMG, seret Omnitoon ke folder Applications, lalu keluarkan DMG. Saat pertama dibuka, klik kanan Omnitoon di Finder, pilih <strong>Open</strong>, lalu <strong>Open</strong> sekali lagi. Kalau peringatan muncul lagi, buka System Settings → Privacy &amp; Security, lalu pilih <strong>Open Anyway</strong>.</p>
+                <p>Untuk paket zip, ekstrak dulu, pindahkan <code>.app</code> ke Applications, lalu ikuti langkah pertama tadi. Kalau macOS bilang aplikasi rusak padahal checksum cocok, hapus tanda karantina:</p>
+                <pre><code>xattr -dr com.apple.quarantine \
+  /Applications/Omnitoon.app</code></pre>
               </div>
             </details>
 
             <details data-install-details="linux">
               <summary>Linux</summary>
               <div class="details-body">
-                <p>AppImage bisa langsung dijalankan setelah diberi izin eksekusi. Paket lain dipasang lewat package manager distro masing-masing.</p>
+                <p><strong>AppImage</strong> paling praktis dan jalan di semua distro x86_64. Beri izin eksekusi, lalu jalankan:</p>
                 <pre><code>chmod +x Omnitoon_*.AppImage
-./Omnitoon_*.AppImage
+./Omnitoon_*.AppImage</code></pre>
+                <p>Kalau muncul error FUSE, pasang paket FUSE 2 dari repo distro atau jalankan dengan <code>--appimage-extract-and-run</code>.</p>
+                <p>Paket distro dipasang lewat package manager masing-masing:</p>
+                <pre><code># Debian, Ubuntu, Mint
+sudo apt install ./Omnitoon_*.deb
 
-sudo apt install ./Omnitoon_*.deb       # Debian, Ubuntu
-sudo dnf install ./Omnitoon-*.rpm       # Fedora, openSUSE
-sudo pacman -U omnitoon-bin-*.pkg.tar.zst  # Arch</code></pre>
+# Fedora, openSUSE
+sudo dnf install ./Omnitoon-*.rpm
+
+# Arch, Manjaro
+sudo pacman -U \
+  omnitoon-bin-*.pkg.tar.zst</code></pre>
+                <p>Tar.gz portable cukup diekstrak lalu dijalankan. Semua paket Linux butuh WebKitGTK 4.1 dan GTK 3; deb, rpm, dan paket Arch menariknya otomatis, sedangkan tar.gz perlu dipastikan sendiri.</p>
               </div>
             </details>
 
             <details data-install-details="android">
               <summary>Android</summary>
               <div class="details-body">
-                <p>Buka file APK dari browser atau file manager, izinkan instalasi dari sumber itu, lalu pasang. APK ditandatangani release key Omnitoon, tetapi tidak didistribusikan lewat Play Store.</p>
-                <p>Kalau memperbarui dari v0.1.8 atau lebih lama, uninstall dulu supaya tanda tangan baru bisa dipakai. Bookmark, riwayat, dan unduhan lokal ikut terhapus.</p>
+                <p>Butuh Android 7.0 atau lebih baru. Pilih universal kalau ragu; arm64-v8a untuk HP 64-bit modern, armeabi-v7a untuk HP 32-bit lama, dan x86_64 hanya untuk emulator. Versi x86_64 masih eksperimental.</p>
+                <p>Buka APK dari browser atau file manager. Di Android 8 ke atas, izinkan aplikasi itu memasang dari sumber tidak dikenal, lalu tekan <strong>Install</strong>. Kalau Play Protect memperingatkan, lanjutkan hanya setelah checksum cocok.</p>
+                <p>Pembaruan berikutnya lewat <strong>Pengaturan → Periksa pembaruan</strong> di aplikasi. Kalau kamu masih memakai v0.1.8 atau lebih lama, uninstall dulu karena tanda tangannya berbeda. Bookmark, riwayat, dan unduhan lokal ikut terhapus, jadi cadangkan dulu.</p>
               </div>
             </details>
           </div>
@@ -200,7 +213,7 @@ sudo pacman -U omnitoon-bin-*.pkg.tar.zst  # Arch</code></pre>
             <details>
               <summary>Kenapa aplikasi desktop memicu peringatan?</summary>
               <div class="details-body">
-                <p>Paket desktop belum ditandatangani dengan sertifikat Windows atau Apple Developer. SmartScreen dan Gatekeeper akan memperingatkan file yang belum dikenal. Selama kamu mengunduh dari halaman rilis resmi, file itu aman dijalankan.</p>
+                <p>Paket desktop belum ditandatangani dengan sertifikat Windows atau Apple Developer. SmartScreen dan Gatekeeper akan memperingatkan file yang belum dikenal. Unduh dari halaman rilis resmi dan cocokkan checksum sebelum menjalankannya.</p>
               </div>
             </details>
 
