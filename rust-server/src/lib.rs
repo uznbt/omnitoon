@@ -2893,8 +2893,11 @@ pub async fn shutdown_signal() {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_local_request, is_loopback_request, parse_byte_range, safe_dist_path};
-    use axum::http::{HeaderMap, HeaderValue, header};
+    use super::{
+        is_local_request, is_loopback_request, parse_byte_range, safe_dist_path,
+        serve_catchall,
+    };
+    use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
     use std::net::SocketAddr;
     use std::path::PathBuf;
 
@@ -2955,6 +2958,22 @@ mod tests {
             "assets/\0app.js",
         ] {
             assert_eq!(safe_dist_path(raw), None, "{raw:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn catchall_rejects_encoded_absolute_paths() {
+        for raw in [
+            "/%2Fetc%2Fpasswd",
+            "/%2e%2e/%2e%2e/etc/passwd",
+            "/.%2Fetc%2Fpasswd",
+        ] {
+            let uri: axum::http::Uri = raw.parse().unwrap();
+            assert_eq!(
+                serve_catchall(uri).await.status(),
+                StatusCode::NOT_FOUND,
+                "{raw}"
+            );
         }
     }
 
