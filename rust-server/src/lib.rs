@@ -2475,6 +2475,29 @@ fn static_asset_response(path: &str, bytes: Vec<u8>) -> Response {
     response
 }
 
+/// Convert a decoded request path into a path relative to `dist`.
+///
+/// `PathBuf::join` replaces the base when the argument is absolute, so a
+/// request such as `/%2Fetc%2Fpasswd` must never reach `dist.join`. Only plain
+/// path segments are accepted; absolute paths, `..`, `.`, drive prefixes, and
+/// NUL bytes are rejected.
+fn safe_dist_path(raw: &str) -> Option<PathBuf> {
+    if raw.is_empty() || raw.contains('\0') {
+        return None;
+    }
+    let mut relative = PathBuf::new();
+    for component in FsPath::new(raw).components() {
+        match component {
+            std::path::Component::Normal(part) => relative.push(part),
+            _ => return None,
+        }
+    }
+    if relative.as_os_str().is_empty() {
+        return None;
+    }
+    Some(relative)
+}
+
 async fn serve_catchall(uri: axum::http::Uri) -> Response {
     // The fallback route has no path captures, so read the raw URI and decode
     // it here (axum's `Path` extractor rejects fallback requests).
@@ -2488,11 +2511,11 @@ async fn serve_catchall(uri: axum::http::Uri) -> Response {
             json!({"error": "Not Found", "message": "API endpoint does not exist."}),
         );
     }
-    if path.contains("..") {
+    let Some(relative) = safe_dist_path(&path) else {
         return error(StatusCode::NOT_FOUND, "Not found");
-    }
+    };
     let dist = util::dist_dir();
-    let candidate = dist.join(&path);
+    let candidate = dist.join(&relative);
     if candidate.is_file() {
         if let Ok(bytes) = tokio::fs::read(&candidate).await {
             return static_asset_response(&path, bytes);
@@ -2845,8 +2868,9 @@ pub async fn shutdown_signal() {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_loopback_request, parse_byte_range};
+    use super::{is_loopback_request, parse_byte_range, safe_dist_path};
     use axum::http::{HeaderMap, HeaderValue, header};
+    use std::path::PathBuf;
 
     fn headers(host: &str) -> HeaderMap {
         let mut map = HeaderMap::new();
@@ -2875,6 +2899,28 @@ mod tests {
         let mut proxied = headers("127.0.0.1:8080");
         proxied.insert("cf-ray", HeaderValue::from_static("abc-SIN"));
         assert!(!is_loopback_request(&proxied));
+    }
+
+    #[test]
+    fn dist_paths_stay_relative() {
+        assert_eq!(
+            safe_dist_path("assets/app.js"),
+            Some(PathBuf::from("assets/app.js"))
+        );
+        assert_eq!(
+            safe_dist_path("index.html"),
+            Some(PathBuf::from("index.html"))
+        );
+        for raw in [
+            "/etc/passwd",
+            "../secret",
+            "assets/../../etc/passwd",
+            "./index.html",
+            "",
+            "assets/\0app.js",
+        ] {
+            assert_eq!(safe_dist_path(raw), None, "{raw:?}");
+        }
     }
 
     #[test]
