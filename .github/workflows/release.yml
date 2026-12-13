@@ -700,6 +700,8 @@ jobs:
             Buka secara default.
           - Tombol Bagikan di detail manga dan reader mengirim link lewat
             chooser Android, atau menyalinnya ke clipboard di desktop.
+            Di halaman detail, tombolnya berupa ikon di kanan bilah atas.
+          - Wordmark footer memakai tanda O yang sama dengan logo di header.
           - Unduhan massal di halaman detail: pilih beberapa chapter, lalu
             antrekan satu per satu. Antrean bisa dijeda, dilanjutkan, dan
             chapter yang gagal bisa dicoba ulang tanpa mengulang yang sudah

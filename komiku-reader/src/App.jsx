@@ -1,6 +1,7 @@
 import { Routes, Route, useLocation, useNavigate, Link } from 'react-router-dom';
 import { createContext, lazy, Suspense, useEffect, useLayoutEffect, useState } from 'react';
 import Navbar from './components/Navbar';
+import BrandMark from './components/BrandMark';
 import MobileNav from './components/MobileNav';
 import SideRail from './components/SideRail';
 import { isLocalServer, isNativeShell } from './lib/mobileApp';
@@ -83,7 +84,7 @@ function SiteFooter() {
     <footer className="site-footer">
       <div className="site-footer-inner">
         <div>
-          <p className="footer-word">omni<span>toon</span></p>
+          <p className="footer-word"><BrandMark className="brand-o" />mni<span>toon</span></p>
           <p className="footer-note">
             Rak baca manga, manhwa, dan manhua berbahasa Indonesia. Katalog dikumpulkan dari sumber publik; hak cipta tetap milik penerbit dan kreatornya.
           </p>
