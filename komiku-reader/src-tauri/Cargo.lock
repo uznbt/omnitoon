@@ -2685,7 +2685,7 @@ dependencies = [
 
 [[package]]
 name = "omnitoon"
-version = "0.1.50"
+version = "0.1.51"
 dependencies = [
  "ab_glyph",
  "axum",
@@ -2716,7 +2716,7 @@ dependencies = [
 
 [[package]]
 name = "omnitoon-desktop"
-version = "0.1.50"
+version = "0.1.51"
 dependencies = [
  "aes-gcm",
  "axum",
