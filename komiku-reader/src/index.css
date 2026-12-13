@@ -3879,10 +3879,19 @@ html.reader-zoomed .reader-stage {
 @media (min-width: 1024px) {
   .desktop-shell { padding-left: 248px; }
 
-  /* The fixed bar must start where the rail ends, otherwise the brand and the
-     search field drift away from the page column on very wide screens. */
-  .desktop-shell .app-nav { left: 248px; width: auto; }
-  html.rail-collapsed .desktop-shell .app-nav { left: 80px; width: auto; }
+  /* The bar spans the whole window so it reads as one title bar. Its content
+     still starts after the rail, keeping the brand and search aligned with
+     the page column on every width. */
+  .desktop-shell .app-nav {
+    left: 0;
+    width: 100%;
+    padding-left: calc(248px + 1.5rem);
+  }
+  html.rail-collapsed .desktop-shell .app-nav {
+    left: 0;
+    width: 100%;
+    padding-left: calc(80px + 1.5rem);
+  }
   .desktop-shell .app-nav > div { max-width: 1320px; }
 
   .desktop-shell .side-rail {
@@ -5039,4 +5048,97 @@ html.rail-collapsed .rail-link:focus-visible::after {
   .download-actions .btn-secondary { width: 100%; }
   .download-button { justify-content: center; }
   .download-size { margin-left: auto; }
+}
+
+/* ---------- Frameless desktop caption ---------- */
+/* Windows and Linux run without a native title bar, so the app bar carries
+   the caption buttons. macOS keeps its traffic lights and never shows this. */
+.window-controls {
+  position: fixed;
+  top: 0;
+  right: 0;
+  z-index: 10001;
+  display: flex;
+  height: 65px;
+  background: var(--ui-bg);
+  user-select: none;
+  transition: transform 0.18s ease, opacity 0.18s ease;
+}
+
+.window-control {
+  display: inline-flex;
+  width: 46px;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+  color: var(--ui-muted);
+  cursor: default;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.window-control:hover {
+  background: color-mix(in srgb, var(--ui-text) 9%, transparent);
+  color: var(--ui-text);
+}
+
+.window-control:active {
+  background: color-mix(in srgb, var(--ui-text) 15%, transparent);
+}
+
+.window-control:focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: -2px;
+}
+
+.window-control.is-close:hover {
+  background: #c42b1c;
+  color: #ffffff;
+}
+
+.window-control.is-close:active {
+  background: #a82316;
+  color: #ffffff;
+}
+
+.window-control svg {
+  width: 10px;
+  height: 10px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+  stroke-linecap: square;
+  stroke-linejoin: miter;
+}
+
+.window-drag-strip {
+  position: fixed;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 10000;
+  height: 8px;
+}
+
+/* Reserve a caption zone at the right edge, like a native title bar. */
+.window-frameless .app-nav > div { padding-right: 8.75rem; }
+
+@media (max-width: 1500px) {
+  .window-frameless .reader-topbar-inner {
+    padding-right: calc(1.25rem + 8.75rem);
+  }
+  .window-frameless .download-top { padding-right: 8.75rem; }
+}
+
+html.reader-chrome-hidden .window-controls {
+  transform: translateY(-100%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+html.reader-chrome-hidden .window-drag-strip { pointer-events: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .window-controls { transition: none; }
 }

@@ -157,8 +157,14 @@ export default function Navbar({ railCollapsed = false, onToggleRail }) {
   }
 
   return (
-    <nav className="app-nav fixed top-0 left-0 right-0 z-50 w-full border-b px-4 py-2 md:px-6 md:py-2.5">
-      <div className="mx-auto flex w-full max-w-[1400px] items-center justify-between gap-4 lg:grid lg:grid-cols-[1fr_minmax(0,320px)_1fr] xl:grid-cols-[1fr_minmax(0,440px)_1fr]">
+    <nav
+      className="app-nav fixed top-0 left-0 right-0 z-50 w-full border-b px-4 py-2 md:px-6 md:py-2.5"
+      data-tauri-drag-region
+    >
+      <div
+        className="mx-auto flex w-full max-w-[1400px] items-center justify-between gap-4 lg:grid lg:grid-cols-[1fr_minmax(0,320px)_1fr] xl:grid-cols-[1fr_minmax(0,440px)_1fr]"
+        data-tauri-drag-region
+      >
         <div className="flex min-w-0 items-center gap-2 md:gap-2.5">
           <button
             type="button"

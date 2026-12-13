@@ -63,7 +63,7 @@ export default function DownloadApp() {
 
   return (
     <main className="download-page">
-      <header className="download-top">
+      <header className="download-top" data-tauri-drag-region>
         <Link to="/" className="download-brand" aria-label="Omnitoon, ke beranda">
           <BrandMark className="download-mark" />
           <span className="download-word">omni<span>toon</span></span>

@@ -264,6 +264,10 @@ pub fn run() {
             let window = app
                 .get_webview_window("main")
                 .ok_or_else(|| std::io::Error::other("window utama tidak ditemukan"))?;
+            // Windows and Linux draw their caption inside the app bar. macOS
+            // keeps the native traffic lights, so leave its decorations alone.
+            #[cfg(all(desktop, not(target_os = "macos")))]
+            window.set_decorations(false)?;
             let url = format!("http://127.0.0.1:{port}/");
             window.navigate(url.parse()?)?;
             window.show()?;

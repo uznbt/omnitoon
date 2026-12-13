@@ -5,6 +5,7 @@ import BrandMark from './components/BrandMark';
 import MobileNav from './components/MobileNav';
 import SideRail from './components/SideRail';
 import NotificationCenter from './components/NotificationCenter';
+import WindowControls from './components/WindowControls';
 import { isLocalServer, isNativeShell } from './lib/mobileApp';
 import { readHomeCache } from './lib/homeCache';
 
@@ -204,6 +205,7 @@ export default function App() {
   return (
     <MangaCacheContext.Provider value={{ homeCache, setHomeCache, detailCache, setDetailCache }}>
       <div className={`app ${isBarePage ? 'p-0' : 'desktop-shell pt-[61px] md:pt-[65px] pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0'}`}>
+        <WindowControls />
         {!isDownloadPage && <AgeGate />}
         <ScrollToTop />
         <DeepLinkBridge />

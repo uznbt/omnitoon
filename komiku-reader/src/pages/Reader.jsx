@@ -514,6 +514,13 @@ export default function Reader() {
     return () => window.clearTimeout(timer);
   }, [showNav, showMobileMenu, loading, chapterUrl]);
 
+  // Hide the frameless caption buttons together with the reader bars so the
+  // page can use the full screen while reading.
+  useEffect(() => {
+    document.documentElement.classList.toggle('reader-chrome-hidden', !showNav);
+    return () => document.documentElement.classList.remove('reader-chrome-hidden');
+  }, [showNav]);
+
   // Native immersive mode adds the display-cutout inset to the page. Mirror
   // the state in CSS so the mobile bars only reserve that space when the
   // WebView really reaches the screen edges.
@@ -1511,8 +1518,11 @@ export default function Reader() {
         <source src="data:video/webm;base64,GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAARhxEAAASmQoOBAUKFgQKbgwEAAAAAAAAB2BSBwXgBAAAAAAAASZkHAE8oAQAAAAAAADmBwXgBAAAAAAAASZkGAE8oAQAAAAAAADmBwXgBAAAAAAAASZkFAEkqAQAAAAAAADmBwXgBAAAAAAAASZkEAE8qAQAAAAAAADmBwXgBAAAAAAAASZkEAE8qAQAAAAAAADuBwXgBAAAAAAAASZkEAE8qAQAAAAAAADqBwXgBAAAAAAAASZkD" type="video/webm" />
       </video>
 
-      <header className={`reader-topbar ${showNav ? '' : 'is-hidden'}`}>
-        <div className="reader-topbar-inner">
+      <header
+        className={`reader-topbar ${showNav ? '' : 'is-hidden'}`}
+        data-tauri-drag-region
+      >
+        <div className="reader-topbar-inner" data-tauri-drag-region>
           <button
             type="button"
             onClick={goBackToDetail}
@@ -1523,7 +1533,7 @@ export default function Reader() {
             <span>Detail</span>
           </button>
 
-          <div className="reader-meta">
+          <div className="reader-meta" data-tauri-drag-region>
             <p className="reader-eyebrow">
               {mangaInfo?.title || 'Reader'}
               {isReadingOffline && <span className="reader-offline-tag"> · Offline</span>}
