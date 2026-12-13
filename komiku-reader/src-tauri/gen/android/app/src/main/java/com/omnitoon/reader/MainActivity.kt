@@ -30,10 +30,10 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.updatePadding
+import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
-import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OneTimeWorkRequest
 import androidx.work.WorkManager
-import androidx.work.workDataOf
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
 import java.io.File
@@ -460,15 +460,14 @@ class MainActivity : TauriActivity() {
         fun scheduleReminder(title: String, body: String, url: String, days: Int) {
           if (title.isBlank()) return
           try {
-            val request = OneTimeWorkRequestBuilder<ReminderWorker>()
+            val input = Data.Builder()
+              .putString("title", title.take(120))
+              .putString("body", body.take(200))
+              .putString("url", url.take(400))
+              .build()
+            val request = OneTimeWorkRequest.Builder(ReminderWorker::class.java)
               .setInitialDelay(days.coerceIn(1, 30).toLong(), TimeUnit.DAYS)
-              .setInputData(
-                workDataOf(
-                  "title" to title.take(120),
-                  "body" to body.take(200),
-                  "url" to url.take(400),
-                ),
-              )
+              .setInputData(input)
               .build()
             WorkManager.getInstance(this@MainActivity)
               .enqueueUniqueWork(REMINDER_WORK, ExistingWorkPolicy.REPLACE, request)
