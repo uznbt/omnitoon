@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import {
   AlertCircle,
+  Bell,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -9,7 +10,8 @@ import {
   Loader2,
   RefreshCw,
 } from 'lucide-react';
-import { isLocalServer, supportsOfflineDownloads } from '../lib/mobileApp';
+import { isDesktopShell, isLocalServer, supportsOfflineDownloads } from '../lib/mobileApp';
+import { notifyTest } from '../lib/systemNotify';
 import {
   tunnelStatus,
   setTunnelEnabled,
@@ -91,6 +93,7 @@ export default function SettingsMobile() {
   const [updateInfo, setUpdateInfo] = useState(null);
   const [updateChecking, setUpdateChecking] = useState(false);
   const [updateStatus, setUpdateStatus] = useState({ state: 'idle', progress: 0, message: '' });
+  const [notifyNote, setNotifyNote] = useState('');
   const prepareAbort = useRef(null);
   const [appVersion, setAppVersion] = useState(() => {
     try {
@@ -365,8 +368,7 @@ export default function SettingsMobile() {
   };
 
   const checkUpdate = async () => {
-    if (!updateSupported) return;
-    setUpdateChecking(true);
+    if (!updateSupported) return;    setUpdateChecking(true);
     setUpdateStatus((current) => (
       current.state === 'error' ? { state: 'idle', progress: 0, message: '' } : current
     ));
@@ -390,6 +392,11 @@ export default function SettingsMobile() {
     } finally {
       setUpdateChecking(false);
     }
+  };
+
+  const testNotification = async () => {
+    const shown = await notifyTest();
+    setNotifyNote(shown ? 'Notifikasi uji dikirim.' : 'Izin notifikasi belum diberikan.');
   };
 
   // DownloadManager gives up after 20 seconds without a response. Let the
@@ -558,6 +565,20 @@ export default function SettingsMobile() {
                 {updateChecking ? 'Memeriksa' : 'Periksa'}
               </button>
             </div>
+
+            {isDesktopShell() && (
+              <div className="settings-notify-test">
+                <button
+                  type="button"
+                  className="settings-update-check"
+                  onClick={testNotification}
+                >
+                  <Bell aria-hidden="true" />
+                  Tes notifikasi
+                </button>
+                {notifyNote && <p className="settings-links-hint">{notifyNote}</p>}
+              </div>
+            )}
 
             {updateInfo?.update_available && (
               <>

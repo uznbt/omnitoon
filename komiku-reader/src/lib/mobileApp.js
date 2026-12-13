@@ -6,6 +6,9 @@ export function isNativeShell() {
 
 export function isDesktopShell() {
   if (typeof window === 'undefined') return false;
+  // Android also exposes Tauri internals; the native bridge is the reliable
+  // way to tell the two shells apart.
+  if (isNativeShell()) return false;
   return Boolean(
     window.__TAURI__?.core?.invoke
     || window.__TAURI_INTERNALS__?.invoke,

@@ -39,9 +39,9 @@ async function fetchLatestUpdate() {
 }
 
 /**
- * Startup update banner. Android also gets a real push from FCM once the app
- * has been opened and the release topic is subscribed; this check keeps the
- * in-app notice useful on desktop and on a plain local server.
+ * Startup update notice. Android gets its release push from FCM; desktop
+ * shows a system notification while the app runs; the banner stays as the
+ * in-app fallback for every shell.
  */
 export default function UpdateNotice() {
   const navigate = useNavigate();

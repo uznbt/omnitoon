@@ -720,9 +720,10 @@ jobs:
           - Panel chapter yang gagal dimuat sekarang menampilkan tombol muat
             ulang di tengah panel, tanpa teks error.
           - Notifikasi pembaruan: Android menerima push dari Firebase walau
-            aplikasi ditutup, sedangkan desktop menampilkan notifikasi sistem
-            saat aplikasi berjalan. Ketuk notifikasi Android untuk membuka
-            Pengaturan > Pembaruan; di desktop tombolnya membuka halaman rilis.
+            aplikasi ditutup, sedangkan aplikasi desktop menampilkan
+            notifikasi sistem saat aplikasi berjalan. Ketuk notifikasi
+            Android untuk membuka Pengaturan > Pembaruan; di desktop
+            tombolnya membuka halaman rilis.
           - Izinkan notifikasi saat pertama membuka aplikasi agar kabar rilis
             baru tetap masuk.
           - Tombol Bagikan di detail manga dan reader mengirim link lewat

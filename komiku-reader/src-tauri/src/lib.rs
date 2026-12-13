@@ -241,6 +241,7 @@ pub fn run() {
 
     #[cfg(not(target_os = "android"))]
     let builder = builder
+        .plugin(tauri_plugin_notification::init())
         .manage(tunnel::TunnelState::default())
         .invoke_handler(tauri::generate_handler![
             tunnel::tunnel_status,
