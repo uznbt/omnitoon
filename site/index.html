@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="id" data-theme="paper">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Unduh Omnitoon untuk Android, Windows, macOS, dan Linux</title>
+  <meta name="description" content="Unduh Omnitoon, rak baca manga untuk Android, Windows, macOS, dan Linux. Pilih installer, DMG, AppImage, atau APK dari rilis GitHub terbaru.">
+  <meta name="theme-color" content="#f2ece1">
+  <meta name="color-scheme" content="light dark">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="id_ID">
+  <meta property="og:site_name" content="Omnitoon">
+  <meta property="og:title" content="Unduh Omnitoon">
+  <meta property="og:description" content="Rak baca manga untuk Android, Windows, macOS, dan Linux.">
+  <meta property="og:image" content="https://raw.githubusercontent.com/uznbt/omnitoon/main/site/assets/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Omnitoon: baca manga di layar yang kamu punya. Tersedia untuk Android, Windows, macOS, dan Linux.">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" href="/assets/icons/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="/assets/icons/apple-touch-180.png">
+  <link rel="preload" href="/assets/fonts/BricolageGrotesque-Bold.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/shots/shot-desktop.webp" as="image" fetchpriority="high">
+  <script>
+    (() => {
+      const theme = (() => {
+        try {
+          const saved = localStorage.getItem('omnitoon-site-theme');
+          if (saved === 'ink' || saved === 'paper') return saved;
+        } catch (error) {
+          // Penyimpanan diblokir; ikuti tema sistem.
+        }
+        return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'ink' : 'paper';
+      })();
+      document.documentElement.dataset.theme = theme;
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.content = theme === 'ink' ? '#0f0d0a' : '#f2ece1';
+    })();
+  </script>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#konten">Langsung ke konten</a>
+
+  <header class="site-header">
+    <div class="header-inner wrap">
+      <a class="brand" href="/" aria-label="Omnitoon">
+        <img class="brand-ink" src="/assets/brand/wordmark-ink-header.png" width="480" height="89" alt="Omnitoon">
+        <img class="brand-light" src="/assets/brand/wordmark-light-header.png" width="480" height="89" alt="" aria-hidden="true">
+      </a>
+
+      <nav class="site-nav" aria-label="Navigasi utama">
+        <a href="#unduh">Unduh</a>
+        <a href="#pasang">Cara pasang</a>
+        <a href="#tanya">Pertanyaan</a>
+        <a href="https://github.com/uznbt/omnitoon">GitHub</a>
+      </nav>
+
+      <button class="theme-toggle" type="button" data-theme-toggle aria-label="Ganti ke mode gelap">
+        <span data-theme-label>Mode gelap</span>
+      </button>
+    </div>
+  </header>
+
+  <main id="konten" tabindex="-1">
+    <section class="hero wrap" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <h1 id="hero-title">Baca manga di layar yang kamu punya.</h1>
+        <p class="hero-lede">Katalog Komiku, Wurmz, dan CGBUM dalam satu aplikasi. Tersedia untuk Android, Windows, macOS, dan Linux.</p>
+
+        <div class="hero-actions">
+          <a class="button button-primary" href="#unduh" data-primary-download>
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3v12"></path>
+              <path d="m7 10 5 5 5-5"></path>
+              <path d="M5 21h14"></path>
+            </svg>
+            <span data-primary-label>Lihat paket unduhan</span>
+          </a>
+          <a class="quiet-link" href="#pasang">Cara pasang</a>
+        </div>
+
+        <p class="release-meta" data-release-meta>Versi terbaru di GitHub Releases</p>
+      </div>
+
+      <figure class="hero-visual">
+        <div class="shot shot-desktop">
+          <img src="/assets/shots/shot-desktop.webp" width="1428" height="896" alt="Beranda Omnitoon di desktop: pilihan hari ini, pembaruan chapter, dan peringkat mingguan." fetchpriority="high" decoding="async">
+        </div>
+        <div class="shot shot-mobile">
+          <img src="/assets/shots/shot-mobile.webp" width="378" height="840" alt="Beranda Omnitoon di Android dengan pilihan hari ini dan daftar pembaruan." fetchpriority="low" decoding="async">
+        </div>
+        <figcaption>Beranda Omnitoon di desktop dan Android.</figcaption>
+      </figure>
+    </section>
+
+    <section class="section" id="unduh" aria-labelledby="download-title">
+      <div class="section-inner wrap">
+        <div class="section-label">Unduh</div>
+        <div class="section-body">
+          <div class="section-heading">
+            <h2 id="download-title">Pilih paket.</h2>
+            <p>Semua tautan menuju rilis GitHub terbaru. Versi dan ukuran file diambil langsung dari GitHub Releases.</p>
+          </div>
+
+          <nav class="jump-row" data-jump-row aria-label="Lompat ke platform" hidden></nav>
+
+          <div class="platform-list" data-platform-list aria-busy="true">
+            <p class="state-copy">Memuat daftar rilis dari GitHub. Kalau lambat, <a class="quiet-link" href="https://github.com/uznbt/omnitoon/releases/latest">buka halaman rilis</a>.</p>
+          </div>
+          <p class="sr-only" role="status" data-status></p>
+
+          <noscript>
+            <style>[data-platform-list]{display:none}.theme-toggle{display:none}</style>
+            <div class="state state-error">
+              <p><strong>JavaScript nonaktif.</strong> Daftar unduhan tidak bisa dimuat otomatis. Buka halaman rilis di GitHub untuk mengambil paket terbaru.</p>
+              <p><a class="quiet-link" href="https://github.com/uznbt/omnitoon/releases/latest">Buka rilis di GitHub</a></p>
+            </div>
+          </noscript>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-band" id="pasang" aria-labelledby="install-title">
+      <div class="section-inner wrap">
+        <div class="section-label">Pasang</div>
+        <div class="section-body">
+          <div class="section-heading">
+            <h2 id="install-title">Sebelum memasang.</h2>
+            <p>Paket desktop belum ditandatangani. Windows dan macOS akan menampilkan peringatan saat pertama dibuka; ini normal untuk rilis ini.</p>
+          </div>
+
+          <div class="details-list">
+            <details data-install-details="windows">
+              <summary>Windows</summary>
+              <div class="details-body">
+                <p>Jalankan installer <strong>.exe</strong>. Kalau SmartScreen muncul, pilih <strong>More info</strong>, lalu <strong>Run anyway</strong>.</p>
+                <p>MSI bisa dipasang dengan klik dua kali. Zip portable tidak perlu instalasi, cukup ekstrak lalu jalankan aplikasinya. Exe langsung juga bisa dijalankan tanpa installer.</p>
+              </div>
+            </details>
+
+            <details data-install-details="macos">
+              <summary>macOS</summary>
+              <div class="details-body">
+                <p>Buka DMG, lalu seret Omnitoon ke folder Applications. Saat pertama dibuka, klik kanan aplikasi, pilih <strong>Open</strong>, lalu <strong>Open</strong> sekali lagi.</p>
+                <p>Pilih DMG universal kalau kamu tidak yakin chip Mac yang dipakai. DMG terpisah lebih kecil dan hanya jalan di arsitektur yang sesuai.</p>
+              </div>
+            </details>
+
+            <details data-install-details="linux">
+              <summary>Linux</summary>
+              <div class="details-body">
+                <p>AppImage bisa langsung dijalankan setelah diberi izin eksekusi. Paket lain dipasang lewat package manager distro masing-masing.</p>
+                <pre><code>chmod +x Omnitoon_*.AppImage
+./Omnitoon_*.AppImage
+
+sudo apt install ./Omnitoon_*.deb       # Debian, Ubuntu
+sudo dnf install ./Omnitoon-*.rpm       # Fedora, openSUSE
+sudo pacman -U omnitoon-bin-*.pkg.tar.zst  # Arch</code></pre>
+              </div>
+            </details>
+
+            <details data-install-details="android">
+              <summary>Android</summary>
+              <div class="details-body">
+                <p>Buka file APK dari browser atau file manager, izinkan instalasi dari sumber itu, lalu pasang. APK ditandatangani release key Omnitoon, tetapi tidak didistribusikan lewat Play Store.</p>
+                <p>Kalau memperbarui dari v0.1.8 atau lebih lama, uninstall dulu supaya tanda tangan baru bisa dipakai. Bookmark, riwayat, dan unduhan lokal ikut terhapus.</p>
+              </div>
+            </details>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-faq" id="tanya" aria-labelledby="faq-title">
+      <div class="section-inner wrap">
+        <div class="section-label">Pertanyaan</div>
+        <div class="section-body">
+          <div class="section-heading">
+            <h2 id="faq-title">Yang sering ditanyakan.</h2>
+          </div>
+
+          <div class="details-list">
+            <details>
+              <summary>Apa bedanya DMG universal dan dua DMG terpisah?</summary>
+              <div class="details-body">
+                <p>DMG universal berisi biner Intel dan Apple Silicon dalam satu paket, jadi bisa jalan di Mac apa saja. DMG terpisah hanya berisi satu arsitektur dan ukurannya lebih kecil.</p>
+              </div>
+            </details>
+
+            <details>
+              <summary>APK mana yang harus saya pilih?</summary>
+              <div class="details-body">
+                <p>Pilih APK universal kalau ragu. Arm64-v8a untuk HP 64-bit modern, armeabi-v7a untuk HP 32-bit, dan x86_64 hanya untuk emulator.</p>
+              </div>
+            </details>
+
+            <details>
+              <summary>Kenapa aplikasi desktop memicu peringatan?</summary>
+              <div class="details-body">
+                <p>Paket desktop belum ditandatangani dengan sertifikat Windows atau Apple Developer. SmartScreen dan Gatekeeper akan memperingatkan file yang belum dikenal. Selama kamu mengunduh dari halaman rilis resmi, file itu aman dijalankan.</p>
+              </div>
+            </details>
+
+            <details>
+              <summary>Apakah katalog manga diunduh terpisah?</summary>
+              <div class="details-body">
+                <p>Tidak. Katalog Komiku, Wurmz, dan CGBUM sudah tertanam di paket aplikasi. Saat pertama jalan, katalog disemai ke folder data aplikasi, jadi tidak ada unduhan play.db.omz terpisah.</p>
+              </div>
+            </details>
+
+            <details>
+              <summary>Dari mana data versi dan ukuran file diambil?</summary>
+              <div class="details-body">
+                <p>Halaman ini meminta daftar aset ke API GitHub Releases lewat server kecil di Vercel. Hasilnya disimpan sebentar di cache supaya tidak memanggil GitHub setiap kali halaman dibuka.</p>
+              </div>
+            </details>
+
+            <details>
+              <summary>Apakah halaman ini mengumpulkan data?</summary>
+              <div class="details-body">
+                <p>Tidak ada analytics atau cookie pelacak. Hanya pilihan tema yang disimpan di localStorage browser kamu.</p>
+              </div>
+            </details>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="sumber" aria-labelledby="source-title">
+      <div class="section-inner wrap">
+        <div class="section-label">Sumber</div>
+        <div class="section-body">
+          <div class="section-heading">
+            <h2 id="source-title">Rilis dan kode.</h2>
+            <p>Omnitoon adalah perangkat lunak bebas. Kode sumber, catatan rilis, dan checksum tersedia di GitHub.</p>
+          </div>
+
+          <ul class="source-list">
+            <li>
+              <a href="https://github.com/uznbt/omnitoon/releases/latest" data-release-link>
+                <span>Rilis terbaru</span>
+                <span class="source-type" data-release-version>GitHub</span>
+              </a>
+            </li>
+            <li>
+              <a href="https://github.com/uznbt/omnitoon">
+                <span>Kode sumber</span>
+                <span class="source-type">GitHub</span>
+              </a>
+            </li>
+            <li>
+              <a href="https://github.com/uznbt/omnitoon/issues">
+                <span>Laporkan masalah</span>
+                <span class="source-type">Issues</span>
+              </a>
+            </li>
+            <li>
+              <a href="https://github.com/uznbt/omnitoon/blob/main/LICENSE">
+                <span>Lisensi</span>
+                <span class="source-type">GPL-3.0</span>
+              </a>
+            </li>
+            <li hidden data-checksum-row="all">
+              <a href="#" data-checksum-link="all">
+                <span>Checksum paket desktop</span>
+                <span class="source-type">SHA256SUMS.txt</span>
+              </a>
+            </li>
+            <li hidden data-checksum-row="apk">
+              <a href="#" data-checksum-link="apk">
+                <span>Checksum paket Android</span>
+                <span class="source-type">SHA256SUMS-apk.txt</span>
+              </a>
+            </li>
+            <li>
+              <a href="/api/releases">
+                <span>Data rilis untuk halaman ini</span>
+                <span class="source-type">JSON</span>
+              </a>
+            </li>
+          </ul>
+
+          <p class="fine-print">Halaman ini tidak memakai analytics atau cookie pelacak. Pilihan tema disimpan di browser kamu.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-wordmark wrap" aria-hidden="true">
+      <img class="footer-ink" src="/assets/brand/wordmark-all-ink.png" width="1472" height="274" alt="" loading="lazy" decoding="async">
+      <img class="footer-light" src="/assets/brand/wordmark-paper.png" width="1472" height="274" alt="" loading="lazy" decoding="async">
+    </div>
+    <div class="footer-row wrap">
+      <p>Omnitoon. Rak baca manga untuk Android dan desktop.</p>
+      <nav aria-label="Tautan footer">
+        <a href="https://github.com/uznbt/omnitoon">GitHub</a>
+        <a href="https://github.com/uznbt/omnitoon/releases">Rilis</a>
+        <a href="https://github.com/uznbt/omnitoon/blob/main/LICENSE">Lisensi</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>
