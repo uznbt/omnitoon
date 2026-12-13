@@ -5190,6 +5190,7 @@ html.light .window-control.is-close:active {
   height: 2.375rem;
 }
 .window-frameless .app-nav .nav-link { min-height: 2.375rem; }
+.window-frameless .app-nav #search-input-desktop { height: 2.125rem; }
 .window-frameless .desktop-shell { padding-top: 39px; }
 .window-frameless .desktop-shell .side-rail { top: 39px; }
 
