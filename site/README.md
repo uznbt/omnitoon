@@ -59,5 +59,5 @@ Tambahkan di Project Settings → Environment Variables, lalu redeploy. Tanpa to
 ## Catatan
 
 - Tangkapan layar dan wordmark disalin dari `promo/assets`. Kalau tampilan aplikasi berubah, ganti file di `assets/shots` dan `assets/brand` lalu deploy ulang.
-- `assets/og.png` dipakai untuk pratinjau tautan. Metadata `og:image` menunjuk ke file yang sama di GitHub karena alamat domain Vercel belum tentu tetap. Setelah domain final dipakai, ganti URL itu dengan `https://domain-kamu/assets/og.png`.
+- Situs produksi berjalan di `https://download.omnitoon.my.id`. `canonical`, `og:url`, dan `og:image` menunjuk ke domain itu. Kalau domainnya berubah, perbarui ketiganya di `index.html`.
 - Aset di `/assets` di-cache seminggu. Nama file sengaja tidak memakai hash, jadi setelah mengganti gambar, pertimbangkan mengganti nama file atau menunggu cache kedaluwarsa.
