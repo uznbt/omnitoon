@@ -165,7 +165,12 @@ export default function Navbar({ railCollapsed = false, onToggleRail }) {
         className="mx-auto flex w-full max-w-[1400px] items-center justify-between gap-4 lg:grid lg:grid-cols-[1fr_minmax(0,320px)_1fr] xl:grid-cols-[1fr_minmax(0,440px)_1fr]"
         data-tauri-drag-region
       >
-        <div className="flex min-w-0 items-center gap-2 md:gap-2.5">
+        <div className="nav-brand-group flex min-w-0 items-center gap-2 md:gap-2.5">
+          <Link to="/" className="brand flex-shrink-0" aria-label="Omnitoon, ke beranda">
+            <span className="brand-name">
+              <BrandMark className="brand-o" />mni<span>toon</span>
+            </span>
+          </Link>
           <button
             type="button"
             className="nav-rail-toggle"
@@ -178,11 +183,6 @@ export default function Navbar({ railCollapsed = false, onToggleRail }) {
               ? <PanelLeftOpen aria-hidden="true" />
               : <PanelLeftClose aria-hidden="true" />}
           </button>
-          <Link to="/" className="brand flex-shrink-0" aria-label="Omnitoon, ke beranda">
-            <span className="brand-name">
-              <BrandMark className="brand-o" />mni<span>toon</span>
-            </span>
-          </Link>
         </div>
 
         <form onSubmit={handleSearch} className="search-shell nav-search-desktop w-full" role="search">

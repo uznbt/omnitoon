@@ -3879,20 +3879,32 @@ html.reader-zoomed .reader-stage {
 @media (min-width: 1024px) {
   .desktop-shell { padding-left: 248px; }
 
-  /* The bar spans the whole window so it reads as one title bar. Its content
-     still starts after the rail, keeping the brand and search aligned with
-     the page column on every width. */
+  /* The bar spans the whole window like a title bar: the brand sits at the
+     left edge, above the rail, and the actions stay at the right edge next to
+     the window controls. The page column below keeps its own rail offset. */
   .desktop-shell .app-nav {
     left: 0;
     width: 100%;
-    padding-left: calc(248px + 1.5rem);
   }
   html.rail-collapsed .desktop-shell .app-nav {
     left: 0;
     width: 100%;
-    padding-left: calc(80px + 1.5rem);
   }
-  .desktop-shell .app-nav > div { max-width: 1320px; }
+  .desktop-shell .app-nav > div { max-width: none; }
+
+  /* With the rail open, park the toggle at its right edge, aligned with the
+     menu cards. When the rail collapses, bring the toggle back next to the
+     brand so it does not float over the page. */
+  .desktop-shell .app-nav .nav-brand-group {
+    width: calc(248px - 1.5rem);
+    justify-content: space-between;
+    padding-right: 0.125rem;
+  }
+  html.rail-collapsed .desktop-shell .app-nav .nav-brand-group {
+    width: auto;
+    justify-content: flex-start;
+    padding-right: 0;
+  }
 
   .desktop-shell .side-rail {
     --rail-pad: 0.75rem;
