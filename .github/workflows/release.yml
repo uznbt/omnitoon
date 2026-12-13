@@ -116,6 +116,20 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - name: Pulihkan konfigurasi Firebase
+        env:
+          GOOGLE_SERVICES_B64: ${{ secrets.GOOGLE_SERVICES_JSON_B64 }}
+        run: |
+          set -euo pipefail
+          if [ -z "${GOOGLE_SERVICES_B64:-}" ]; then
+            echo "::error::Secret GOOGLE_SERVICES_JSON_B64 belum diisi."
+            exit 1
+          fi
+          TARGET="komiku-reader/src-tauri/gen/android/app/google-services.json"
+          printf '%s' "$GOOGLE_SERVICES_B64" | base64 -d > "$TARGET"
+          test -s "$TARGET"
+          echo "Konfigurasi Firebase siap."
+
       - name: Pulihkan keystore rilis
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_B64 }}
@@ -705,9 +719,12 @@ jobs:
             gelap yang terpotong di sisi kanan diganti tanda O oranye utuh.
           - Panel chapter yang gagal dimuat sekarang menampilkan tombol muat
             ulang di tengah panel, tanpa teks error.
-          - Pemberitahuan pembaruan otomatis saat aplikasi dibuka. Di desktop
-            tombolnya membuka halaman rilis; di Android langsung menuju
-            Pengaturan > Pembaruan untuk memasang APK baru.
+          - Notifikasi pembaruan: Android menerima push dari Firebase walau
+            aplikasi ditutup, sedangkan desktop menampilkan notifikasi sistem
+            saat aplikasi berjalan. Ketuk notifikasi Android untuk membuka
+            Pengaturan > Pembaruan; di desktop tombolnya membuka halaman rilis.
+          - Izinkan notifikasi saat pertama membuka aplikasi agar kabar rilis
+            baru tetap masuk.
           - Tombol Bagikan di detail manga dan reader mengirim link lewat
             chooser Android, atau menyalinnya ke clipboard di desktop.
             Di halaman detail, tombolnya berupa ikon di kanan bilah atas.
@@ -747,4 +764,25 @@ jobs:
             edit_args+=(--prerelease)
           fi
           gh "${edit_args[@]}"
+
+  notify:
+    name: Kirim notifikasi push
+    needs: release
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          lfs: false
+
+      - name: Siapkan Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Kirim notifikasi FCM
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: node .github/scripts/send-fcm.mjs
 

@@ -30,6 +30,8 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.updatePadding
+import com.google.firebase.FirebaseApp
+import com.google.firebase.messaging.FirebaseMessaging
 import java.io.File
 import java.security.MessageDigest
 import org.json.JSONObject
@@ -88,6 +90,8 @@ class MainActivity : TauriActivity() {
     applyBarIcons(Color.parseColor(chromeColor))
     pendingLink = linkFromIntent(intent)
     registerUpdateReceiver()
+    requestNodeNotificationPermission()
+    subscribeToReleaseTopic()
 
     // Tauri destroys its window with the activity and never rebuilds it in the
     // same process. After a task swipe the core is still alive thanks to the
@@ -928,6 +932,17 @@ class MainActivity : TauriActivity() {
         "window.__omnitoonUpdate && window.__omnitoonUpdate($quoted);",
         null,
       )
+    }
+  }
+
+  private fun subscribeToReleaseTopic() {
+    try {
+      // Without google-services.json (a local build) there is no default
+      // Firebase app, so there is nothing to subscribe with.
+      if (FirebaseApp.getApps(this).isEmpty()) return
+      FirebaseMessaging.getInstance().subscribeToTopic(OmnitoonMessagingService.TOPIC)
+    } catch (e: Exception) {
+      e.printStackTrace()
     }
   }
 

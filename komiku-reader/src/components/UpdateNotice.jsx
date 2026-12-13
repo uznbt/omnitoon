@@ -2,8 +2,10 @@ import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Download, X } from 'lucide-react';
 import { isLocalServer, isNativeShell } from '../lib/mobileApp';
+import { notifyUpdate } from '../lib/systemNotify';
 
 const DISMISS_KEY = 'omnitoon_update_dismissed_v1';
+const NOTIFIED_KEY = 'omnitoon_update_notified_v1';
 const LAST_CHECK_KEY = 'omnitoon_update_last_check_v1';
 const INITIAL_DELAY_MS = 3000;
 const MIN_GAP_MS = 30 * 60 * 1000;
@@ -37,9 +39,9 @@ async function fetchLatestUpdate() {
 }
 
 /**
- * Startup update notice. The settings page already checks on demand; this
- * makes the app speak up on its own without a background service, which would
- * need push credentials and would keep the phone awake.
+ * Startup update banner. Android also gets a real push from FCM once the app
+ * has been opened and the release topic is subscribed; this check keeps the
+ * in-app notice useful on desktop and on a plain local server.
  */
 export default function UpdateNotice() {
   const navigate = useNavigate();
@@ -68,7 +70,29 @@ export default function UpdateNotice() {
       } catch {
         /* storage can be unavailable */
       }
-      if (data) setInfo(data);
+      if (!data) return;
+      setInfo(data);
+
+      // A system notification is the part the user actually sees outside the
+      // app. Keep it to one per version so a periodic check never nags.
+      let notified = '';
+      try {
+        notified = localStorage.getItem(NOTIFIED_KEY) || '';
+      } catch {
+        /* storage can be unavailable */
+      }
+      const reading = window.location.pathname.startsWith('/read/')
+        || window.location.pathname === '/download';
+      if (data.latest !== notified && !reading) {
+        notifyUpdate(data).then((shown) => {
+          if (!shown) return;
+          try {
+            localStorage.setItem(NOTIFIED_KEY, data.latest);
+          } catch {
+            /* storage can be unavailable */
+          }
+        });
+      }
     };
 
     timer = window.setTimeout(() => check(false), INITIAL_DELAY_MS);

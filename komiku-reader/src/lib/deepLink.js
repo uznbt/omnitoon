@@ -56,6 +56,9 @@ export function parseDeepLinkRoute(raw) {
     if (segments.length === 1 && ['pustaka', 'bookmark', 'cari', 'unduhan', 'download'].includes(segments[0])) {
       return `/${segments[0]}`;
     }
+    if (segments.length === 1 && ['settings', 'pengaturan'].includes(segments[0])) {
+      return '/?mobile_view=settings';
+    }
     return null;
   }
 
