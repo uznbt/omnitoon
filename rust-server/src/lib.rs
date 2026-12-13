@@ -1229,7 +1229,7 @@ fn image_response(bytes: Vec<u8>, content_type: &str) -> Response {
 }
 
 async fn api_proxy_image(Query(params): Query<HashMap<String, String>>) -> Response {
-    let img_url = param(&params, "url");
+    let img_url = util::normalize_legacy_image_url(&param(&params, "url"));
     if img_url.is_empty() {
         return error(StatusCode::BAD_REQUEST, "Missing query param: url");
     }

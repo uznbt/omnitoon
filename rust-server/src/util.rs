@@ -328,21 +328,43 @@ pub fn image_referer_for_host(host: &str) -> &'static str {
     }
 }
 
+/// Komiku moved its thumbnail CDN to `thumbnail.komiku.to`, but older catalog
+/// rows still point at the retired `thumbnail.komiku.org` host. Both serve the
+/// same paths, so rewrite the host before the request (and before caching)
+/// instead of leaving every legacy cover as a broken image.
+pub fn normalize_legacy_image_url(raw: &str) -> String {
+    if !raw.contains("thumbnail.komiku.org") {
+        return raw.to_string();
+    }
+    let Ok(mut url) = Url::parse(raw) else {
+        return raw.to_string();
+    };
+    if url.host_str() != Some("thumbnail.komiku.org") {
+        return raw.to_string();
+    }
+    if url.set_host(Some("thumbnail.komiku.to")).is_ok() {
+        url.to_string()
+    } else {
+        raw.to_string()
+    }
+}
+
 pub fn to_proxy_image_url(raw: &str) -> String {
     if raw.is_empty() || raw.starts_with("/api/") {
         return raw.to_string();
     }
-    let Ok(url) = Url::parse(raw) else {
-        return raw.to_string();
+    let raw = normalize_legacy_image_url(raw);
+    let Ok(url) = Url::parse(&raw) else {
+        return raw;
     };
     if !matches!(url.scheme(), "http" | "https") {
-        return raw.to_string();
+        return raw;
     }
     match url.host_str() {
         Some(host) if is_allowed_image_host(host) => {
-            format!("/api/proxy_image?url={}", urlencoding::encode(raw))
+            format!("/api/proxy_image?url={}", urlencoding::encode(&raw))
         }
-        _ => raw.to_string(),
+        _ => raw,
     }
 }
 
@@ -652,5 +674,29 @@ mod tests {
             let once = normalize_genre_key(genre);
             assert_eq!(normalize_genre_key(&once), once);
         }
+    }
+
+    #[test]
+    fn retired_thumbnail_host_moves_to_current_mirror() {
+        assert_eq!(
+            normalize_legacy_image_url(
+                "https://thumbnail.komiku.org/uploads/manga/study-group/manga_thumbnail.jpg?w=500"
+            ),
+            "https://thumbnail.komiku.to/uploads/manga/study-group/manga_thumbnail.jpg?w=500"
+        );
+        assert_eq!(
+            normalize_legacy_image_url("https://thumbnail.komiku.to/a.webp?w=500"),
+            "https://thumbnail.komiku.to/a.webp?w=500"
+        );
+    }
+
+    #[test]
+    fn legacy_covers_are_proxied_through_the_mirror() {
+        let proxied = to_proxy_image_url(
+            "https://thumbnail.komiku.org/new/img/images/2026/05/13/cover.jpg?w=500",
+        );
+        assert!(proxied.starts_with("/api/proxy_image?url="));
+        assert!(proxied.contains("thumbnail.komiku.to"));
+        assert!(!proxied.contains("thumbnail.komiku.org"));
     }
 }
