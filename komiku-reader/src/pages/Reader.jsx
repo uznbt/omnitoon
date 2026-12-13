@@ -437,8 +437,9 @@ export default function Reader() {
   const [navHovered, setNavHovered] = useState(false);
 
   // Phones get a clean reading surface: controls show on entry or tap, then
-  // slide away instead of parking over the top of the panels. Desktop keeps
-  // its normal persistent chrome.
+  // slide away instead of parking over the top of the panels. On desktop both
+  // bars follow the same rule: they hide on scroll down and come back on
+  // scroll up or when the pointer reaches the screen edge.
   useEffect(() => {
     if (!showNav || showMobileMenu || loading) return undefined;
     if (!window.matchMedia('(max-width: 767px)').matches) return undefined;
@@ -468,7 +469,9 @@ export default function Reader() {
     };
 
     const handleMouseMove = (e) => {
-      if (e.clientY < 80) {
+      const nearTop = e.clientY < 80;
+      const nearBottom = e.clientY > window.innerHeight - 110;
+      if (nearTop || nearBottom) {
         setNavHovered(true);
         setShowNav(true);
       } else if (e.clientY > 100) {
@@ -1547,33 +1550,45 @@ export default function Reader() {
         </button>
       </header>
 
-      <nav className={`reader-mobile-bottom ${showNav ? '' : 'is-hidden'}`} aria-label="Navigasi chapter">
-        <button
-          type="button"
-          onClick={() => handleNavigateChapter(prevChapter)}
-          disabled={!prevChapter}
-          className="reader-mobile-nav"
-        >
-          <ChevronLeft aria-hidden="true" />
-          <span>Sebelumnya</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setShowMobileMenu(true)}
-          className="reader-mobile-position"
-          aria-label="Buka daftar pilihan"
-        >
-          {chapterPosition || AUTO_SCROLL_LABELS[autoScrollSpeedIndex]}
-        </button>
-        <button
-          type="button"
-          onClick={() => handleNavigateChapter(nextChapter)}
-          disabled={!nextChapter}
-          className="reader-mobile-nav"
-        >
-          <span>Selanjutnya</span>
-          <ChevronRight aria-hidden="true" />
-        </button>
+      <div className="reader-progress reader-mobile-progress" aria-hidden="true">
+        <span style={{ width: `${readProgress}%` }} />
+      </div>
+
+      <nav
+        className={`reader-bottom-nav ${showNav ? '' : 'is-hidden'}`}
+        aria-label="Navigasi chapter"
+      >
+        <div className="reader-bottom-nav-inner">
+          <button
+            type="button"
+            onClick={() => handleNavigateChapter(prevChapter)}
+            disabled={!prevChapter}
+            className="reader-bottom-step"
+          >
+            <ChevronLeft aria-hidden="true" />
+            <span>Sebelumnya</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowMobileMenu(true)}
+            className="reader-bottom-position reader-bottom-position-menu"
+            aria-label="Buka daftar pilihan"
+          >
+            {chapterPosition || AUTO_SCROLL_LABELS[autoScrollSpeedIndex]}
+          </button>
+          <span className="reader-bottom-position reader-bottom-position-static">
+            {chapterPosition || '—'}
+          </span>
+          <button
+            type="button"
+            onClick={() => handleNavigateChapter(nextChapter)}
+            disabled={!nextChapter}
+            className="reader-bottom-step"
+          >
+            <span>Selanjutnya</span>
+            <ChevronRight aria-hidden="true" />
+          </button>
+        </div>
       </nav>
 
       <div
@@ -1817,27 +1832,6 @@ export default function Reader() {
                         : 'Terus gulir'}
               </span>
             </p>
-            <div className="reader-gate-actions">
-              {gatePrevChapter && (
-                <button
-                  type="button"
-                  onClick={() => handleNavigateChapter(gatePrevChapter)}
-                  className="btn-secondary"
-                >
-                  <ChevronLeft aria-hidden="true" />
-                  Sebelumnya
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={commitGate}
-                className="btn-primary"
-                disabled={loadingNext}
-              >
-                Lanjut sekarang
-                <ChevronRight aria-hidden="true" />
-              </button>
-            </div>
           </div>
         </section>
       )}
