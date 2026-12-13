@@ -207,8 +207,10 @@ publik.
 
 - Simpan salinan komponen node hanya di perangkat tepercaya. Jika vault atau
   token bocor, segera ganti token tunnel.
-- Tunnel tidak menyala otomatis. Aktifkan mirror node lewat **Pengaturan** saat
-  ingin membagikan situs.
+- Tunnel tidak menyala saat aplikasi pertama dibuka. Aktifkan mirror node
+  lewat **Pengaturan** saat ingin membagikan situs. Setelah itu, mirror menyala
+  lagi saat aplikasi Android dibuka, termasuk setelah HP reboot. Aplikasi
+  desktop mematikan tunnel saat ditutup, jadi nyalakan lagi setelah dibuka.
 - Ingress Cloudflare harus diarahkan ke `http://127.0.0.1:8080`.
 - Katalog `play.db.omz` tertanam di paket dan disemai ke folder data saat
   pertama dijalankan, jadi tidak perlu mengunduh database terpisah.

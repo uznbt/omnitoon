@@ -827,8 +827,8 @@ export default function SettingsMobile() {
           )}
           <p className="settings-links-hint mt-2">
             Nyalakan hanya saat HP ini mau dipakai sebagai mirror omnitoon.my.id.
-            Setelah HP reboot atau layanan berhenti, aktifkan lagi dari sini.
-            Mirror memakai kuota internet.
+            Kalau layanan berhenti atau HP baru dinyalakan, buka lagi aplikasi
+            ini agar mirror menyala otomatis. Mirror memakai kuota internet.
           </p>
         </section>
       )}

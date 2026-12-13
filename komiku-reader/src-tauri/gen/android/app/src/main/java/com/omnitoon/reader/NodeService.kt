@@ -105,6 +105,12 @@ class NodeService : Service() {
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     if (intent?.action == ACTION_STOP) {
+      // The notification action is an explicit stop. Do not let the saved
+      // "enabled" flag revive the mirror the next time the app opens.
+      getSharedPreferences(NodeProtocol.PREFS, Context.MODE_PRIVATE)
+        .edit()
+        .putBoolean(NodeProtocol.PREF_NODE_ENABLED, false)
+        .apply()
       stopSelf()
       return START_NOT_STICKY
     }

@@ -11,6 +11,13 @@ internal object NodeProtocol {
   const val HELPER_PACKAGE = "com.omnitoon.reader.node"
   const val HELPER_SERVICE = "com.omnitoon.reader.node.NodeTunnelService"
 
+  // Shared preferences owned by the reader. `node_enabled` remembers that the
+  // user wanted the mirror on, so an app restart or a service kill does not
+  // leave the settings switch off until it is toggled by hand.
+  const val PREFS = "omnitoon_tunnel"
+  const val PREF_NODE_ENABLED = "node_enabled"
+  const val PREF_PENDING_START = "pending_start"
+
   const val MSG_START = 1
   const val MSG_STOP = 2
   const val MSG_STATUS = 3

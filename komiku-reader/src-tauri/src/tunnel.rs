@@ -7,7 +7,8 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 use aes_gcm::aead::{Aead, KeyInit};
@@ -24,6 +25,12 @@ const CORE_ORIGIN: &str = "http://127.0.0.1:8080";
 pub struct TunnelState {
     token: Mutex<Option<Vec<u8>>>,
     child: Mutex<Option<Child>>,
+    // The connector is a separate process that can exit on a network change
+    // or after the machine wakes from sleep. `desired` records that the user
+    // turned the mirror on, so the supervisor can bring it back.
+    desired: AtomicBool,
+    starting: AtomicBool,
+    monitor: OnceLock<()>,
 }
 
 #[derive(Clone, Deserialize)]
@@ -329,8 +336,11 @@ fn running(state: &TunnelState) -> bool {
         return false;
     };
     match child.try_wait() {
-        Ok(Some(_)) => {
+        Ok(Some(status)) => {
             *slot = None;
+            if state.desired.load(Ordering::SeqCst) {
+                eprintln!("[OMNITOON] cloudflared berhenti ({status}); mencoba menyambung ulang");
+            }
             false
         }
         Ok(None) => true,
@@ -338,10 +348,32 @@ fn running(state: &TunnelState) -> bool {
     }
 }
 
+/// Only one `start` may run at a time. A second caller returns as if the
+/// tunnel were already starting; the supervisor retries on the next tick if
+/// that first attempt fails.
+struct StartGuard<'a>(&'a AtomicBool);
+
+impl<'a> StartGuard<'a> {
+    fn claim(flag: &'a AtomicBool) -> Option<Self> {
+        flag.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+            .ok()
+            .map(|_| Self(flag))
+    }
+}
+
+impl Drop for StartGuard<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
+}
+
 async fn start(app: &tauri::AppHandle, state: &TunnelState) -> Result<(), String> {
     if running(state) {
         return Ok(());
     }
+    let Some(_starting) = StartGuard::claim(&state.starting) else {
+        return Ok(());
+    };
 
     let binary = match cached_cloudflared(app)? {
         Some(path) => path,
@@ -370,6 +402,10 @@ async fn start(app: &tauri::AppHandle, state: &TunnelState) -> Result<(), String
             CORE_ORIGIN,
         ])
         .env("TUNNEL_TOKEN", &token)
+        // QUIC/7844 is often blocked by carrier NAT, hotel Wi-Fi, and some
+        // corporate firewalls. HTTP/2 rides on TCP/443 and survives network
+        // handovers more reliably.
+        .env("TUNNEL_TRANSPORT_PROTOCOL", "http2")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
@@ -381,13 +417,66 @@ async fn start(app: &tauri::AppHandle, state: &TunnelState) -> Result<(), String
         command.creation_flags(0x0800_0000);
     }
 
-    let child = command
+    let mut child = command
         .spawn()
         .map_err(|err| format!("gagal menjalankan cloudflared: {err}"))?;
+    if !state.desired.load(Ordering::SeqCst) {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Ok(());
+    }
     if let Ok(mut slot) = state.child.lock() {
         *slot = Some(child);
     }
     Ok(())
+}
+
+/// Watches the connector after the user enables the mirror. cloudflared is
+/// designed to run under a service manager; without this loop a network
+/// handover or a sleep/resume cycle leaves the tunnel down until the user
+/// flips the switch again.
+fn ensure_monitor(app: &tauri::AppHandle) {
+    let first = app
+        .state::<TunnelState>()
+        .monitor
+        .set(())
+        .is_ok();
+    if !first {
+        return;
+    }
+
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let mut failures = 0u32;
+        loop {
+            std::thread::sleep(Duration::from_secs(2));
+            let Some(state) = app.try_state::<TunnelState>() else {
+                break;
+            };
+            if !state.desired.load(Ordering::SeqCst) {
+                failures = 0;
+                continue;
+            }
+            if running(&state) {
+                failures = 0;
+                continue;
+            }
+
+            match tauri::async_runtime::block_on(start(&app, &state)) {
+                Ok(()) => failures = 0,
+                Err(error) => {
+                    failures = failures.saturating_add(1);
+                    eprintln!("[OMNITOON] gagal menyambung ulang tunnel: {error}");
+                    let delay = match failures {
+                        0 | 1 => 2,
+                        2 | 3 => 15,
+                        _ => 60,
+                    };
+                    std::thread::sleep(Duration::from_secs(delay));
+                }
+            }
+        }
+    });
 }
 
 #[tauri::command]
@@ -442,6 +531,7 @@ pub fn lock_tunnel(state: tauri::State<'_, TunnelState>) -> TunnelResult {
 /// and by the app exit hook so closing Omnitoon never leaves an orphaned
 /// cloudflared process behind.
 pub fn shutdown(state: &TunnelState) {
+    state.desired.store(false, Ordering::SeqCst);
     stop_child(state);
     if let Ok(mut slot) = state.token.lock() {
         if let Some(token) = slot.as_mut() {
@@ -471,11 +561,19 @@ impl Drop for TunnelState {
 pub async fn set_tunnel_enabled(app: tauri::AppHandle, enabled: bool) -> TunnelResult {
     let state = app.state::<TunnelState>();
     if enabled {
+        state.desired.store(true, Ordering::SeqCst);
         match start(&app, &state).await {
-            Ok(()) => TunnelResult::ok(),
-            Err(error) => TunnelResult::error(error),
+            Ok(()) => {
+                ensure_monitor(&app);
+                TunnelResult::ok()
+            }
+            Err(error) => {
+                state.desired.store(false, Ordering::SeqCst);
+                TunnelResult::error(error)
+            }
         }
     } else {
+        state.desired.store(false, Ordering::SeqCst);
         stop_child(&state);
         TunnelResult::ok()
     }

@@ -148,12 +148,18 @@ class MainActivity : TauriActivity() {
   // helper installed and the token restored from Keystore, finish what the
   // user asked for: start the tunnel.
   private fun maybeStartPendingNode() {
-    val prefs = getSharedPreferences(VAULT_PREFS, Context.MODE_PRIVATE)
-    if (!prefs.getBoolean(PREF_PENDING_START, false)) return
+    val prefs = getSharedPreferences(NodeProtocol.PREFS, Context.MODE_PRIVATE)
+    val pending = prefs.getBoolean(NodeProtocol.PREF_PENDING_START, false)
+    // `node_enabled` survives the reader process being killed. Without it the
+    // foreground service can be gone while the user still expects the mirror
+    // to be on, and the settings screen reports it as off.
+    if (!pending && !prefs.getBoolean(NodeProtocol.PREF_NODE_ENABLED, false)) return
     TokenVault.restore(this)
     if (!TokenVault.isUnlocked()) return
     if (!NodeManifest.installed(this)) return
-    prefs.edit().putBoolean(PREF_PENDING_START, false).apply()
+    if (pending) {
+      prefs.edit().putBoolean(NodeProtocol.PREF_PENDING_START, false).apply()
+    }
     requestNodeNotificationPermission()
     NodeService.start(this)
   }
@@ -378,9 +384,9 @@ class MainActivity : TauriActivity() {
           }
           val install = !NodeManifest.installed(this@MainActivity)
           if (install) {
-            getSharedPreferences(VAULT_PREFS, Context.MODE_PRIVATE)
+            getSharedPreferences(NodeProtocol.PREFS, Context.MODE_PRIVATE)
               .edit()
-              .putBoolean(PREF_PENDING_START, true)
+              .putBoolean(NodeProtocol.PREF_PENDING_START, true)
               .apply()
           }
           return JSONObject()
@@ -391,9 +397,10 @@ class MainActivity : TauriActivity() {
 
         @JavascriptInterface
         fun lockNode(): String {
-          getSharedPreferences(VAULT_PREFS, Context.MODE_PRIVATE)
+          getSharedPreferences(NodeProtocol.PREFS, Context.MODE_PRIVATE)
             .edit()
-            .remove(PREF_PENDING_START)
+            .remove(NodeProtocol.PREF_PENDING_START)
+            .putBoolean(NodeProtocol.PREF_NODE_ENABLED, false)
             .apply()
           NodeService.stop(this@MainActivity)
           TokenVault.lock(this@MainActivity)
@@ -411,6 +418,10 @@ class MainActivity : TauriActivity() {
               .put("error", "dukungan tunnel belum terpasang")
               .toString()
           }
+          getSharedPreferences(NodeProtocol.PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(NodeProtocol.PREF_NODE_ENABLED, enabled)
+            .apply()
           runOnUiThread {
             if (enabled) {
               requestNodeNotificationPermission()
@@ -1081,8 +1092,6 @@ class MainActivity : TauriActivity() {
   companion object {
     private const val NOTIFICATION_REQUEST = 47822
     private const val REMINDER_WORK = "omnitoon-reminder"
-    private const val VAULT_PREFS = "omnitoon_tunnel"
-    private const val PREF_PENDING_START = "pending_start"
     private const val UPDATE_PREFS = "omnitoon_update"
     private const val UPDATE_KIND_READER = "reader"
     private const val UPDATE_KIND_NODE = "node"
