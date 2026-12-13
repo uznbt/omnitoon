@@ -106,6 +106,7 @@ export default function Pustaka() {
   const genreTail = (genre.split('/').filter(Boolean).pop() || '').replace(/-/g, ' ').toLowerCase();
 
   const [apiGenres, setApiGenres] = useState([]);
+  const [genreRevision, setGenreRevision] = useState(0);
   const [genreOpen, setGenreOpen] = useState(false);
 
   useEffect(() => {
@@ -119,17 +120,21 @@ export default function Pustaka() {
     return () => { cancelled = true; };
   }, []);
 
+  useEffect(() => {
+    const refresh = () => setGenreRevision((value) => value + 1);
+    window.addEventListener('omnitoon:genres-changed', refresh);
+    return () => window.removeEventListener('omnitoon:genres-changed', refresh);
+  }, []);
+
   const visibleGenres = useMemo(() => {
     const hidden = readHiddenGenres();
+    const canonical = (value) => String(value || '')
+      .toLowerCase()
+      .replace(/-/g, ' ')
+      .trim();
     const isHidden = (slug, label) => {
-      const slugKey = String(slug || '').toLowerCase();
-      const labelKey = String(label || '').toLowerCase();
-      return hidden.some((blocked) =>
-        slugKey === blocked ||
-        labelKey === blocked ||
-        slugKey.includes(blocked) ||
-        labelKey.includes(blocked)
-      );
+      const keys = [canonical(slug), canonical(label)];
+      return hidden.some((blocked) => keys.includes(canonical(blocked)));
     };
 
     const merged = [];
@@ -141,7 +146,7 @@ export default function Pustaka() {
     }
 
     const extras = apiGenres
-      .filter((item) => item && item.slug && !item.sensitive)
+      .filter((item) => item && item.slug)
       .map((item) => ({
         slug: item.slug,
         label: item.name || prettySlug(item.slug),
@@ -159,7 +164,7 @@ export default function Pustaka() {
       merged.push(item);
     }
     return merged;
-  }, [apiGenres]);
+  }, [apiGenres, genreRevision]);
   const [genreQuery, setGenreQuery] = useState('');
   const [reloadToken, setReloadToken] = useState(0);
   const [catalog, setCatalog] = useState({

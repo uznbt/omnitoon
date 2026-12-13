@@ -702,8 +702,9 @@ jobs:
             chooser Android, atau menyalinnya ke clipboard di desktop.
             Di halaman detail, tombolnya berupa ikon di kanan bilah atas.
           - Wordmark footer memakai tanda O yang sama dengan logo di header.
-          - Indeks genre Pustaka memuat seluruh genre katalog yang tidak
-            sensitif, bukan hanya daftar pilihan singkat.
+          - Indeks genre Pustaka memuat seluruh genre katalog, bukan hanya
+            daftar pilihan singkat. Genre sensitif ikut muncul setelah
+            dinyalakan di Pengaturan.
           - Unduhan massal di halaman detail: pilih beberapa chapter, lalu
             antrekan satu per satu. Antrean bisa dijeda, dilanjutkan, dan
             chapter yang gagal bisa dicoba ulang tanpa mengulang yang sudah

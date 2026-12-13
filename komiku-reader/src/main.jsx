@@ -63,6 +63,7 @@ async function migrateSensitiveGenres() {
     } catch (e) {}
     localStorage.setItem('hidden_genres', JSON.stringify([...new Set([...blocked, ...sensitive])]));
     localStorage.setItem('genre_filter_migration', GENRE_FILTER_MIGRATION);
+    window.dispatchEvent(new Event('omnitoon:genres-changed'));
   } catch (e) {}
 }
 migrateSensitiveGenres();
