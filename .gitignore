@@ -73,3 +73,6 @@ rust-server/play.db
 
 # Firebase Android config (decoded from GOOGLE_SERVICES_JSON_B64 in CI)
 komiku-reader/src-tauri/gen/android/app/google-services.json
+
+# Snapshot bot notifikasi pustaka (disimpan di Actions cache)
+.state/

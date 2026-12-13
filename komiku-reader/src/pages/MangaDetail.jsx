@@ -300,6 +300,7 @@ export default function MangaDetail() {
       setIsBookmarked(true);
     }
     localStorage.setItem('komiku_bookmarks', JSON.stringify(savedBookmarks));
+    window.dispatchEvent(new Event('omnitoon:bookmarks'));
   };
 
   const handleShare = async () => {

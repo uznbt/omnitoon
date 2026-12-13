@@ -863,6 +863,7 @@ export default function Home() {
       }];
     localStorage.setItem('komiku_bookmarks', JSON.stringify(next));
     setBookmarks(next);
+    window.dispatchEvent(new Event('omnitoon:bookmarks'));
   };
   const heroSaved = Boolean(dailyHeroManga && bookmarks.find(item => item.slug === dailyHeroManga.slug));
 

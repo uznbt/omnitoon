@@ -730,6 +730,7 @@ export default function Reader() {
     filtered.unshift(newItem);
 
     localStorage.setItem('komiku_history', JSON.stringify(filtered.slice(0, 30)));
+    window.dispatchEvent(new Event('omnitoon:history'));
   }, [mangaInfo, activeChapter, slug]);
 
   // Chapter dianggap sudah dibuka begitu muncul di reader, bukan hanya saat

@@ -30,10 +30,15 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.updatePadding
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.workDataOf
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
 import java.io.File
 import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
 import org.json.JSONObject
 
 class MainActivity : TauriActivity() {
@@ -421,6 +426,63 @@ class MainActivity : TauriActivity() {
         @JavascriptInterface
         fun setReaderBack(active: Boolean) {
           runOnUiThread { readerBackActive = active }
+        }
+
+        // Notification topics follow the Pustaka. The web app subscribes a
+        // series when it is bookmarked and unsubscribes it on removal, so FCM
+        // only wakes devices that actually follow the title.
+        @JavascriptInterface
+        fun subscribeTopic(topic: String) {
+          if (!allowedTopic(topic)) return
+          try {
+            if (FirebaseApp.getApps(this@MainActivity).isEmpty()) return
+            FirebaseMessaging.getInstance().subscribeToTopic(topic)
+          } catch (e: Exception) {
+            e.printStackTrace()
+          }
+        }
+
+        @JavascriptInterface
+        fun unsubscribeTopic(topic: String) {
+          if (!allowedTopic(topic)) return
+          try {
+            if (FirebaseApp.getApps(this@MainActivity).isEmpty()) return
+            FirebaseMessaging.getInstance().unsubscribeFromTopic(topic)
+          } catch (e: Exception) {
+            e.printStackTrace()
+          }
+        }
+
+        // One-shot reminder: every visit replaces the work, so it only appears
+        // after the user has stayed away for the requested number of days.
+        @JavascriptInterface
+        fun scheduleReminder(title: String, body: String, url: String, days: Int) {
+          if (title.isBlank()) return
+          try {
+            val request = OneTimeWorkRequestBuilder<ReminderWorker>()
+              .setInitialDelay(days.coerceIn(1, 30).toLong(), TimeUnit.DAYS)
+              .setInputData(
+                workDataOf(
+                  "title" to title.take(120),
+                  "body" to body.take(200),
+                  "url" to url.take(400),
+                ),
+              )
+              .build()
+            WorkManager.getInstance(this@MainActivity)
+              .enqueueUniqueWork(REMINDER_WORK, ExistingWorkPolicy.REPLACE, request)
+          } catch (e: Exception) {
+            e.printStackTrace()
+          }
+        }
+
+        @JavascriptInterface
+        fun cancelReminder() {
+          try {
+            WorkManager.getInstance(this@MainActivity).cancelUniqueWork(REMINDER_WORK)
+          } catch (e: Exception) {
+            e.printStackTrace()
+          }
         }
 
         // The WebView's Fullscreen API is unavailable on Android, so the reader
@@ -946,6 +1008,10 @@ class MainActivity : TauriActivity() {
     }
   }
 
+  /** Only the app's own topics and one topic per bookmarked series. */
+  private fun allowedTopic(topic: String): Boolean =
+    topic.matches(Regex("^(omnitoon-[a-z-]{1,40}|m-[a-z0-9._~-]{1,160})$"))
+
   private fun requestNodeNotificationPermission() {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
     if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
@@ -1002,6 +1068,7 @@ class MainActivity : TauriActivity() {
 
   companion object {
     private const val NOTIFICATION_REQUEST = 47822
+    private const val REMINDER_WORK = "omnitoon-reminder"
     private const val VAULT_PREFS = "omnitoon_tunnel"
     private const val PREF_PENDING_START = "pending_start"
     private const val UPDATE_PREFS = "omnitoon_update"

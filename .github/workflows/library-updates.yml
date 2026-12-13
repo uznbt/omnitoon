@@ -1,0 +1,48 @@
+name: Notifikasi pustaka
+
+on:
+  schedule:
+    # Every 30 minutes. The home feed is cached for 30 minutes upstream, so a
+    # chapter shows up within roughly an hour.
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: library-notifications
+  cancel-in-progress: false
+
+jobs:
+  notify:
+    name: Periksa chapter dan judul baru
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          lfs: false
+
+      - name: Siapkan Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      # The snapshot lives in the Actions cache instead of the repository so
+      # the bot never commits to main. Every run saves a fresh copy and the
+      # next run restores the newest one through the prefix.
+      - name: Pulihkan state pembaruan
+        uses: actions/cache@v4
+        with:
+          path: .state
+          key: library-state-${{ github.run_id }}
+          restore-keys: |
+            library-state-
+
+      - name: Kirim notifikasi
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          OMNITOON_API_BASE: ${{ vars.OMNITOON_API_BASE || 'https://omnitoon.my.id' }}
+        run: node .github/scripts/library-updates.mjs

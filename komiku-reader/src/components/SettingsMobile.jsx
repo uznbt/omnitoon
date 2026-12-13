@@ -10,7 +10,8 @@ import {
   Loader2,
   RefreshCw,
 } from 'lucide-react';
-import { isDesktopShell, isLocalServer, supportsOfflineDownloads } from '../lib/mobileApp';
+import { isNativeShell, isLocalServer, supportsOfflineDownloads } from '../lib/mobileApp';
+import { readNotifyPrefs, writeNotifyPrefs } from '../lib/notifyPrefs';
 import { notifyTest } from '../lib/systemNotify';
 import {
   tunnelStatus,
@@ -94,6 +95,8 @@ export default function SettingsMobile() {
   const [updateChecking, setUpdateChecking] = useState(false);
   const [updateStatus, setUpdateStatus] = useState({ state: 'idle', progress: 0, message: '' });
   const [notifyNote, setNotifyNote] = useState('');
+  const [notifyPrefs, setNotifyPrefs] = useState(() => readNotifyPrefs());
+  const [initialNotifyPrefs] = useState(() => readNotifyPrefs());
   const prepareAbort = useRef(null);
   const [appVersion, setAppVersion] = useState(() => {
     try {
@@ -267,7 +270,8 @@ export default function SettingsMobile() {
     smartRec !== initialSmartRec ||
     age !== initialAge ||
     retentionDays !== initialRetentionDays ||
-    autoDownloadNext !== initialAutoDownloadNext
+    autoDownloadNext !== initialAutoDownloadNext ||
+    JSON.stringify(notifyPrefs) !== JSON.stringify(initialNotifyPrefs)
   );
 
   const toggleGenre = (genre) => {
@@ -289,6 +293,10 @@ export default function SettingsMobile() {
   const toggleTheme = () => {
     const newIsDark = !isDark;
     setIsDark(newIsDark);
+  };
+
+  const toggleNotifyPref = (key) => {
+    setNotifyPrefs((current) => ({ ...current, [key]: !current[key] }));
   };
 
   const Switch = ({ checked, onChange, label }) => (
@@ -499,6 +507,7 @@ export default function SettingsMobile() {
     localStorage.setItem('komiku_smart_recommendation', smartRec.toString());
     localStorage.setItem('omnitoon_download_retention_days', retentionDays);
     localStorage.setItem('omnitoon_auto_download_next', autoDownloadNext);
+    writeNotifyPrefs(notifyPrefs);
 
     const html = document.documentElement;
     if (isDark) {
@@ -566,20 +575,6 @@ export default function SettingsMobile() {
               </button>
             </div>
 
-            {isDesktopShell() && (
-              <div className="settings-notify-test">
-                <button
-                  type="button"
-                  className="settings-update-check"
-                  onClick={testNotification}
-                >
-                  <Bell aria-hidden="true" />
-                  Tes notifikasi
-                </button>
-                {notifyNote && <p className="settings-links-hint">{notifyNote}</p>}
-              </div>
-            )}
-
             {updateInfo?.update_available && (
               <>
                 <div className="settings-update-meta">
@@ -643,6 +638,73 @@ export default function SettingsMobile() {
           </div>
         </section>
       )}
+
+      <section className="settings-group" aria-labelledby="settings-notifikasi">
+        <h2 id="settings-notifikasi" className="settings-label">Notifikasi</h2>
+        <div className="settings-list">
+          <div className="settings-row" onClick={() => toggleNotifyPref('release')}>
+            <div>
+              <p className="font-semibold">Rilis aplikasi</p>
+              <p className="mt-0.5 text-[11px] text-slate-500">Kabar versi baru Omnitoon.</p>
+            </div>
+            <Switch
+              checked={notifyPrefs.release}
+              onChange={() => toggleNotifyPref('release')}
+              label="Rilis aplikasi"
+            />
+          </div>
+          <div className="settings-row" onClick={() => toggleNotifyPref('chapters')}>
+            <div>
+              <p className="font-semibold">Chapter baru di Pustaka</p>
+              <p className="mt-0.5 text-[11px] text-slate-500">Hanya untuk judul yang kamu simpan.</p>
+            </div>
+            <Switch
+              checked={notifyPrefs.chapters}
+              onChange={() => toggleNotifyPref('chapters')}
+              label="Chapter baru di Pustaka"
+            />
+          </div>
+          <div className="settings-row" onClick={() => toggleNotifyPref('newSeries')}>
+            <div>
+              <p className="font-semibold">Judul baru</p>
+              <p className="mt-0.5 text-[11px] text-slate-500">Satu ringkasan per hari, sekitar jam 10.00.</p>
+            </div>
+            <Switch
+              checked={notifyPrefs.newSeries}
+              onChange={() => toggleNotifyPref('newSeries')}
+              label="Judul baru"
+            />
+          </div>
+          <div className="settings-row" onClick={() => toggleNotifyPref('reminder')}>
+            <div>
+              <p className="font-semibold">Pengingat kunjungan</p>
+              <p className="mt-0.5 text-[11px] text-slate-500">Setelah 7 hari tidak membuka aplikasi. Khusus Android.</p>
+            </div>
+            <Switch
+              checked={notifyPrefs.reminder}
+              onChange={() => toggleNotifyPref('reminder')}
+              label="Pengingat kunjungan"
+            />
+          </div>
+        </div>
+        {!isNativeShell() && (
+          <div className="settings-notify-test">
+            <button
+              type="button"
+              className="settings-update-check"
+              onClick={testNotification}
+            >
+              <Bell aria-hidden="true" />
+              Tes notifikasi
+            </button>
+            {notifyNote && <p className="settings-links-hint">{notifyNote}</p>}
+          </div>
+        )}
+        <p className="settings-links-hint">
+          Di PC notifikasi muncul selama aplikasi terbuka. Di Android tetap masuk
+          walau aplikasi ditutup, kecuali aplikasi dihentikan paksa.
+        </p>
+      </section>
 
       <section className="settings-group" aria-labelledby="settings-tampilan">
         <h2 id="settings-tampilan" className="settings-label">Tampilan & fitur</h2>

@@ -8,48 +8,103 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 
 /**
- * FCM entry point. Data-only messages are used so the app controls the channel
- * and the tap target; this service still runs after the task is swiped away.
+ * FCM entry point. Data-only messages are used so the app controls the channel,
+ * the grouping, and the tap target; this service still runs after the task is
+ * swiped away.
  */
 class OmnitoonMessagingService : FirebaseMessagingService() {
   override fun onMessageReceived(message: RemoteMessage) {
     val data = message.data
+    val kind = data["kind"].orEmpty().ifBlank { KIND_RELEASE }
     val title = data["title"].takeUnless { it.isNullOrBlank() }
       ?: message.notification?.title
-      ?: "Omnitoon"
+      ?: defaultTitle(kind)
     val body = data["body"].takeUnless { it.isNullOrBlank() }
       ?: message.notification?.body
-      ?: "Versi baru Omnitoon sudah tersedia."
-    show(this, title, body, data["url"])
+      ?: defaultBody(kind)
+    val key = data["slug"].takeUnless { it.isNullOrBlank() }
+      ?: data["url"].takeUnless { it.isNullOrBlank() }
+      ?: title
+    show(this, kind, title, body, data["url"], key)
   }
 
   companion object {
-    const val CHANNEL_ID = "omnitoon_updates"
-    const val TOPIC = "omnitoon-release"
+    const val KIND_RELEASE = "release"
+    const val KIND_CHAPTER = "chapter"
+    const val KIND_NEW_SERIES = "new_series"
+    const val KIND_REMINDER = "reminder"
 
-    fun ensureChannel(context: Context) {
+    const val CHANNEL_RELEASE = "omnitoon_updates"
+    const val CHANNEL_CHAPTERS = "omnitoon_chapters"
+    const val CHANNEL_NEW_SERIES = "omnitoon_new_series"
+    const val CHANNEL_REMINDER = "omnitoon_reminder"
+
+    const val TOPIC = "omnitoon-release"
+    const val GROUP_CHAPTERS = "omnitoon_chapters_group"
+
+    private const val RELEASE_NOTIFICATION_ID = 47823
+    private const val NEW_SERIES_NOTIFICATION_ID = 47824
+    private const val REMINDER_NOTIFICATION_ID = 47825
+    private const val DEFAULT_URL = "https://omnitoon.my.id/settings"
+
+    fun channelFor(kind: String): String = when (kind) {
+      KIND_CHAPTER -> CHANNEL_CHAPTERS
+      KIND_NEW_SERIES -> CHANNEL_NEW_SERIES
+      KIND_REMINDER -> CHANNEL_REMINDER
+      else -> CHANNEL_RELEASE
+    }
+
+    fun ensureChannel(context: Context, kind: String) {
       if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
       val manager = context.getSystemService(NotificationManager::class.java) ?: return
-      if (manager.getNotificationChannel(CHANNEL_ID) != null) return
-      manager.createNotificationChannel(
-        NotificationChannel(
-          CHANNEL_ID,
+      val channelId = channelFor(kind)
+      if (manager.getNotificationChannel(channelId) != null) return
+      val (name, description, importance) = when (channelId) {
+        CHANNEL_CHAPTERS -> Triple(
+          "Chapter baru",
+          "Chapter baru dari judul di Pustaka",
+          NotificationManager.IMPORTANCE_DEFAULT,
+        )
+        CHANNEL_NEW_SERIES -> Triple(
+          "Judul baru",
+          "Ringkasan judul yang baru masuk katalog",
+          NotificationManager.IMPORTANCE_DEFAULT,
+        )
+        CHANNEL_REMINDER -> Triple(
+          "Pengingat",
+          "Pengingat untuk melanjutkan bacaan",
+          NotificationManager.IMPORTANCE_DEFAULT,
+        )
+        else -> Triple(
           "Pembaruan Omnitoon",
+          "Kabar rilis baru Omnitoon",
           NotificationManager.IMPORTANCE_HIGH,
-        ).apply {
-          description = "Kabar rilis baru Omnitoon"
+        )
+      }
+      manager.createNotificationChannel(
+        NotificationChannel(channelId, name, importance).apply {
+          this.description = description
         },
       )
     }
 
-    fun show(context: Context, title: String, body: String, url: String?) {
-      ensureChannel(context)
-      val target = url?.takeUnless { it.isBlank() }
-        ?: "https://omnitoon.my.id/settings"
+    fun show(
+      context: Context,
+      kind: String,
+      title: String,
+      body: String,
+      url: String?,
+      key: String? = null,
+    ) {
+      ensureChannel(context, kind)
+      if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
+
+      val target = absoluteUrl(url)
       val intent = Intent(context, MainActivity::class.java).apply {
         action = Intent.ACTION_VIEW
         data = Uri.parse(target)
@@ -57,23 +112,59 @@ class OmnitoonMessagingService : FirebaseMessagingService() {
       }
       val pending = PendingIntent.getActivity(
         context,
-        0,
+        key?.hashCode() ?: 0,
         intent,
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
       )
-      val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+
+      val builder = NotificationCompat.Builder(context, channelFor(kind))
         .setSmallIcon(R.drawable.ic_stat_omnitoon)
         .setContentTitle(title)
         .setContentText(body)
         .setStyle(NotificationCompat.BigTextStyle().bigText(body))
         .setAutoCancel(true)
         .setContentIntent(pending)
-        .setPriority(NotificationCompat.PRIORITY_HIGH)
-        .build()
+        .setPriority(
+          if (kind == KIND_RELEASE) NotificationCompat.PRIORITY_HIGH
+          else NotificationCompat.PRIORITY_DEFAULT,
+        )
+
+      if (kind == KIND_CHAPTER) {
+        // Every chapter alert lands in one group so a busy day collapses into
+        // a single stack instead of a wall of separate notifications.
+        builder.setGroup(GROUP_CHAPTERS)
+        builder.setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+      }
+
+      val notificationId = when (kind) {
+        KIND_CHAPTER -> (key ?: title).hashCode()
+        KIND_NEW_SERIES -> NEW_SERIES_NOTIFICATION_ID
+        KIND_REMINDER -> REMINDER_NOTIFICATION_ID
+        else -> RELEASE_NOTIFICATION_ID
+      }
       val manager = context.getSystemService(NotificationManager::class.java) ?: return
-      manager.notify(RELEASE_NOTIFICATION_ID, notification)
+      manager.notify(notificationId, builder.build())
     }
 
-    private const val RELEASE_NOTIFICATION_ID = 47823
+    private fun absoluteUrl(url: String?): String {
+      val value = url?.trim().orEmpty()
+      if (value.isEmpty()) return DEFAULT_URL
+      return if (value.startsWith("http://") || value.startsWith("https://")) value
+      else "https://omnitoon.my.id${if (value.startsWith("/")) value else "/$value"}"
+    }
+
+    private fun defaultTitle(kind: String): String = when (kind) {
+      KIND_CHAPTER -> "Chapter baru"
+      KIND_NEW_SERIES -> "Judul baru di Omnitoon"
+      KIND_REMINDER -> "Lanjutkan bacaan"
+      else -> "Omnitoon"
+    }
+
+    private fun defaultBody(kind: String): String = when (kind) {
+      KIND_CHAPTER -> "Ada chapter baru di Pustaka kamu."
+      KIND_NEW_SERIES -> "Ada judul baru di katalog Omnitoon."
+      KIND_REMINDER -> "Pustaka kamu menunggu."
+      else -> "Versi baru Omnitoon sudah tersedia."
+    }
   }
 }

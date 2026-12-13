@@ -1,6 +1,6 @@
 import { isDesktopShell, isNativeShell } from './mobileApp';
 
-async function sendSystemNotification(title, body, tag) {
+async function sendSystemNotification(title, body, tag, url) {
   try {
     if (isDesktopShell()) {
       const {
@@ -22,7 +22,13 @@ async function sendSystemNotification(title, body, tag) {
         await Notification.requestPermission();
       }
       if (Notification.permission === 'granted') {
-        new Notification(title, { body, tag });
+        const notification = new Notification(title, { body, tag });
+        if (url) {
+          notification.onclick = () => {
+            window.focus();
+            window.location.assign(url);
+          };
+        }
         return true;
       }
     }
@@ -34,9 +40,8 @@ async function sendSystemNotification(title, body, tag) {
 
 /**
  * System notification for the desktop app and the plain web. Android is
- * excluded on purpose: its release push comes from FCM, which also arrives
- * after the task is swiped away, so this path must not show a second
- * notification.
+ * excluded on purpose: its push comes from FCM, which also arrives after the
+ * task is swiped away, so this path must not show a second notification.
  */
 export async function notifyUpdate(info) {
   if (isNativeShell()) return false;
@@ -44,15 +49,22 @@ export async function notifyUpdate(info) {
     `Omnitoon v${info.latest} tersedia`,
     `Versi baru sudah bisa dipasang. Kamu memakai v${info.current}.`,
     `omnitoon-${info.latest}`,
+    '/?mobile_view=settings',
   );
 }
 
-/** Manual check from Settings so desktop users can verify the OS permission. */
+/** Library chapter, new-series, and reminder alerts share this entry point. */
+export async function notifySystem({ title, body, tag, url }) {
+  if (isNativeShell()) return false;
+  return sendSystemNotification(title, body, tag, url);
+}
+
+/** Manual check from Settings so browser users can verify the OS permission. */
 export async function notifyTest() {
   if (isNativeShell()) return false;
   return sendSystemNotification(
     'Notifikasi Omnitoon aktif',
-    'Kamu akan menerima kabar rilis baru di sini.',
+    'Kabar chapter dan rilis baru akan muncul seperti ini.',
     'omnitoon-test',
   );
 }
