@@ -1694,9 +1694,7 @@ fn render_share_card(
 }
 
 async fn fallback_share_image() -> Response {
-    match read_dist_asset("omnitoon-share-v3.jpg")
-        .or_else(|| read_dist_asset("omnitoon-share.jpg"))
-    {
+    match read_dist_asset("omnitoon-share-v4.jpg") {
         Some(bytes) => image_response(bytes, "image/jpeg"),
         None => error(StatusCode::NOT_FOUND, "Share image not found"),
     }
