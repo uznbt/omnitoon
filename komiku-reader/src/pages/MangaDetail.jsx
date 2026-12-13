@@ -573,9 +573,20 @@ export default function MangaDetail() {
           <ArrowLeft aria-hidden="true" />
           <span>Kembali</span>
         </button>
-        <p className="detail-breadcrumb">
-          Katalog <span aria-hidden="true">/</span> {typeLabel}
-        </p>
+        <div className="detail-topbar-end">
+          <p className="detail-breadcrumb">
+            Katalog <span aria-hidden="true">/</span> {typeLabel}
+          </p>
+          <button
+            type="button"
+            onClick={handleShare}
+            className="detail-share"
+            title="Bagikan manga"
+            aria-label="Bagikan manga"
+          >
+            <Share2 aria-hidden="true" />
+          </button>
+        </div>
       </div>
 
       <section className="detail-hero">
@@ -614,15 +625,6 @@ export default function MangaDetail() {
             >
               <Bookmark className={isBookmarked ? 'fill-current' : ''} aria-hidden="true" />
               {isBookmarked ? 'Tersimpan' : 'Simpan'}
-            </button>
-
-            <button
-              type="button"
-              onClick={handleShare}
-              className="btn-secondary"
-            >
-              <Share2 aria-hidden="true" />
-              Bagikan
             </button>
           </div>
 

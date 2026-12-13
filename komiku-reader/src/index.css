@@ -2198,6 +2198,7 @@ h1, h2, h3, h4, .manga-title, .font-display, .hero-title, .brand-name, .feed-tit
 .detail-back:hover svg { transform: translateX(-2px); }
 
 .detail-breadcrumb {
+  min-width: 0;
   color: var(--ui-muted);
   font-size: 0.58rem;
   font-weight: 700;
@@ -2208,6 +2209,35 @@ h1, h2, h3, h4, .manga-title, .font-display, .hero-title, .brand-name, .feed-tit
   white-space: nowrap;
 }
 .detail-breadcrumb span { margin: 0 0.3rem; color: var(--ui-line); }
+
+.detail-topbar-end {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.detail-share {
+  display: inline-flex;
+  width: 2.15rem;
+  height: 2.15rem;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ui-muted);
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.detail-share:hover {
+  background: color-mix(in srgb, var(--ui-text) 8%, transparent);
+  color: var(--ui-text);
+}
+
+.detail-share svg { width: 0.95rem; height: 0.95rem; }
 
 .detail-hero {
   display: flex;
