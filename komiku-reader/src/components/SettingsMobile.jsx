@@ -680,11 +680,11 @@ export default function SettingsMobile() {
           <h2 id="settings-tautan" className="settings-label">Buka tautan</h2>
           <div className="settings-links">
             <div>
-              <p className="settings-links-title">Link Omnitoon otomatis terbuka di aplikasi.</p>
+              <p className="settings-links-title">Link Omnitoon bisa terbuka langsung di aplikasi.</p>
               <p className="settings-links-copy">
-                Link omnitoon.my.id sudah terverifikasi. Untuk link dari Komiku,
-                Wurmz, dan CGBUM, Android minta izin sekali: buka pengaturan di
-                bawah, aktifkan “Buka tautan yang didukung”, lalu centang ketiga
+                Kalau link omnitoon.my.id masih membuka browser, buka pengaturan
+                di bawah, pilih Omnitoon, lalu aktifkan tautan omnitoon.my.id.
+                Untuk link dari Komiku, Wurmz, dan CGBUM, centang juga ketiga
                 situs itu.
               </p>
             </div>

@@ -2031,6 +2031,20 @@ fn text_response(body: impl Into<Body>, content_type: &'static str) -> Response 
     response
 }
 
+/// Android App Links verification for the domain the app serves itself.
+///
+/// The file lives in the frontend's `public` folder so the domain owner can
+/// inspect it, but this handler embeds it into the core binary too. That keeps
+/// verification working on Android, where the resource path is virtual.
+const ASSETLINKS_JSON: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../komiku-reader/public/.well-known/assetlinks.json"
+));
+
+async fn assetlinks_json() -> Response {
+    text_response(ASSETLINKS_JSON, "application/json")
+}
+
 async fn robots_txt() -> Response {
     let body = format!(
         "User-agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: {}/sitemap.xml\n",
@@ -2762,6 +2776,7 @@ pub fn router() -> Router {
         .route("/api/update/apk", get(api_update_apk))
         .route("/api/update/prepare", post(api_update_prepare))
         .route("/api/update/status", get(api_update_status))
+        .route("/.well-known/assetlinks.json", get(assetlinks_json))
         .route("/robots.txt", get(robots_txt))
         .route("/sitemap.xml", get(sitemap_xml))
         .route("/placeholder.png", get(placeholder))
