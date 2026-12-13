@@ -698,6 +698,8 @@ jobs:
             aplikasi Android. Kalau Android belum memverifikasi tautannya,
             aktifkan omnitoon.my.id di Pengaturan > Aplikasi > Omnitoon >
             Buka secara default.
+          - Gambar pratinjau tautan di WhatsApp dan media sosial kini memakai
+            tangkapan layar aplikasi dengan tata letak yang rapi.
           - Tombol Bagikan di detail manga dan reader mengirim link lewat
             chooser Android, atau menyalinnya ke clipboard di desktop.
             Di halaman detail, tombolnya berupa ikon di kanan bilah atas.
