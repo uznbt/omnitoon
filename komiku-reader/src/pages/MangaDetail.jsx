@@ -940,7 +940,6 @@ export default function MangaDetail() {
                       selected={selectedChapters.has(ch.url)}
                     >
                       <span className="chapter-label">{chapterTitle(ch)}</span>
-                      <span className="chapter-leader" aria-hidden="true" />
                       {ch.date ? (
                         <span className="chapter-date">{ch.date}</span>
                       ) : (

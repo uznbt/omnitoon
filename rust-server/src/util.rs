@@ -601,6 +601,14 @@ pub fn strip_title_prefix(raw: &str) -> String {
         .to_string()
 }
 
+/// Percent-decodes a URL slug so fallback titles never show escapes such as
+/// `%e5%8d%8d` when the upstream heading can't be read.
+pub fn decode_slug(raw: &str) -> String {
+    urlencoding::decode(raw)
+        .map(|value| value.into_owned())
+        .unwrap_or_else(|_| raw.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

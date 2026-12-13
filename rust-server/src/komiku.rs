@@ -19,7 +19,6 @@ static RE_COVER: Lazy<Regex> =
     Lazy::new(|| Regex::new(r#"(?s)class="ims".*?<img[^>]+src="([^"]+)""#).unwrap());
 static RE_DESC: Lazy<Regex> =
     Lazy::new(|| Regex::new(r#"(?s)<p class="desc"[^>]*>([\s\S]*?)</p>"#).unwrap());
-static RE_TITLE: Lazy<Regex> = Lazy::new(|| Regex::new(r"<h1[^>]*>([^<]+)</h1>").unwrap());
 static RE_TAGS: Lazy<Regex> = Lazy::new(|| Regex::new(r"<[^>]+>").unwrap());
 static RE_CHAPTER_NUM: Lazy<Regex> = Lazy::new(|| Regex::new(r"-chapter-([0-9.]+)").unwrap());
 static RE_CHAPTER_HREF: Lazy<Regex> =
@@ -338,7 +337,7 @@ fn parse_home_html(html: &str) -> Vec<Value> {
                 manga_title = text_of(link);
             }
             if manga_title.is_empty() {
-                manga_title = slug.replace('-', " ").to_lowercase();
+                manga_title = util::decode_slug(&slug).replace('-', " ").to_lowercase();
                 manga_title = manga_title
                     .split_whitespace()
                     .map(|word| {
@@ -467,7 +466,7 @@ fn parse_cards(html: &str, limit: usize) -> Vec<Value> {
             .unwrap_or_else(|| {
                 let fallback = attr(*link, "title");
                 if fallback.is_empty() {
-                    util::strip_title_prefix(&slug.replace('-', " "))
+                    util::strip_title_prefix(&util::decode_slug(&slug).replace('-', " "))
                 } else {
                     fallback
                 }
@@ -812,11 +811,13 @@ fn parse_detail(html: &str, slug: &str) -> MangaDetail {
         .and_then(|captures| captures.get(1))
         .map(|m| RE_TAGS.replace_all(m.as_str(), "").trim().to_string())
         .unwrap_or_default();
-    let title = RE_TITLE
-        .captures(html)
-        .and_then(|captures| captures.get(1))
-        .map(|m| {
-            m.as_str()
+    let document = Html::parse_document(html);
+    let title = document
+        .select(&selector("h1"))
+        .next()
+        .map(text_of)
+        .map(|title| {
+            title
                 .replace("Komik ", "")
                 .replace("Manga ", "")
                 .replace("Manhwa ", "")
@@ -825,9 +826,8 @@ fn parse_detail(html: &str, slug: &str) -> MangaDetail {
                 .to_string()
         })
         .filter(|title| !title.is_empty())
-        .unwrap_or_else(|| slug.replace('-', " "));
+        .unwrap_or_else(|| util::strip_title_prefix(&util::decode_slug(slug).replace('-', " ")));
 
-    let document = Html::parse_document(html);
     let genres: Vec<String> = document
         .select(&selector("ul.genre li"))
         .map(text_of)
@@ -1220,6 +1220,19 @@ mod tests {
         assert!(results.iter().all(|result| {
             result.as_ref().map(|detail| detail.title.as_str()) == Some("Single Flight")
         }));
+    }
+
+    #[test]
+    fn parses_nested_h1_title_with_unicode() {
+        let html = r#"<html><body><h1><span>Komik <span itemprop="name">Tokyo卍Revengers</span></span></h1><p class="desc">Sinopsis.</p></body></html>"#;
+        let detail = parse_detail(html, "tokyo%e5%8d%8drevengers");
+        assert_eq!(detail.title, "Tokyo卍Revengers");
+    }
+
+    #[test]
+    fn decodes_percent_encoded_slug_when_h1_missing() {
+        let detail = parse_detail("<html><body></body></html>", "tokyo%e5%8d%8drevengers");
+        assert_eq!(detail.title, "tokyo卍revengers");
     }
 
     #[test]
