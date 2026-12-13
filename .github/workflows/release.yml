@@ -641,6 +641,9 @@ jobs:
           folder data saat pertama jalan, jadi tidak perlu mengunduh play.db.omz
           terpisah.
 
+          Omnitoon 1.0 adalah rilis stabil pertama: katalog lengkap, indeks
+          genre Pustaka, dan gambar pratinjau tautan yang baru.
+
           Android (Android 7.0+, minSdk 24):
           - APK ditandatangani release key Omnitoon. Jika memperbarui dari
             v0.1.8 atau lebih lama, uninstall sekali dulu karena sertifikat
