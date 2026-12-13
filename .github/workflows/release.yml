@@ -428,8 +428,22 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Unggah rilis gagal." }
 
   macos:
-    name: macOS (DMG universal)
+    name: macOS ${{ matrix.label }}
     needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: Intel (x86_64)
+            target: x86_64-apple-darwin
+            arch: x86_64
+            suffix: intel
+            cache: macos-x86_64
+          - label: Apple Silicon (arm64)
+            target: aarch64-apple-darwin
+            arch: aarch64
+            suffix: apple-silicon
+            cache: macos-aarch64
     runs-on: macos-latest
     steps:
       - name: Checkout
@@ -448,14 +462,14 @@ jobs:
       - name: Siapkan Rust
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-apple-darwin,x86_64-apple-darwin
+          targets: ${{ matrix.target }}
           components: llvm-tools-preview
 
       - name: Cache Rust
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: komiku-reader/src-tauri -> target
-          key: macos-universal
+          key: ${{ matrix.cache }}
 
       - name: Instal dependensi frontend
         working-directory: komiku-reader
@@ -469,12 +483,17 @@ jobs:
 
       - name: Build paket macOS
         working-directory: komiku-reader
-        run: npm run tauri -- build --features custom-protocol --target universal-apple-darwin --bundles app,dmg
+        run: npm run tauri -- build --features custom-protocol --target ${{ matrix.target }} --bundles app,dmg
 
       - name: Uji katalog tertanam
         run: |
           set -euo pipefail
-          BIN="$(find komiku-reader/src-tauri/target/universal-apple-darwin/release -maxdepth 1 -type f -perm -111 -name 'omnitoon-desktop*' | head -n1)"
+          HOST_ARCH="$(uname -m)"
+          if [ "$HOST_ARCH" != "${{ matrix.arch }}" ]; then
+            echo "Lewati uji jalan: target ${{ matrix.arch }}, runner $HOST_ARCH."
+            exit 0
+          fi
+          BIN="$(find komiku-reader/src-tauri/target/${{ matrix.target }}/release -maxdepth 1 -type f -perm -111 -name 'omnitoon-desktop*' | head -n1)"
           test -n "$BIN"
           echo "binary: $BIN"
           rm -rf /tmp/omni-seed
@@ -496,13 +515,13 @@ jobs:
           set -euo pipefail
           OUT=artifacts/macos
           mkdir -p "$OUT"
-          BUNDLE=komiku-reader/src-tauri/target/universal-apple-darwin/release/bundle
+          BUNDLE=komiku-reader/src-tauri/target/${{ matrix.target }}/release/bundle
           DMG="$(find "$BUNDLE/dmg" -maxdepth 1 -type f -name '*.dmg' | head -n1)"
           test -n "$DMG"
-          cp "$DMG" "$OUT/Omnitoon-${RELEASE_TAG}-macos-universal.dmg"
+          cp "$DMG" "$OUT/Omnitoon-${RELEASE_TAG}-macos-${{ matrix.suffix }}.dmg"
           APP="$(find "$BUNDLE/macos" -maxdepth 1 -type d -name '*.app' | head -n1)"
           test -n "$APP"
-          ditto -c -k --sequesterRsrc --keepParent "$APP" "$OUT/Omnitoon-${RELEASE_TAG}-macos-universal.zip"
+          ditto -c -k --sequesterRsrc --keepParent "$APP" "$OUT/Omnitoon-${RELEASE_TAG}-macos-${{ matrix.suffix }}.zip"
           ls -lh "$OUT"
 
       - name: Unggah paket macOS ke rilis
@@ -596,8 +615,10 @@ jobs:
             'Omnitoon-x86_64.apk' \
             'Omnitoon-*-windows-x64-portable.zip' \
             'Omnitoon-*-linux-x86_64-portable.tar.gz' \
-            'Omnitoon-*-macos-universal.dmg' \
-            'Omnitoon-*-macos-universal.zip'; do
+            'Omnitoon-*-macos-intel.dmg' \
+            'Omnitoon-*-macos-intel.zip' \
+            'Omnitoon-*-macos-apple-silicon.dmg' \
+            'Omnitoon-*-macos-apple-silicon.zip'; do
             compgen -G "release-assets/$pattern" >/dev/null \
               || { echo "::error::Aset $pattern tidak ditemukan di rilis."; exit 1; }
           done
@@ -649,7 +670,8 @@ jobs:
           - Fedora/openSUSE: .rpm
           - Arch/Manjaro: .pkg.tar.zst dan AppImage
           - Semua distro Linux: AppImage dan tar.gz portable.
-          - macOS: DMG universal untuk Intel dan Apple Silicon, plus zip .app.
+          - macOS: DMG terpisah untuk Intel (x86_64) dan Apple Silicon
+            (arm64), plus zip .app.
           - Aplikasi menjalankan server lokal di 127.0.0.1:47821 dan juga
             mendengarkan 127.0.0.1:8080 untuk cloudflared/omnitoon.my.id.
           - Tunnel desktop tidak lagi dibundel. Setelah `kunci <kata sandi>`,

@@ -62,11 +62,12 @@ Jalankan dari macOS:
 ```sh
 cd komiku-reader
 npm install
-npx tauri build --target universal-apple-darwin --bundles app,dmg
+npx tauri build --target x86_64-apple-darwin --bundles app,dmg    # Intel
+npx tauri build --target aarch64-apple-darwin --bundles app,dmg   # Apple Silicon
 ```
 
-Hasilnya DMG universal (Intel + Apple Silicon) di
-`src-tauri/target/universal-apple-darwin/release/bundle/dmg/`.
+Hasilnya ada di `src-tauri/target/<target>/release/bundle/dmg/`, satu DMG
+untuk Intel dan satu untuk Apple Silicon.
 
 Build CI memakai ad-hoc signing (`signingIdentity: "-"`) karena tidak ada
 sertifikat Apple Developer. Pada peluncuran pertama, klik kanan aplikasi lalu
