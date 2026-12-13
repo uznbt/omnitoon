@@ -2723,6 +2723,13 @@ pub fn start_background_tasks() {
     });
 }
 
+async fn local_only(request: Request, next: Next) -> Response {
+    if !is_loopback_request(request.headers()) {
+        return error(StatusCode::FORBIDDEN, "Hanya tersedia di perangkat ini.");
+    }
+    next.run(request).await
+}
+
 /// Build the HTTP router. Shells that already own their listener can use this
 /// directly; the standalone binary goes through [`run`].
 pub fn router() -> Router {
@@ -2752,14 +2759,8 @@ pub fn router() -> Router {
             HeaderName::from_static("x-blocked-genres"),
         ]);
 
-    Router::new()
-        .route("/api/home", get(api_home))
-        .route("/api/genres", get(api_genres))
-        .route("/api/pustaka", get(api_pustaka))
-        .route("/api/search", get(api_search))
-        .route("/api/manga", get(api_manga))
-        .route("/api/chapter", get(api_chapter))
-        .route("/api/download_chapter", get(api_download_chapter))
+    // Data milik perangkat host. Tidak boleh terbuka lewat mirror publik.
+    let private = Router::new()
         .route("/api/storage", get(api_storage))
         .route(
             "/api/downloads",
@@ -2769,6 +2770,17 @@ pub fn router() -> Router {
         )
         .route("/api/downloads/progress", get(api_downloads_progress))
         .route("/api/offline_image", get(api_offline_image))
+        .route_layer(middleware::from_fn(local_only));
+
+    Router::new()
+        .merge(private)
+        .route("/api/home", get(api_home))
+        .route("/api/genres", get(api_genres))
+        .route("/api/pustaka", get(api_pustaka))
+        .route("/api/search", get(api_search))
+        .route("/api/manga", get(api_manga))
+        .route("/api/chapter", get(api_chapter))
+        .route("/api/download_chapter", get(api_download_chapter))
         .route("/api/proxy_image", get(api_proxy_image))
         .route("/api/share_image", get(api_share_image))
         .route("/api/apk", get(api_apk))
