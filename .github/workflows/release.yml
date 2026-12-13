@@ -763,6 +763,8 @@ jobs:
             diakses dari perangkat host, tidak lewat domain publik. Alamat
             peer juga diperiksa agar perangkat lain di jaringan tidak bisa
             memalsukan Host lokal.
+          - Pemeriksaan pembaruan memakai verifikasi TLS normal dan menolak
+            APK tanpa checksum SHA-256 dari GitHub.
 
           Periksa SHA256SUMS.txt untuk checksum semua berkas.
           EOF

@@ -62,7 +62,6 @@ fn build_client(user_agent: &str, cookies: bool) -> reqwest::Client {
     let mut builder = reqwest::Client::builder()
         .user_agent(user_agent)
         .timeout(std::time::Duration::from_secs(30))
-        .danger_accept_invalid_certs(true)
         .dns_resolver(Arc::new(crate::dns::DohFallbackResolver))
         .redirect(reqwest::redirect::Policy::limited(10));
     if cookies {

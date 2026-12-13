@@ -33,6 +33,20 @@ const DOWNLOAD_IDLE_TIMEOUT: Duration = Duration::from_secs(60);
 static APK_DOWNLOAD_LOCK: Lazy<tokio::sync::Mutex<()>> =
     Lazy::new(|| tokio::sync::Mutex::new(()));
 
+/// GitHub is the update trust root, so it must not share the scraper client
+/// that accepts invalid certificates.
+fn update_client() -> &'static reqwest::Client {
+    static CLIENT: Lazy<reqwest::Client> = Lazy::new(|| {
+        reqwest::Client::builder()
+            .user_agent("Omnitoon-Updater/1.0")
+            .timeout(Duration::from_secs(30))
+            .redirect(reqwest::redirect::Policy::limited(10))
+            .build()
+            .expect("update client")
+    });
+    &CLIENT
+}
+
 /// Progress of the background APK download. Android's DownloadManager gives up
 /// after 20 seconds without a response, so the shell asks the server to prepare
 /// the file first and only starts DownloadManager once it is complete.
@@ -70,8 +84,7 @@ async fn cached_release() -> Result<Value, (StatusCode, String)> {
         return Ok(value);
     }
 
-    let response = state()
-        .client
+    let response = update_client()
         .get(RELEASE_URL)
         .header("Accept", "application/vnd.github+json")
         .header("X-GitHub-Api-Version", "2022-11-28")
@@ -535,7 +548,7 @@ async fn cached_apk_ok(
     }
     let expected = digest.trim().trim_start_matches("sha256:");
     if expected.is_empty() {
-        return Ok(size > 0);
+        return Ok(false);
     }
     Ok(file_sha256(path).await?.eq_ignore_ascii_case(expected))
 }
@@ -579,6 +592,12 @@ async fn download_apk(
     digest: &str,
 ) -> Result<(), (StatusCode, String)> {
     let expected = digest.trim().trim_start_matches("sha256:");
+    if expected.is_empty() {
+        return Err((
+            StatusCode::BAD_GATEWAY,
+            "checksum APK tidak tersedia dari GitHub".to_string(),
+        ));
+    }
     let mut last_error = String::from("unduhan APK gagal");
 
     for attempt in 1..=DOWNLOAD_ATTEMPTS {
@@ -591,15 +610,14 @@ async fn download_apk(
             existing = 0;
         }
         if size > 0 && existing == size {
-            if expected.is_empty() || file_sha256(path).await?.eq_ignore_ascii_case(expected) {
+            if file_sha256(path).await?.eq_ignore_ascii_case(expected) {
                 return Ok(());
             }
             let _ = tokio::fs::remove_file(path).await;
             existing = 0;
         }
 
-        let mut request = state()
-            .client
+        let mut request = update_client()
             .get(url)
             .timeout(DOWNLOAD_TIMEOUT)
             .header(reqwest::header::ACCEPT_ENCODING, "identity");
@@ -616,7 +634,7 @@ async fn download_apk(
         };
         let status = response.status();
         if status.as_u16() == 416 && size > 0 && existing == size {
-            if expected.is_empty() || file_sha256(path).await?.eq_ignore_ascii_case(expected) {
+            if file_sha256(path).await?.eq_ignore_ascii_case(expected) {
                 return Ok(());
             }
             let _ = tokio::fs::remove_file(path).await;
@@ -693,7 +711,7 @@ async fn download_apk(
             sleep_backoff(attempt).await;
             continue;
         }
-        if expected.is_empty() || file_sha256(path).await?.eq_ignore_ascii_case(expected) {
+        if file_sha256(path).await?.eq_ignore_ascii_case(expected) {
             return Ok(());
         }
         last_error = "checksum APK tidak cocok".to_string();

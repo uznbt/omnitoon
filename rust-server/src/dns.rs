@@ -48,7 +48,6 @@ fn doh_client() -> Option<&'static reqwest::Client> {
     CLIENT
         .get_or_init(|| {
             reqwest::Client::builder()
-                .danger_accept_invalid_certs(true)
                 .timeout(Duration::from_secs(5))
                 .build()
                 .ok()
