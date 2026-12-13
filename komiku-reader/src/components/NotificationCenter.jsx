@@ -8,12 +8,17 @@ const NOTIFIED_KEY = 'omnitoon_update_notified_v1';
 const LAST_CHECK_KEY = 'omnitoon_update_last_check_v1';
 const SEEN_KEY = 'omnitoon_library_seen_v1';
 const COOLDOWN_KEY = 'omnitoon_chapter_notified_v1';
+const NEW_SEEN_KEY = 'omnitoon_new_series_seen_v1';
+const NEW_LAST_KEY = 'omnitoon_new_series_last_v1';
 const INITIAL_DELAY_MS = 3000;
 const MIN_GAP_MS = 30 * 60 * 1000;
 const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
 const LIBRARY_DELAY_MS = 7000;
 const LIBRARY_INTERVAL_MS = 15 * 60 * 1000;
 const CHAPTER_COOLDOWN_MS = 3 * 60 * 60 * 1000;
+const NEW_DELAY_MS = 11000;
+const NEW_INTERVAL_MS = 30 * 60 * 1000;
+const NEW_KEEP_MS = 60 * 24 * 60 * 60 * 1000;
 const REMINDER_DAYS = 7;
 
 function deviceAbi() {
@@ -69,11 +74,24 @@ async function fetchLatestUpdate() {
  * ranking sections reuse old chapters, so only the two update sections are
  * trusted here.
  */
-async function fetchLibraryFeed() {
+async function fetchHomeSections() {
   const response = await fetch('/api/home', { cache: 'no-store' });
   if (!response.ok) return [];
   const data = await response.json().catch(() => null);
-  const sections = Array.isArray(data?.sections) ? data.sections : [];
+  return Array.isArray(data?.sections) ? data.sections : [];
+}
+
+function isExternal(item) {
+  return Boolean(item?.source) || /^(wurmz|cgbum)~/.test(String(item?.slug || ''));
+}
+
+function genreOf(item) {
+  const first = String(item?.desc || '').split('·')[0].trim();
+  return first || 'Manga';
+}
+
+async function fetchLibraryFeed() {
+  const sections = await fetchHomeSections();
   const latest = new Map();
   for (const section of sections) {
     const title = String(section?.title || '').toLowerCase();
@@ -99,6 +117,24 @@ async function fetchLibraryFeed() {
     }
   }
   return [...latest.values()];
+}
+
+async function fetchNewSeries() {
+  const sections = await fetchHomeSections();
+  const fresh = [];
+  for (const section of sections) {
+    const title = String(section?.title || '').toLowerCase();
+    if (!title.includes('baru ditambahkan')) continue;
+    for (const item of section.mangas || []) {
+      if (!item?.slug || isExternal(item)) continue;
+      fresh.push({
+        slug: String(item.slug),
+        title: item.title || item.slug,
+        genre: genreOf(item),
+      });
+    }
+  }
+  return fresh;
 }
 
 function bookmarkSlugs() {
@@ -167,6 +203,72 @@ async function checkLibrary() {
   });
 }
 
+/**
+ * New titles get one digest per WIB day, no earlier than 10.00. The first
+ * sighting of the catalog only records a baseline, so installing the update
+ * does not announce every title that already existed.
+ */
+async function checkNewSeries() {
+  const feed = await fetchNewSeries();
+  if (!feed.length) return;
+
+  const saved = readJson(NEW_SEEN_KEY, {});
+  const baseline = saved && typeof saved === 'object' ? saved : {};
+  const firstRun = Object.keys(baseline).length === 0;
+  const now = Date.now();
+  const nowIso = new Date(now).toISOString();
+
+  for (const item of feed) {
+    if (!baseline[item.slug]) {
+      baseline[item.slug] = firstRun ? 'baseline' : nowIso;
+    }
+  }
+  for (const [slug, at] of Object.entries(baseline)) {
+    if (at === 'baseline') continue;
+    if (!(now - Date.parse(at) < NEW_KEEP_MS)) delete baseline[slug];
+  }
+  writeJson(NEW_SEEN_KEY, baseline);
+
+  if (firstRun || !readNotifyPrefs().newSeries) return;
+
+  // Shift to WIB before reading the clock so the digest lands at 10.00 local
+  // time no matter where the device or browser thinks it is.
+  const wib = new Date(now + 7 * 60 * 60 * 1000);
+  const day = wib.toISOString().slice(0, 10);
+  if (wib.getUTCHours() < 10) return;
+
+  const lastPush = readJson(NEW_LAST_KEY, null);
+  const lastDay = String(lastPush?.day || '');
+  if (lastDay === day) return;
+  const lastAt = Number(lastPush?.at) || 0;
+
+  const recent = feed.filter((item) => {
+    const at = baseline[item.slug];
+    if (!at || at === 'baseline') return false;
+    const firstSeen = Date.parse(at);
+    return Number.isFinite(firstSeen) && firstSeen > lastAt;
+  });
+  if (!recent.length) return;
+
+  let title;
+  let body;
+  if (recent.length === 1) {
+    const [item] = recent;
+    title = truncate(item.title, 45);
+    body = truncate(`${item.genre} · Chapter 1 · baru di Omnitoon.`, 90);
+  } else {
+    const picks = recent.slice(0, 3).map((item) => truncate(item.title, 20));
+    const rest = recent.length - picks.length;
+    title = `${recent.length} judul baru di Omnitoon`;
+    body = truncate(`${picks.join(', ')}${rest > 0 ? `, +${rest} lagi.` : '.'}`, 90);
+  }
+
+  // One digest per day even when the OS permission is still missing, so the
+  // same summary does not try to appear on every check.
+  writeJson(NEW_LAST_KEY, { day, at: now });
+  await notifySystem({ title, body, tag: 'new-series', url: '/' });
+}
+
 /** Android gets its chapter push from FCM; this only runs on desktop/web. */
 function useLibraryWatch() {
   useEffect(() => {
@@ -197,6 +299,38 @@ function useLibraryWatch() {
       window.clearInterval(interval);
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('omnitoon:bookmarks', run);
+    };
+  }, []);
+}
+
+/** Daily new-title digest for desktop and the public site. */
+function useNewSeriesWatch() {
+  useEffect(() => {
+    if (isNativeShell()) return undefined;
+    let cancelled = false;
+    let timer = 0;
+
+    const run = async () => {
+      if (cancelled) return;
+      try {
+        await checkNewSeries();
+      } catch (error) {
+        console.warn('Pemeriksaan judul baru gagal:', error);
+      }
+    };
+
+    timer = window.setTimeout(run, NEW_DELAY_MS);
+    const interval = window.setInterval(run, NEW_INTERVAL_MS);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') run();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisible);
     };
   }, []);
 }
@@ -325,6 +459,7 @@ function useAndroidNotifications() {
 export default function NotificationCenter() {
   useReleaseWatch();
   useLibraryWatch();
+  useNewSeriesWatch();
   useAndroidNotifications();
   return null;
 }
