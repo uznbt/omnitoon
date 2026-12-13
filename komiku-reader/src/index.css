@@ -5190,7 +5190,51 @@ html.light .window-control.is-close:active {
   height: 2.375rem;
 }
 .window-frameless .app-nav .nav-link { min-height: 2.375rem; }
-.window-frameless .app-nav #search-input-desktop { height: 2.125rem; }
+
+/* The caption row is 39px tall, so the desktop search keeps a slimmer
+   profile than the mobile field. A hairline border and a mostly transparent
+   fill make it read as an input instead of a solid block floating on the
+   title bar. */
+.window-frameless .app-nav .nav-search-desktop {
+  width: min(100%, 22.5rem);
+  height: 2rem;
+  justify-self: center;
+  padding: 0 0.35rem 0 0.7rem;
+  border-color: var(--ui-line-soft);
+  border-radius: 0.5rem;
+  background: color-mix(in srgb, var(--ui-surface-raised) 55%, transparent);
+}
+
+.window-frameless .app-nav .nav-search-desktop:hover {
+  border-color: var(--ui-line);
+  background: var(--ui-surface-raised);
+}
+
+.window-frameless .app-nav .nav-search-desktop:focus-within {
+  border-color: var(--ui-accent);
+  background: var(--ui-bg);
+  box-shadow: 0 0 0 2px var(--ui-accent-soft);
+}
+
+.window-frameless .app-nav #search-input-desktop {
+  height: 100%;
+  font-size: 0.78rem;
+}
+
+.window-frameless .app-nav .nav-search-desktop button[type="submit"] {
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 0.375rem;
+}
+
+.window-frameless .app-nav .nav-search-desktop button[type="submit"]:hover {
+  background: var(--ui-surface-raised);
+}
+
+.window-frameless .app-nav .nav-search-desktop button[type="submit"] svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
 .window-frameless .desktop-shell { padding-top: 39px; }
 .window-frameless .desktop-shell .side-rail { top: 39px; }
 
