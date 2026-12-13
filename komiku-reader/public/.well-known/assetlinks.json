@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.omnitoon.reader",
+      "sha256_cert_fingerprints": [
+        "8F:78:BF:15:8A:E2:01:65:E8:47:BA:9B:18:4C:86:9A:6B:3C:E5:CD:94:CF:97:C0:EF:47:B5:97:67:2E:DF:99"
+      ]
+    }
+  }
+]

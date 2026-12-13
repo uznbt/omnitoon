@@ -1,3 +1,4 @@
+const OMNITOON_HOSTS = new Set(['omnitoon.my.id']);
 const KOMIKU_HOSTS = new Set(['komiku.org', 'm.komiku.org']);
 const WURMZ_HOSTS = new Set(['wurmz.net']);
 const CGBUM_HOSTS = new Set(['cgbum.com']);
@@ -43,6 +44,20 @@ export function parseDeepLinkRoute(raw) {
     .split('/')
     .filter(Boolean)
     .map(decodeSegment);
+
+  if (OMNITOON_HOSTS.has(host)) {
+    if (segments.length === 0) return '/';
+    if (segments[0] === 'manga' && segments[1]) {
+      return `/manga/${encodeURIComponent(segments[1])}`;
+    }
+    if (segments[0] === 'read' && segments[1] && segments[2]) {
+      return `/read/${encodeURIComponent(segments[1])}/${encodeURIComponent(segments[2])}`;
+    }
+    if (segments.length === 1 && ['pustaka', 'bookmark', 'cari', 'unduhan', 'download'].includes(segments[0])) {
+      return `/${segments[0]}`;
+    }
+    return null;
+  }
 
   if (KOMIKU_HOSTS.has(host)) {
     const search = url.searchParams.get('s') || url.searchParams.get('q');
