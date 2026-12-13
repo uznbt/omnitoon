@@ -114,21 +114,21 @@ akan meminta izin pemasangan sekali.
 | `Omnitoon-<versi>-linux-x86_64-portable.tar.gz` | Semua distro x86_64 |
 | `omnitoon-bin-<versi>-1-x86_64.pkg.tar.zst` | Arch, Manjaro |
 
-Contoh pemasangan (ganti `1.0.1` dengan versi terbaru):
+Contoh pemasangan (ganti `1.0.2` dengan versi terbaru):
 
 ```sh
 # Debian/Ubuntu
-sudo apt install ./Omnitoon_1.0.1_amd64.deb
+sudo apt install ./Omnitoon_1.0.2_amd64.deb
 
 # Fedora/openSUSE
-sudo dnf install ./Omnitoon-1.0.1-1.x86_64.rpm
+sudo dnf install ./Omnitoon-1.0.2-1.x86_64.rpm
 
 # Arch/Manjaro
-sudo pacman -U omnitoon-bin-1.0.1-1-x86_64.pkg.tar.zst
+sudo pacman -U omnitoon-bin-1.0.2-1-x86_64.pkg.tar.zst
 
 # AppImage
-chmod +x Omnitoon_1.0.1_amd64.AppImage
-./Omnitoon_1.0.1_amd64.AppImage
+chmod +x Omnitoon_1.0.2_amd64.AppImage
+./Omnitoon_1.0.2_amd64.AppImage
 ```
 
 ## Memasang di Android

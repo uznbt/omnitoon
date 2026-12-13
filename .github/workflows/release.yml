@@ -705,6 +705,9 @@ jobs:
             gelap yang terpotong di sisi kanan diganti tanda O oranye utuh.
           - Panel chapter yang gagal dimuat sekarang menampilkan tombol muat
             ulang di tengah panel, tanpa teks error.
+          - Pemberitahuan pembaruan otomatis saat aplikasi dibuka. Di desktop
+            tombolnya membuka halaman rilis; di Android langsung menuju
+            Pengaturan > Pembaruan untuk memasang APK baru.
           - Tombol Bagikan di detail manga dan reader mengirim link lewat
             chooser Android, atau menyalinnya ke clipboard di desktop.
             Di halaman detail, tombolnya berupa ikon di kanan bilah atas.
