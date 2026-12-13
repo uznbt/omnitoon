@@ -64,10 +64,11 @@ cd komiku-reader
 npm install
 npx tauri build --target x86_64-apple-darwin --bundles app,dmg    # Intel
 npx tauri build --target aarch64-apple-darwin --bundles app,dmg   # Apple Silicon
+npx tauri build --target universal-apple-darwin --bundles app,dmg # Universal
 ```
 
-Hasilnya ada di `src-tauri/target/<target>/release/bundle/dmg/`, satu DMG
-untuk Intel dan satu untuk Apple Silicon.
+Hasilnya ada di `src-tauri/target/<target>/release/bundle/dmg/`: satu DMG
+Intel, satu Apple Silicon, dan satu universal.
 
 Build CI memakai ad-hoc signing (`signingIdentity: "-"`) karena tidak ada
 sertifikat Apple Developer. Pada peluncuran pertama, klik kanan aplikasi lalu

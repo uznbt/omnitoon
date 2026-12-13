@@ -439,11 +439,19 @@ jobs:
             arch: x86_64
             suffix: intel
             cache: macos-x86_64
+            rust_targets: x86_64-apple-darwin
           - label: Apple Silicon (arm64)
             target: aarch64-apple-darwin
             arch: aarch64
             suffix: apple-silicon
             cache: macos-aarch64
+            rust_targets: aarch64-apple-darwin
+          - label: Universal (Intel + Apple Silicon)
+            target: universal-apple-darwin
+            arch: universal
+            suffix: universal
+            cache: macos-universal
+            rust_targets: aarch64-apple-darwin,x86_64-apple-darwin
     runs-on: macos-latest
     steps:
       - name: Checkout
@@ -462,7 +470,7 @@ jobs:
       - name: Siapkan Rust
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.target }}
+          targets: ${{ matrix.rust_targets }}
           components: llvm-tools-preview
 
       - name: Cache Rust
@@ -489,7 +497,7 @@ jobs:
         run: |
           set -euo pipefail
           HOST_ARCH="$(uname -m)"
-          if [ "$HOST_ARCH" != "${{ matrix.arch }}" ]; then
+          if [ "${{ matrix.target }}" != "universal-apple-darwin" ] && [ "$HOST_ARCH" != "${{ matrix.arch }}" ]; then
             echo "Lewati uji jalan: target ${{ matrix.arch }}, runner $HOST_ARCH."
             exit 0
           fi
@@ -618,7 +626,9 @@ jobs:
             'Omnitoon-*-macos-intel.dmg' \
             'Omnitoon-*-macos-intel.zip' \
             'Omnitoon-*-macos-apple-silicon.dmg' \
-            'Omnitoon-*-macos-apple-silicon.zip'; do
+            'Omnitoon-*-macos-apple-silicon.zip' \
+            'Omnitoon-*-macos-universal.dmg' \
+            'Omnitoon-*-macos-universal.zip'; do
             compgen -G "release-assets/$pattern" >/dev/null \
               || { echo "::error::Aset $pattern tidak ditemukan di rilis."; exit 1; }
           done
@@ -670,8 +680,8 @@ jobs:
           - Fedora/openSUSE: .rpm
           - Arch/Manjaro: .pkg.tar.zst dan AppImage
           - Semua distro Linux: AppImage dan tar.gz portable.
-          - macOS: DMG terpisah untuk Intel (x86_64) dan Apple Silicon
-            (arm64), plus zip .app.
+          - macOS: DMG Intel (x86_64), Apple Silicon (arm64), dan universal
+            (satu file untuk keduanya), plus zip .app.
           - Aplikasi menjalankan server lokal di 127.0.0.1:47821 dan juga
             mendengarkan 127.0.0.1:8080 untuk cloudflared/omnitoon.my.id.
           - Tunnel desktop tidak lagi dibundel. Setelah `kunci <kata sandi>`,
