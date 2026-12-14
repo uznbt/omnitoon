@@ -1,4 +1,4 @@
-import { Fragment, useState, useEffect, useRef, useCallback } from 'react';
+import { Fragment, useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Loader2, Maximize, Minimize, ChevronLeft, ChevronRight, ChevronUp, Download, CheckCircle2, Clock, TriangleAlert, MoreVertical, X, Play, Pause, ExternalLink, Share2, RotateCw } from 'lucide-react';
 import { sourceFor } from '../lib/format';
@@ -54,25 +54,115 @@ const pdfFilename = (title, disposition) => {
   return `${safe || 'chapter'}.pdf`;
 };
 
+// Satu observer dipakai bersama oleh semua halaman supaya daftar chapter yang
+// panjang tidak membuat ratusan observer. Halaman di sekitar viewport dimuat
+// lebih awal, termasuk halaman yang didatangi lewat pemulihan posisi.
+const preloadTargets = new Map();
+let preloadObserver = null;
+
+const getPreloadObserver = () => {
+  if (preloadObserver || typeof IntersectionObserver === 'undefined') return preloadObserver;
+  preloadObserver = new IntersectionObserver(
+    (entries) => {
+      entries.forEach((entry) => {
+        if (!entry.isIntersecting) return;
+        const callback = preloadTargets.get(entry.target);
+        preloadTargets.delete(entry.target);
+        preloadObserver?.unobserve(entry.target);
+        callback?.();
+      });
+    },
+    { rootMargin: '1400px 0px 1400px 0px' },
+  );
+  return preloadObserver;
+};
+
+function usePreloadWhenNear(ref, eager) {
+  const [near, setNear] = useState(eager);
+
+  useEffect(() => {
+    if (eager) {
+      setNear(true);
+      return undefined;
+    }
+    if (near) return undefined;
+    const node = ref.current;
+    const observer = getPreloadObserver();
+    if (!node || !observer) {
+      setNear(true);
+      return undefined;
+    }
+    const handleNear = () => setNear(true);
+    preloadTargets.set(node, handleNear);
+    observer.observe(node);
+    return () => {
+      preloadTargets.delete(node);
+      observer.unobserve(node);
+    };
+  }, [eager, near, ref]);
+
+  return near;
+}
+
+const withRetryParam = (raw, attempt) => {
+  if (!attempt) return raw;
+  try {
+    const url = new URL(raw, window.location.href);
+    if (url.origin === window.location.origin) {
+      url.searchParams.set('_retry', String(attempt));
+      return url.toString();
+    }
+  } catch {
+    // Keep the original URL when it cannot be parsed.
+  }
+  return raw;
+};
+
+function ReaderTile({ src, alt, width, height, eager = false, onLoad, onError }) {
+  const tileRef = useRef(null);
+  const [loaded, setLoaded] = useState(false);
+  const near = usePreloadWhenNear(tileRef, eager);
+
+  return (
+    <span
+      ref={tileRef}
+      className="reader-page-tile"
+      style={width && height ? { aspectRatio: `${width} / ${height}` } : undefined}
+    >
+      {near && !loaded && (
+        <span className="reader-page-loader" aria-hidden="true">
+          <Loader2 className="animate-spin" />
+        </span>
+      )}
+      {near && (
+        <img
+          src={src}
+          alt={alt}
+          loading="eager"
+          decoding="sync"
+          referrerPolicy="no-referrer"
+          onLoad={() => {
+            setLoaded(true);
+            onLoad?.();
+          }}
+          onError={onError}
+        />
+      )}
+    </span>
+  );
+}
+
 // Broken pages keep the reader in place and offer the same single-button
 // retry Webtoon uses instead of replacing the panel with an error label.
-function ReaderPage({ src, index, size, onSize }) {
+function ReaderPage({ src, index, size, tiles, eager = false, onSize }) {
+  const pageRef = useRef(null);
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
-
-  let retrySrc = src;
-  if (attempt) {
-    try {
-      const url = new URL(src, window.location.href);
-      if (url.origin === window.location.origin) {
-        url.searchParams.set('_retry', String(attempt));
-        retrySrc = url.toString();
-      }
-    } catch {
-      retrySrc = src;
-    }
-  }
+  const near = usePreloadWhenNear(pageRef, eager);
+  const tileList = Array.isArray(tiles) && tiles.length > 0 ? tiles : null;
+  const retrySrc = withRetryParam(src, attempt);
+  const alt = `Halaman ${index + 1}`;
 
   const retry = (event) => {
     event.stopPropagation();
@@ -81,30 +171,51 @@ function ReaderPage({ src, index, size, onSize }) {
     setAttempt((value) => value + 1);
   };
 
+  const handleError = () => setFailed(true);
+
   return (
     <div
+      ref={pageRef}
       className={`reader-page${failed ? ' is-failed' : ''}`}
       style={size ? { aspectRatio: `${size[0]} / ${size[1]}` } : undefined}
     >
-      {!loaded && !failed && (
-        <span className="reader-page-loader" aria-hidden="true">
-          <Loader2 className="animate-spin" />
-        </span>
-      )}
-      <img
-        key={attempt}
-        src={retrySrc}
-        alt={`Halaman ${index + 1}`}
-        loading="lazy"
-        decoding="async"
-        referrerPolicy="no-referrer"
-        className={failed ? 'is-hidden' : undefined}
-        onLoad={(event) => {
-          setLoaded(true);
-          onSize(event.currentTarget);
-        }}
-        onError={() => setFailed(true)}
-      />
+      {near && !failed && (tileList ? (
+        <div key={attempt} className="reader-page-tiles">
+          {tileList.map((tile, tileIndex) => (
+            <ReaderTile
+              key={`${tileIndex}-${attempt}`}
+              src={withRetryParam(tile.url, attempt)}
+              alt={tileIndex === 0 ? alt : ''}
+              width={tile.width || size?.[0]}
+              height={tile.height}
+              eager={eager && tileIndex === 0}
+              onError={handleError}
+            />
+          ))}
+        </div>
+      ) : (
+        <>
+          {!loaded && (
+            <span className="reader-page-loader" aria-hidden="true">
+              <Loader2 className="animate-spin" />
+            </span>
+          )}
+          <img
+            key={attempt}
+            src={retrySrc}
+            alt={alt}
+            loading="eager"
+            decoding="sync"
+            referrerPolicy="no-referrer"
+            onLoad={(event) => {
+              setLoaded(true);
+              const img = event.currentTarget;
+              onSize?.(img.naturalWidth, img.naturalHeight);
+            }}
+            onError={handleError}
+          />
+        </>
+      ))}
       {failed && (
         <button
           type="button"
@@ -209,9 +320,7 @@ export default function Reader() {
 
   // Catat ukuran asli tiap halaman agar kunjungan berikutnya bisa menyiapkan
   // tinggi yang sama sebelum gambar dimuat.
-  const recordPageSize = useCallback((chapterUrl, index, img) => {
-    const width = img.naturalWidth;
-    const height = img.naturalHeight;
+  const recordPageSize = useCallback((chapterUrl, index, width, height) => {
     if (!width || !height) return;
 
     const sizes = pageSizesRef.current.get(chapterUrl) || [];
@@ -873,19 +982,20 @@ export default function Reader() {
     return () => window.removeEventListener('scroll', onScroll);
   }, [activeChapter, slug]);
 
-  // Kembalikan posisi baca setelah chapter dirender. Ukuran halaman dari
-  // cache sudah menyiapkan tinggi gambar sebelum bitmapnya selesai dimuat.
-  useEffect(() => {
+  // Kembalikan posisi baca sebelum frame pertama dilukis. Ukuran halaman dari
+  // server/cache sudah menyiapkan tinggi gambar sebelum bitmapnya selesai
+  // dimuat, jadi WebView langsung merasterisasi area yang benar.
+  useLayoutEffect(() => {
     if (loading || error || restoredRef.current) return undefined;
     restoredRef.current = true;
     const target = restoreRef.current;
-    if (!target) {
-      positionReadyRef.current = true;
-      window.scrollTo(0, 0);
-      return undefined;
-    }
 
-    const frame = window.requestAnimationFrame(() => {
+    const apply = () => {
+      if (!target) {
+        positionReadyRef.current = true;
+        window.scrollTo(0, 0);
+        return;
+      }
       const container = stageRef.current?.querySelector('.chapter-container');
       const page = container?.querySelectorAll('.reader-page')[target.page];
       if (!page) {
@@ -900,9 +1010,18 @@ export default function Reader() {
       if (loadedChapters[0]) {
         saveReaderPosition(slug, loadedChapters[0].url, target.page, target.ratio);
       }
-    });
+    };
+
+    apply();
+    const chapter = loadedChapters[0];
+    const hasAllSizes = Boolean(
+      chapter?.sizes?.length === chapter?.pages?.length
+      && chapter.sizes.every(Boolean)
+    );
+    if (hasAllSizes || !target) return undefined;
+    const frame = window.requestAnimationFrame(apply);
     return () => window.cancelAnimationFrame(frame);
-  }, [loading, error, loadedChapters]);
+  }, [loading, error, loadedChapters, slug]);
 
   // Simpan posisi terakhir saat chapter berganti atau pembaca ditutup, supaya
   // gulungan yang terjadi sesaat sebelum keluar tidak hilang.
@@ -931,9 +1050,27 @@ export default function Reader() {
     const data = await res.json();
     if (data.error) throw new Error(data.error);
     const merged = { url, ...data };
-    const sizes = readPageSizes(slug, merged.url);
-    if (sizes) pageSizesRef.current.set(merged.url, sizes);
-    return { ...merged, sizes: sizes || [] };
+    const pageMeta = Array.isArray(data.page_meta) ? data.page_meta : [];
+    const cachedSizes = readPageSizes(slug, merged.url);
+    const sizes = Array.isArray(data.pages)
+      ? data.pages.map((_, index) => {
+        const meta = pageMeta[index];
+        if (meta && meta.width > 0 && meta.height > 0) {
+          return [meta.width, meta.height];
+        }
+        return cachedSizes?.[index] || null;
+      })
+      : (cachedSizes || []);
+    const tiles = Array.isArray(data.pages)
+      ? data.pages.map((_, index) => {
+        const meta = pageMeta[index];
+        return meta && Array.isArray(meta.tiles) && meta.tiles.length > 0
+          ? meta.tiles
+          : null;
+      })
+      : [];
+    if (sizes.some(Boolean)) pageSizesRef.current.set(merged.url, sizes);
+    return { ...merged, sizes, tiles };
   };
 
   // 2. Initial load of the requested chapter
@@ -1881,7 +2018,9 @@ export default function Reader() {
                       src={imgUrl}
                       index={i}
                       size={chapter.sizes?.[i]}
-                      onSize={(img) => recordPageSize(chapter.url, i, img)}
+                      tiles={chapter.tiles?.[i]}
+                      eager={i === 0 || i === restoreRef.current?.page}
+                      onSize={(width, height) => recordPageSize(chapter.url, i, width, height)}
                     />
                   ))}
                 </div>

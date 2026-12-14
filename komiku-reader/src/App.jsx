@@ -105,10 +105,13 @@ function SiteFooter() {
   );
 }
 
-// Scroll to top on every page navigation
+// Scroll to top on every page navigation. The reader owns its own scroll
+// position so reopening a downloaded chapter can restore the saved page
+// before the first paint instead of being jumped to the top.
 function ScrollToTop() {
   const { pathname } = useLocation();
   useEffect(() => {
+    if (pathname.startsWith('/read/')) return;
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
   }, [pathname]);
   return null;

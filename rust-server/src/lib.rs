@@ -662,14 +662,20 @@ async fn api_chapter(
     };
     let host = parsed.host_str().unwrap_or("").to_ascii_lowercase();
 
-    if let Some(saved) = db::offline_get(&url) {
-        let pages = offline_page_urls(&saved).await;
-        if !pages.is_empty() {
-            return ok_no_store(json!({
+    if let Some(saved) = find_offline_download(&url) {
+        let data = offline_page_data(&saved).await;
+        if !data.urls.is_empty() {
+            let mut payload = json!({
                 "title": saved.chapter_title,
-                "pages": pages,
+                "pages": data.urls,
                 "source": "offline",
-            }));
+            });
+            if !data.meta.is_empty() {
+                if let Some(object) = payload.as_object_mut() {
+                    object.insert("page_meta".to_string(), Value::Array(data.meta));
+                }
+            }
+            return ok_no_store(payload);
         }
     }
 
@@ -833,7 +839,261 @@ fn offline_json(item: &db::OfflineDownload) -> Value {
     })
 }
 
-async fn offline_page_urls(item: &db::OfflineDownload) -> Vec<String> {
+const OFFLINE_TILE_VERSION: u32 = 1;
+const OFFLINE_TILE_HEIGHT: u32 = 2048;
+const OFFLINE_TILE_DIR: &str = ".tiles";
+static OFFLINE_TILE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
+struct OfflineTile {
+    file: String,
+    height: u32,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
+struct OfflineTilePage {
+    file: String,
+    width: u32,
+    height: u32,
+    #[serde(default)]
+    tiles: Vec<OfflineTile>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
+struct OfflineTileManifest {
+    version: u32,
+    files: Vec<String>,
+    pages: Vec<OfflineTilePage>,
+}
+
+struct OfflinePageData {
+    urls: Vec<String>,
+    meta: Vec<Value>,
+}
+
+/// Very long webtoon strips overwhelm the Android WebView painter: only the
+/// first screenful is rasterized and the rest stays black until the reader
+/// scrolls. Keep the original files, but also write short vertical tiles that
+/// the reader can paint like ordinary images.
+fn offline_tile_extension(filename: &str) -> &'static str {
+    if filename
+        .rsplit('.')
+        .next()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("png"))
+    {
+        "png"
+    } else {
+        "jpg"
+    }
+}
+
+/// Animated GIF pages would lose their animation when cropped, and this build
+/// has no AVIF decoder, so both are left whole.
+fn can_tile_offline_image(filename: &str) -> bool {
+    matches!(
+        filename
+            .rsplit('.')
+            .next()
+            .map(|extension| extension.to_ascii_lowercase())
+            .as_deref(),
+        Some("jpg" | "jpeg" | "png" | "webp")
+    )
+}
+
+fn read_offline_tile_manifest(
+    dir: &FsPath,
+    files: &[String],
+) -> Option<OfflineTileManifest> {
+    let raw = std::fs::read(dir.join(OFFLINE_TILE_DIR).join("manifest.json")).ok()?;
+    let manifest: OfflineTileManifest = serde_json::from_slice(&raw).ok()?;
+    if manifest.version != OFFLINE_TILE_VERSION || manifest.files.as_slice() != files {
+        return None;
+    }
+    Some(manifest)
+}
+
+fn build_offline_page_tiles(
+    path: &FsPath,
+    tiles_dir: &FsPath,
+    file: &str,
+    width: u32,
+    height: u32,
+) -> Result<Vec<OfflineTile>, String> {
+    let image =
+        image::open(path).map_err(|err| format!("gagal membuka {file}: {err}"))?;
+    let extension = offline_tile_extension(file);
+    let stem = FsPath::new(file)
+        .file_stem()
+        .and_then(|value| value.to_str())
+        .unwrap_or(file);
+    let page_dir = tiles_dir.join(stem);
+    std::fs::create_dir_all(&page_dir)
+        .map_err(|err| format!("gagal membuat folder potongan {file}: {err}"))?;
+
+    let mut tiles = Vec::new();
+    let mut offset = 0u32;
+    let mut index = 0usize;
+    while offset < height {
+        let tile_height = OFFLINE_TILE_HEIGHT.min(height - offset);
+        let cropped = image.crop_imm(0, offset, width, tile_height);
+        let tile_name = format!("{index:04}.{extension}");
+        let mut encoded = Vec::new();
+        if extension == "png" {
+            let mut cursor = std::io::Cursor::new(&mut encoded);
+            cropped
+                .to_rgb8()
+                .write_to(&mut cursor, image::ImageFormat::Png)
+                .map_err(|err| format!("gagal menyandikan potongan {file}: {err}"))?;
+        } else {
+            let rgb = cropped.to_rgb8();
+            let mut cursor = std::io::Cursor::new(&mut encoded);
+            let mut encoder =
+                image::codecs::jpeg::JpegEncoder::new_with_quality(&mut cursor, 92);
+            encoder
+                .encode(
+                    rgb.as_raw(),
+                    width,
+                    tile_height,
+                    image::ExtendedColorType::Rgb8,
+                )
+                .map_err(|err| format!("gagal menyandikan potongan {file}: {err}"))?;
+        }
+        std::fs::write(page_dir.join(&tile_name), encoded)
+            .map_err(|err| format!("gagal menulis potongan {file}: {err}"))?;
+        tiles.push(OfflineTile {
+            file: tile_name,
+            height: tile_height,
+        });
+        offset += tile_height;
+        index += 1;
+    }
+    Ok(tiles)
+}
+
+/// Build the tile cache for one downloaded chapter. The function returns the
+/// manifest it wrote; callers fall back to the original page URLs when it
+/// fails, so an unsupported image can never make a saved chapter unreadable.
+fn build_offline_tile_manifest(
+    dir: &FsPath,
+    files: &[String],
+) -> Result<OfflineTileManifest, String> {
+    let tiles_dir = dir.join(OFFLINE_TILE_DIR);
+    if tiles_dir.exists() {
+        std::fs::remove_dir_all(&tiles_dir)
+            .map_err(|err| format!("gagal membersihkan potongan lama: {err}"))?;
+    }
+    std::fs::create_dir_all(&tiles_dir)
+        .map_err(|err| format!("gagal membuat folder potongan: {err}"))?;
+
+    let mut pages = Vec::with_capacity(files.len());
+    for file in files {
+        let path = dir.join(file);
+        let Ok((width, height)) = image::image_dimensions(&path) else {
+            eprintln!("[OFFLINE TILES] lewati {file}: ukuran tidak terbaca");
+            pages.push(OfflineTilePage {
+                file: file.clone(),
+                width: 0,
+                height: 0,
+                tiles: Vec::new(),
+            });
+            continue;
+        };
+        let mut tiles = Vec::new();
+
+        if height > OFFLINE_TILE_HEIGHT && can_tile_offline_image(file) {
+            match build_offline_page_tiles(&path, &tiles_dir, file, width, height) {
+                Ok(written) => tiles = written,
+                Err(err) => eprintln!("[OFFLINE TILES] {err}"),
+            }
+        }
+
+        pages.push(OfflineTilePage {
+            file: file.clone(),
+            width,
+            height,
+            tiles,
+        });
+    }
+
+    let manifest = OfflineTileManifest {
+        version: OFFLINE_TILE_VERSION,
+        files: files.to_vec(),
+        pages,
+    };
+    let encoded = serde_json::to_vec(&manifest)
+        .map_err(|err| format!("gagal menyusun manifest potongan: {err}"))?;
+    let tmp = tiles_dir.join("manifest.json.tmp");
+    std::fs::write(&tmp, encoded)
+        .map_err(|err| format!("gagal menulis manifest potongan: {err}"))?;
+    std::fs::rename(&tmp, tiles_dir.join("manifest.json"))
+        .map_err(|err| format!("gagal memasang manifest potongan: {err}"))?;
+    Ok(manifest)
+}
+
+fn ensure_offline_tile_manifest_sync(
+    dir: &FsPath,
+    files: &[String],
+) -> Result<OfflineTileManifest, String> {
+    let _guard = OFFLINE_TILE_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if let Some(manifest) = read_offline_tile_manifest(dir, files) {
+        return Ok(manifest);
+    }
+    build_offline_tile_manifest(dir, files)
+}
+
+async fn ensure_offline_tile_manifest(
+    dir: PathBuf,
+    files: Vec<String>,
+) -> Option<OfflineTileManifest> {
+    if let Some(manifest) = read_offline_tile_manifest(&dir, &files) {
+        return Some(manifest);
+    }
+    let task_dir = dir.clone();
+    let task_files = files.clone();
+    match tokio::task::spawn_blocking(move || {
+        ensure_offline_tile_manifest_sync(&task_dir, &task_files)
+    })
+    .await
+    {
+        Ok(Ok(manifest)) => Some(manifest),
+        Ok(Err(err)) => {
+            eprintln!("[OFFLINE TILES] {err}");
+            None
+        }
+        Err(err) => {
+            eprintln!("[OFFLINE TILES] tugas potongan gagal: {err}");
+            None
+        }
+    }
+}
+
+fn normalized_chapter_url(raw: &str) -> String {
+    let Ok(mut parsed) = Url::parse(raw.trim()) else {
+        return raw.trim().trim_end_matches('/').to_string();
+    };
+    parsed.set_query(None);
+    parsed.set_fragment(None);
+    let path = parsed.path().trim_end_matches('/').to_string();
+    parsed.set_path(if path.is_empty() { "/" } else { &path });
+    parsed.to_string().trim_end_matches('/').to_string()
+}
+
+/// Older downloads stored the chapter URL before a source changed its
+/// trailing slash or host casing. Exact lookup stays the fast path; only a
+/// miss scans the small local download list for an equivalent URL.
+fn find_offline_download(url: &str) -> Option<db::OfflineDownload> {
+    if let Some(found) = db::offline_get(url) {
+        return Some(found);
+    }
+    let target = normalized_chapter_url(url);
+    db::offline_list()
+        .into_iter()
+        .find(|item| normalized_chapter_url(&item.chapter_url) == target)
+}
+
+async fn offline_page_data(item: &db::OfflineDownload) -> OfflinePageData {
     let chapter_slug = item
         .dir
         .file_name()
@@ -848,7 +1108,10 @@ async fn offline_page_urls(item: &db::OfflineDownload) -> Vec<String> {
         .unwrap_or_default()
         .to_string();
     let Ok(mut entries) = tokio::fs::read_dir(&item.dir).await else {
-        return Vec::new();
+        return OfflinePageData {
+            urls: Vec::new(),
+            meta: Vec::new(),
+        };
     };
     let mut files = Vec::new();
     while let Ok(Some(entry)) = entries.next_entry().await {
@@ -858,17 +1121,58 @@ async fn offline_page_urls(item: &db::OfflineDownload) -> Vec<String> {
         }
     }
     files.sort();
-    files
-        .into_iter()
+
+    let manifest = ensure_offline_tile_manifest(item.dir.clone(), files.clone()).await;
+    let urls: Vec<String> = files
+        .iter()
         .map(|file| {
             format!(
                 "/api/offline_image?manga_slug={}&chapter_slug={}&filename={}",
                 urlencoding::encode(&manga_slug),
                 urlencoding::encode(&chapter_slug),
-                urlencoding::encode(&file)
+                urlencoding::encode(file)
             )
         })
-        .collect()
+        .collect();
+
+    let meta = match manifest {
+        Some(manifest) => urls
+            .iter()
+            .enumerate()
+            .map(|(index, url)| {
+                let page = manifest.pages.get(index);
+                let Some(page) = page else {
+                    return Value::Null;
+                };
+                if page.tiles.is_empty() {
+                    return json!({
+                        "width": page.width,
+                        "height": page.height,
+                    });
+                }
+                let tiles: Vec<Value> = page
+                    .tiles
+                    .iter()
+                    .enumerate()
+                    .map(|(tile_index, tile)| {
+                        json!({
+                            "url": format!("{url}&tile={tile_index}"),
+                            "width": page.width,
+                            "height": tile.height,
+                        })
+                    })
+                    .collect();
+                json!({
+                    "width": page.width,
+                    "height": page.height,
+                    "tiles": tiles,
+                })
+            })
+            .collect(),
+        None => Vec::new(),
+    };
+
+    OfflinePageData { urls, meta }
 }
 
 fn chapter_value_parts(value: &Value) -> Result<(String, Vec<String>), String> {
@@ -1172,16 +1476,30 @@ async fn api_downloads_save(Query(params): Query<HashMap<String, String>>) -> Re
     };
     update_download_progress(&url, "saving", images.len(), images.len());
 
+    let mut saved_files = Vec::with_capacity(images.len());
     for (index, bytes) in images.iter().enumerate() {
         let (extension, _) = image_kind(bytes);
         let filename = format!("{:03}.{extension}", index + 1);
-        if let Err(err) = tokio::fs::write(dir.join(filename), bytes).await {
+        if let Err(err) = tokio::fs::write(dir.join(&filename), bytes).await {
             let _ = tokio::fs::remove_dir_all(&dir).await;
             return error(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 format!("Gagal menulis halaman {}: {err}", index + 1),
             );
         }
+        saved_files.push(filename);
+    }
+
+    let tile_dir = dir.clone();
+    let tile_files = saved_files.clone();
+    match tokio::task::spawn_blocking(move || {
+        ensure_offline_tile_manifest_sync(&tile_dir, &tile_files)
+    })
+    .await
+    {
+        Ok(Ok(_)) => {}
+        Ok(Err(err)) => eprintln!("[OFFLINE TILES] {err}"),
+        Err(err) => eprintln!("[OFFLINE TILES] tugas potongan gagal: {err}"),
     }
 
     let chapter_title = {
@@ -1259,6 +1577,14 @@ async fn api_offline_image(Query(params): Query<HashMap<String, String>>) -> Res
         return error(StatusCode::BAD_REQUEST, "Parameter gambar tidak lengkap");
     }
 
+    let tile_index = match params.get("tile") {
+        Some(raw) => match raw.parse::<usize>() {
+            Ok(index) if index <= 9999 => Some(index),
+            _ => return error(StatusCode::BAD_REQUEST, "Indeks potongan tidak valid"),
+        },
+        None => None,
+    };
+
     let manga_slug = safe_component(&raw_manga);
     let chapter_slug = safe_component(&raw_chapter);
     if manga_slug != raw_manga
@@ -1268,11 +1594,23 @@ async fn api_offline_image(Query(params): Query<HashMap<String, String>>) -> Res
         return error(StatusCode::BAD_REQUEST, "Nama berkas tidak valid");
     }
 
-    let path = util::base_dir()
+    let base = util::base_dir()
         .join("downloads")
         .join(&manga_slug)
-        .join(&chapter_slug)
-        .join(&raw_file);
+        .join(&chapter_slug);
+    let path = match tile_index {
+        Some(index) => {
+            let extension = offline_tile_extension(&raw_file);
+            let stem = FsPath::new(&raw_file)
+                .file_stem()
+                .and_then(|value| value.to_str())
+                .unwrap_or(&raw_file);
+            base.join(OFFLINE_TILE_DIR)
+                .join(stem)
+                .join(format!("{index:04}.{extension}"))
+        }
+        None => base.join(&raw_file),
+    };
     let Ok(bytes) = tokio::fs::read(&path).await else {
         return error(StatusCode::NOT_FOUND, "Halaman offline tidak ditemukan");
     };
@@ -3181,8 +3519,9 @@ pub async fn shutdown_signal() {
 #[cfg(test)]
 mod tests {
     use super::{
-        external_detail_from_value, freshness, is_local_request, is_loopback_request,
-        parse_byte_range, safe_dist_path, serve_catchall,
+        build_offline_tile_manifest, external_detail_from_value, freshness, is_local_request,
+        is_loopback_request, normalized_chapter_url, parse_byte_range,
+        read_offline_tile_manifest, safe_dist_path, serve_catchall,
     };
     use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
     use serde_json::json;
@@ -3379,5 +3718,86 @@ mod tests {
 
         let empty = json!({"chapters": [], "metadata": {"_chapter_count": "1"}});
         assert!(external_detail_from_value("cgbum~uji", &empty).is_none());
+    }
+
+    #[test]
+    fn chapter_url_lookup_ignores_trailing_slash_and_host_case() {
+        assert_eq!(
+            normalized_chapter_url("HTTPS://CGBUM.COM/baca/uji/chapter/40/?utm_source=x"),
+            normalized_chapter_url("https://cgbum.com/baca/uji/chapter/40")
+        );
+        assert_ne!(
+            normalized_chapter_url("https://cgbum.com/baca/uji/chapter/40"),
+            normalized_chapter_url("https://cgbum.com/baca/uji/chapter/41")
+        );
+    }
+
+    #[test]
+    fn tall_offline_images_are_split_into_paintable_tiles() {
+        let dir = std::env::temp_dir().join(format!(
+            "omnitoon-tile-test-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let small = image::RgbImage::from_pixel(30, 600, image::Rgb([220, 30, 30]));
+        small.save(dir.join("001.jpg")).unwrap();
+        let tall = image::RgbImage::from_pixel(30, 5000, image::Rgb([30, 30, 220]));
+        tall.save(dir.join("002.jpg")).unwrap();
+
+        let files = vec!["001.jpg".to_string(), "002.jpg".to_string()];
+        let manifest = build_offline_tile_manifest(&dir, &files).expect("manifest potongan");
+        assert_eq!(manifest.pages[0].tiles.len(), 0);
+        assert_eq!(manifest.pages[0].height, 600);
+
+        let tall_page = &manifest.pages[1];
+        assert_eq!(tall_page.width, 30);
+        assert_eq!(tall_page.height, 5000);
+        assert!(tall_page.tiles.len() >= 3);
+        assert_eq!(
+            tall_page.tiles.iter().map(|tile| tile.height).sum::<u32>(),
+            5000
+        );
+
+        for tile in &tall_page.tiles {
+            let path = dir
+                .join(super::OFFLINE_TILE_DIR)
+                .join("002")
+                .join(&tile.file);
+            let (width, height) = image::image_dimensions(path).expect("ukuran potongan");
+            assert_eq!(width, 30);
+            assert_eq!(height, tile.height);
+        }
+
+        let reused = read_offline_tile_manifest(&dir, &files).expect("manifest dipakai ulang");
+        assert_eq!(reused.pages[1].tiles.len(), tall_page.tiles.len());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn unsupported_offline_image_stays_whole_without_blocking_other_tiles() {
+        let dir = std::env::temp_dir().join(format!(
+            "omnitoon-tile-skip-test-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        std::fs::write(dir.join("001.avif"), b"bukan gambar yang dikenal").unwrap();
+        let tall = image::RgbImage::from_pixel(30, 4500, image::Rgb([20, 150, 40]));
+        tall.save(dir.join("002.jpg")).unwrap();
+
+        let files = vec!["001.avif".to_string(), "002.jpg".to_string()];
+        let manifest = build_offline_tile_manifest(&dir, &files).expect("manifest potongan");
+        assert_eq!(manifest.pages[0].width, 0);
+        assert_eq!(manifest.pages[0].tiles.len(), 0);
+        assert_eq!(manifest.pages[1].height, 4500);
+        assert!(manifest.pages[1].tiles.len() >= 3);
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
