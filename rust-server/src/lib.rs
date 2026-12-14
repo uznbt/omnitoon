@@ -5,6 +5,7 @@ pub mod dns;
 pub mod external;
 pub mod filters;
 pub mod image_cache;
+pub mod install_channel;
 pub mod komiku;
 pub mod models;
 pub mod pdf;

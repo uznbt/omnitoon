@@ -1306,6 +1306,50 @@ img { max-width: 100%; }
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
+.settings-update-install {
+  display: grid;
+  gap: 0.55rem;
+  margin-top: 0.8rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--ui-line-soft);
+}
+.settings-update-channel {
+  display: grid;
+  gap: 0.2rem;
+  color: var(--ui-muted);
+  font-size: 0.74rem;
+  line-height: 1.55;
+}
+.settings-update-channel strong {
+  color: var(--ui-text);
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+.settings-update-command {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+  padding: 0.4rem 0.45rem 0.4rem 0.6rem;
+  border: 1px solid var(--ui-line-soft);
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-bg);
+}
+.settings-update-command code {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  color: var(--ui-text);
+  font-size: 0.7rem;
+  line-height: 1.5;
+  white-space: pre;
+}
+.settings-update-command .settings-update-check {
+  min-height: 1.8rem;
+  padding: 0 0.55rem;
+  font-size: 0.68rem;
+}
+.settings-update-install .settings-links-btn { margin-top: 0; }
 .settings-update .settings-links-btn { margin-top: 0.8rem; }
 .settings-update-ok {
   display: flex;

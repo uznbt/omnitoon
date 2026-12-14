@@ -5,6 +5,7 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  Copy,
   Download,
   ExternalLink,
   Loader2,
@@ -27,6 +28,23 @@ function formatReleaseDate(value) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '';
   return date.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+}
+
+function UpdateCommand({ command, copied, onCopy }) {
+  return (
+    <div className="settings-update-command">
+      <code>{command}</code>
+      <button
+        type="button"
+        className="settings-update-check"
+        onClick={() => onCopy(command)}
+        aria-label="Salin perintah pembaruan"
+      >
+        {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+        {copied ? 'Tersalin' : 'Salin'}
+      </button>
+    </div>
+  );
 }
 
 function resolveInstallUrl(asset) {
@@ -94,6 +112,7 @@ export default function SettingsMobile() {
   const [updateInfo, setUpdateInfo] = useState(null);
   const [updateChecking, setUpdateChecking] = useState(false);
   const [updateStatus, setUpdateStatus] = useState({ state: 'idle', progress: 0, message: '' });
+  const [copiedCommand, setCopiedCommand] = useState('');
   const [notifyNote, setNotifyNote] = useState('');
   const [notifyPrefs, setNotifyPrefs] = useState(() => readNotifyPrefs());
   const [initialNotifyPrefs] = useState(() => readNotifyPrefs());
@@ -375,8 +394,25 @@ export default function SettingsMobile() {
     }
   };
 
+  const copyCommand = async (command) => {
+    try {
+      await navigator.clipboard.writeText(command);
+      setCopiedCommand(command);
+      window.setTimeout(() => {
+        setCopiedCommand((current) => (current === command ? '' : current));
+      }, 2000);
+    } catch {
+      setUpdateStatus({
+        state: 'error',
+        progress: 0,
+        message: 'Gagal menyalin perintah pembaruan.',
+      });
+    }
+  };
+
   const checkUpdate = async () => {
-    if (!updateSupported) return;    setUpdateChecking(true);
+    if (!updateSupported) return;
+    setUpdateChecking(true);
     setUpdateStatus((current) => (
       current.state === 'error' ? { state: 'idle', progress: 0, message: '' } : current
     ));
@@ -558,7 +594,7 @@ export default function SettingsMobile() {
                 </p>
                 <p className="settings-update-copy">
                   {updateInfo?.update_available
-                    ? `Versi v${updateInfo.latest} sudah tersedia di GitHub.`
+                    ? `Versi v${updateInfo.latest} sudah tersedia.`
                     : 'Periksa rilis terbaru langsung dari GitHub.'}
                 </p>
               </div>
@@ -585,6 +621,39 @@ export default function SettingsMobile() {
                 </div>
                 {updateInfo.notes && (
                   <div className="settings-update-notes">{updateInfo.notes}</div>
+                )}
+                {!nativeUpdate && updateInfo.install && (
+                  <div className="settings-update-install">
+                    <p className="settings-update-channel">
+                      <strong>{updateInfo.install.label}</strong>
+                      <span>{updateInfo.install.detail}</span>
+                    </p>
+                    {updateInfo.install.command && (
+                      <UpdateCommand
+                        command={updateInfo.install.command}
+                        copied={copiedCommand === updateInfo.install.command}
+                        onCopy={copyCommand}
+                      />
+                    )}
+                    {updateInfo.install_asset?.url && (
+                      <a
+                        className="settings-links-btn"
+                        href={updateInfo.install_asset.url}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        <Download aria-hidden="true" />
+                        Unduh {updateInfo.install_asset.name}
+                      </a>
+                    )}
+                    {updateInfo.install.file_command && (
+                      <UpdateCommand
+                        command={updateInfo.install.file_command}
+                        copied={copiedCommand === updateInfo.install.file_command}
+                        onCopy={copyCommand}
+                      />
+                    )}
+                  </div>
                 )}
                 {nativeUpdate && hasInstallableAsset ? (
                   <button

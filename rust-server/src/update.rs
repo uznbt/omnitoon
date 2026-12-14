@@ -18,6 +18,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tokio::io::AsyncWriteExt;
 
+use crate::install_channel;
 use crate::state::state;
 use crate::util;
 
@@ -90,7 +91,45 @@ fn app_version() -> String {
 /// version metadata.
 pub async fn check(abi: &str) -> Result<Value, (StatusCode, String)> {
     let release = cached_release().await?;
-    Ok(payload(&release, abi, &app_version()))
+    let mut value = payload(&release, abi, &app_version());
+
+    if let Some(info) = install_channel::info() {
+        let assets = release
+            .get("assets")
+            .and_then(Value::as_array)
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+        let mut install = install_channel::to_json(info);
+        let mut install_asset = None;
+
+        if let Some(suffix) = info.asset_suffix() {
+            if let Some(asset) = pick_install_asset(assets, suffix) {
+                let name = asset_raw_name(asset);
+                if let Some(command) = info.command_for(name) {
+                    let existing = install
+                        .get("command")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default()
+                        .to_string();
+                    if existing.is_empty() {
+                        install["command"] = json!(command);
+                    } else if existing != command {
+                        install["file_command"] = json!(command);
+                    }
+                }
+                install_asset = Some(asset_json(asset));
+            }
+        }
+
+        if let Some(object) = value.as_object_mut() {
+            if let Some(asset) = install_asset {
+                object.insert("install_asset".to_string(), asset);
+            }
+            object.insert("install".to_string(), install);
+        }
+    }
+
+    Ok(value)
 }
 
 async fn cached_release() -> Result<Value, (StatusCode, String)> {
@@ -197,12 +236,29 @@ fn asset_json(asset: &Value) -> Value {
     })
 }
 
+fn asset_raw_name(asset: &Value) -> &str {
+    asset.get("name").and_then(Value::as_str).unwrap_or_default()
+}
+
 fn asset_name(asset: &Value) -> String {
-    asset
-        .get("name")
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .to_ascii_lowercase()
+    asset_raw_name(asset).to_ascii_lowercase()
+}
+
+/// Desktop packages are also large. The floor keeps checksums and placeholder
+/// uploads from becoming an install link.
+const MIN_PACKAGE_BYTES: u64 = 1_000_000;
+
+/// Pick the release asset that matches the detected install channel, e.g.
+/// `.deb` for a Debian package or `portable.tar.gz` for an extracted build.
+fn pick_install_asset<'a>(assets: &'a [Value], suffix: &str) -> Option<&'a Value> {
+    let suffix = suffix.to_ascii_lowercase();
+    assets.iter().find(|asset| {
+        let name = asset_name(asset);
+        name.ends_with(&suffix)
+            && !name.contains("sha256")
+            && !name.contains("checksum")
+            && asset.get("size").and_then(Value::as_u64).unwrap_or(0) >= MIN_PACKAGE_BYTES
+    })
 }
 
 /// APKs are tens of megabytes. The floor keeps checksum files that happen to
@@ -842,6 +898,63 @@ mod tests {
         let list = release["assets"].as_array().unwrap();
 
         assert!(pick_apk(list, "arm64-v8a").is_none());
+    }
+
+    #[test]
+    fn picks_linux_asset_for_each_channel() {
+        let assets = [
+            ("Omnitoon_0.1.6_amd64.deb", "https://example.test/a.deb"),
+            ("Omnitoon-0.1.6-1.x86_64.rpm", "https://example.test/a.rpm"),
+            (
+                "omnitoon-bin-0.1.6-1-x86_64.pkg.tar.zst",
+                "https://example.test/a.pkg.tar.zst",
+            ),
+            (
+                "Omnitoon_0.1.6_amd64.AppImage",
+                "https://example.test/a.AppImage",
+            ),
+            (
+                "Omnitoon-v0.1.6-linux-x86_64-portable.tar.gz",
+                "https://example.test/a.tar.gz",
+            ),
+            ("SHA256SUMS.txt", "https://example.test/sums"),
+        ];
+        let release = release(&assets);
+        let list = release["assets"].as_array().unwrap();
+
+        assert_eq!(
+            asset_name(pick_install_asset(list, ".deb").unwrap()),
+            "omnitoon_0.1.6_amd64.deb"
+        );
+        assert_eq!(
+            asset_name(pick_install_asset(list, ".rpm").unwrap()),
+            "omnitoon-0.1.6-1.x86_64.rpm"
+        );
+        assert_eq!(
+            asset_name(pick_install_asset(list, ".pkg.tar.zst").unwrap()),
+            "omnitoon-bin-0.1.6-1-x86_64.pkg.tar.zst"
+        );
+        assert_eq!(
+            asset_name(pick_install_asset(list, ".appimage").unwrap()),
+            "omnitoon_0.1.6_amd64.appimage"
+        );
+        assert_eq!(
+            asset_name(pick_install_asset(list, "portable.tar.gz").unwrap()),
+            "omnitoon-v0.1.6-linux-x86_64-portable.tar.gz"
+        );
+    }
+
+    #[test]
+    fn ignores_checksums_and_tiny_desktop_packages() {
+        let release = json!({
+            "assets": [
+                {"name": "SHA256SUMS.deb", "size": 355, "browser_download_url": "https://example.test/s.deb"},
+                {"name": "Omnitoon-placeholder.deb", "size": 31, "browser_download_url": "https://example.test/p.deb"},
+            ],
+        });
+        let list = release["assets"].as_array().unwrap();
+
+        assert!(pick_install_asset(list, ".deb").is_none());
     }
 
     #[test]
