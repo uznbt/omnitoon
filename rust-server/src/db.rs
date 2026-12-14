@@ -137,10 +137,11 @@ fn catalog_fingerprint(bytes: &[u8]) -> String {
 
 /// Install the bundled catalog container into the writable data directory.
 ///
-/// The first launch copies the embedded `play.db.omz`; later launches replace
-/// it only when the bundled catalog changes. Offline downloads from the
-/// previous container (and from an older raw database) are carried over, and a
-/// legacy raw `play.db` is renamed instead of deleted.
+/// The first launch copies the embedded `play.db.omz`. Later launches merge
+/// only rows that are missing from the local container, so a catalog that was
+/// updated by the running app is never replaced by an older bundled copy.
+/// Offline downloads are part of the local container and therefore survive,
+/// and a legacy raw `play.db` is renamed instead of deleted.
 ///
 /// Android passes the copy embedded in the APK; desktop shells pass the
 /// container embedded in their own binary.
@@ -161,41 +162,62 @@ pub fn seed_compressed_store_from(embedded: &[u8]) -> Result<(), String> {
     let needs_install = !container.is_file() || installed != embedded_hash;
 
     if needs_install {
-        let temp = container.with_extension("omz.tmp");
-        {
-            let mut file = std::fs::File::create(&temp)
-                .map_err(|err| format!("tulis container {}: {err}", temp.display()))?;
-            file.write_all(embedded)
-                .map_err(|err| format!("tulis container {}: {err}", temp.display()))?;
-            file.sync_all()
-                .map_err(|err| format!("sync container {}: {err}", temp.display()))?;
-        }
-        // Carry downloads over from the previous container before replacing it.
-        if container.is_file() {
-            let carried = (|| -> Result<Vec<OfflineRow>, String> {
-                let old = crate::db_vfs::open_container_with_flags(
-                    &container,
-                    rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
-                )?;
-                read_offline_rows(&old)
-            })();
-            match carried {
-                Ok(rows) if !rows.is_empty() => {
-                    let new = crate::db_vfs::open_container_with_flags(
-                        &temp,
-                        rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE,
-                    )?;
-                    write_offline_rows(&new, &rows)?;
+        let merged = if container.is_file() {
+            match merge_bundled_catalog(&container, embedded) {
+                Ok(added) => {
+                    if added > 0 {
+                        eprintln!("[omnitoon] katalog: {added} baris baru ditambahkan dari bundel");
+                    }
+                    true
                 }
-                Ok(_) => {}
                 Err(err) => {
-                    let _ = std::fs::remove_file(&temp);
-                    return Err(format!("baca unduhan offline dari container lama: {err}"));
+                    eprintln!(
+                        "[omnitoon] katalog: merge gagal ({err}); memasang bundel sebagai gantinya"
+                    );
+                    false
                 }
             }
+        } else {
+            false
+        };
+
+        if !merged {
+            let temp = container.with_extension("omz.tmp");
+            {
+                let mut file = std::fs::File::create(&temp)
+                    .map_err(|err| format!("tulis container {}: {err}", temp.display()))?;
+                file.write_all(embedded)
+                    .map_err(|err| format!("tulis container {}: {err}", temp.display()))?;
+                file.sync_all()
+                    .map_err(|err| format!("sync container {}: {err}", temp.display()))?;
+            }
+            // Carry downloads over from the previous container before replacing it.
+            if container.is_file() {
+                let carried = (|| -> Result<Vec<OfflineRow>, String> {
+                    let old = crate::db_vfs::open_container_with_flags(
+                        &container,
+                        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+                    )?;
+                    read_offline_rows(&old)
+                })();
+                match carried {
+                    Ok(rows) if !rows.is_empty() => {
+                        let new = crate::db_vfs::open_container_with_flags(
+                            &temp,
+                            rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE,
+                        )?;
+                        write_offline_rows(&new, &rows)?;
+                    }
+                    Ok(_) => {}
+                    Err(err) => {
+                        let _ = std::fs::remove_file(&temp);
+                        return Err(format!("baca unduhan offline dari container lama: {err}"));
+                    }
+                }
+            }
+            std::fs::rename(&temp, &container)
+                .map_err(|err| format!("pasang container {}: {err}", container.display()))?;
         }
-        std::fs::rename(&temp, &container)
-            .map_err(|err| format!("pasang container {}: {err}", container.display()))?;
         std::fs::write(&stamp, format!("{embedded_hash}\n"))
             .map_err(|err| format!("tulis penanda container {}: {err}", stamp.display()))?;
     }
@@ -218,6 +240,104 @@ pub fn seed_compressed_store_from(embedded: &[u8]) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+const MERGE_TABLES: &[&str] = &[
+    "web_manga_detail",
+    "web_chapter_pages",
+    "web_home_cache",
+    "web_genre_counts",
+    "web_manga_genres",
+    "web_catalog_index",
+    "catalog_sync_state",
+    "offline_downloads",
+];
+
+fn sidecar_path(container: &Path, suffix: &str) -> PathBuf {
+    let mut name = container.as_os_str().to_os_string();
+    name.push(suffix);
+    PathBuf::from(name)
+}
+
+fn quote_identifier(name: &str) -> String {
+    format!("\"{}\"", name.replace('"', "\"\""))
+}
+
+fn table_columns(conn: &Connection, schema: &str, table: &str) -> rusqlite::Result<Vec<String>> {
+    let mut stmt = conn.prepare(&format!("PRAGMA {schema}.table_info({table})"))?;
+    let columns = stmt
+        .query_map([], |row| row.get(1))?
+        .collect::<rusqlite::Result<Vec<String>>>()?;
+    Ok(columns)
+}
+
+/// Add rows from the bundled catalog that are missing locally. Rows that
+/// already exist in the local container win, because the running app may have
+/// fetched fresher data than the bundle shipped with an update.
+fn merge_bundled_catalog(container: &Path, embedded: &[u8]) -> Result<usize, String> {
+    let bundle_container = sidecar_path(container, ".merge.omz");
+    let bundle_raw = sidecar_path(container, ".merge.db");
+    let result = (|| -> Result<usize, String> {
+        std::fs::write(&bundle_container, embedded)
+            .map_err(|err| format!("tulis bundel {}: {err}", bundle_container.display()))?;
+        crate::db_vfs::unpack(&bundle_container, &bundle_raw)?;
+
+        let conn = crate::db_vfs::open_container_with_flags(
+            container,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE,
+        )?;
+        ensure_catalog_schema(&conn).map_err(|err| format!("siapkan skema katalog: {err}"))?;
+        let bundle_path = bundle_raw.to_string_lossy().into_owned();
+        conn.execute("ATTACH DATABASE ?1 AS bundled", params![bundle_path])
+            .map_err(|err| format!("lampirkan bundel {}: {err}", bundle_raw.display()))?;
+
+        let merged = (|| -> Result<usize, String> {
+            let tx = conn
+                .unchecked_transaction()
+                .map_err(|err| format!("mulai merge katalog: {err}"))?;
+            let mut added = 0usize;
+            for table in MERGE_TABLES {
+                let main_columns = table_columns(&tx, "main", table)
+                    .map_err(|err| format!("kolom lokal {table}: {err}"))?;
+                if main_columns.is_empty() {
+                    continue;
+                }
+                let bundled_columns = table_columns(&tx, "bundled", table)
+                    .map_err(|err| format!("kolom bundel {table}: {err}"))?;
+                if bundled_columns.is_empty() {
+                    continue;
+                }
+                let columns: Vec<String> = main_columns
+                    .iter()
+                    .filter(|column| bundled_columns.contains(column))
+                    .map(|column| quote_identifier(column))
+                    .collect();
+                if columns.is_empty() {
+                    continue;
+                }
+                let table_ident = quote_identifier(table);
+                let column_list = columns.join(", ");
+                let sql = format!(
+                    "INSERT OR IGNORE INTO main.{table_ident} ({column_list}) \
+                     SELECT {column_list} FROM bundled.{table_ident}"
+                );
+                let changed = tx
+                    .execute(&sql, [])
+                    .map_err(|err| format!("merge tabel {table}: {err}"))?;
+                added += changed;
+            }
+            tx.commit()
+                .map_err(|err| format!("selesai merge katalog: {err}"))?;
+            Ok(added)
+        })();
+
+        let _ = conn.execute_batch("DETACH DATABASE bundled");
+        merged
+    })();
+
+    let _ = std::fs::remove_file(&bundle_container);
+    let _ = std::fs::remove_file(&bundle_raw);
+    result
 }
 
 /// Android catalog entry point: the container is compiled into the APK.
@@ -476,6 +596,11 @@ fn ensure_column(
 /// Buka database di `path` dan pastikan seluruh skema katalog tersedia.
 pub fn init_at(path: &Path) -> rusqlite::Result<Connection> {
     let conn = open_at(path)?;
+    ensure_catalog_schema(&conn)?;
+    Ok(conn)
+}
+
+fn ensure_catalog_schema(conn: &Connection) -> rusqlite::Result<()> {
     conn.execute_batch(
         r#"
         CREATE TABLE IF NOT EXISTS web_manga_detail (
@@ -528,13 +653,13 @@ pub fn init_at(path: &Path) -> rusqlite::Result<Connection> {
         "#,
     )?;
     ensure_column(
-        &conn,
+        conn,
         "web_manga_detail",
         "source",
         "ALTER TABLE web_manga_detail ADD COLUMN source TEXT DEFAULT 'komiku'",
     )?;
     ensure_column(
-        &conn,
+        conn,
         "web_manga_detail",
         "external_url",
         "ALTER TABLE web_manga_detail ADD COLUMN external_url TEXT DEFAULT ''",
@@ -547,8 +672,8 @@ pub fn init_at(path: &Path) -> rusqlite::Result<Connection> {
             ON catalog_sync_state(source, status);
         "#,
     )?;
-    ensure_catalog_indexes(&conn)?;
-    Ok(conn)
+    ensure_catalog_indexes(conn)?;
+    Ok(())
 }
 
 pub fn init() -> rusqlite::Result<()> {
@@ -1639,6 +1764,101 @@ mod tests {
             .unwrap();
         assert_eq!(slug, "slug-uji");
         assert_eq!(count, 3);
+    }
+
+    #[test]
+    fn merge_keeps_local_rows_and_adds_missing_ones() {
+        let dir = temp_dir("merge-catalog");
+        let local_raw = dir.join("local.db");
+        let bundled_raw = dir.join("bundled.db");
+        let local_container = dir.join("play.db.omz");
+        let bundled_container = dir.join("bundled.omz");
+
+        let local = init_at(&local_raw).unwrap();
+        local
+            .execute(
+                "INSERT INTO web_manga_detail
+                    (slug, title, cover, desc, genres, chapters, metadata)
+                 VALUES ('lokal', 'Judul Lokal', '', '', '[]', '{}', '{}')",
+                [],
+            )
+            .unwrap();
+        local
+            .execute(
+                "INSERT INTO offline_downloads
+                    (chapter_url, manga_slug, manga_title, chapter_title, cover, page_count, dir, created_at)
+                 VALUES ('vfs://lokal', 'lokal', 'Judul Lokal', 'Chapter 1', '', 1, '/tmp/lokal', '2026-12-14T00:00:00.000Z')",
+                [],
+            )
+            .unwrap();
+        drop(local);
+
+        let bundled = init_at(&bundled_raw).unwrap();
+        bundled
+            .execute(
+                "INSERT INTO web_manga_detail
+                    (slug, title, cover, desc, genres, chapters, metadata)
+                 VALUES ('lokal', 'Judul Bundel', '', '', '[]', '{}', '{}')",
+                [],
+            )
+            .unwrap();
+        bundled
+            .execute(
+                "INSERT INTO web_manga_detail
+                    (slug, title, cover, desc, genres, chapters, metadata)
+                 VALUES ('bundel', 'Judul Baru', '', '', '[]', '{}', '{}')",
+                [],
+            )
+            .unwrap();
+        bundled
+            .execute(
+                "INSERT INTO web_chapter_pages (chapter_url, title, pages)
+                 VALUES ('https://contoh/bundel/1', 'Chapter 1', '[]')",
+                [],
+            )
+            .unwrap();
+        drop(bundled);
+
+        let options = crate::db_vfs::PackOptions {
+            chunk_size: 64 * 1024,
+            level: 3,
+            verify: true,
+            verbose: false,
+        };
+        crate::db_vfs::pack(&local_raw, &local_container, &options).unwrap();
+        crate::db_vfs::pack(&bundled_raw, &bundled_container, &options).unwrap();
+        let embedded = std::fs::read(&bundled_container).unwrap();
+
+        let added = merge_bundled_catalog(&local_container, &embedded).unwrap();
+        assert!(added >= 2, "baris baru yang ditambahkan: {added}");
+
+        let conn = crate::db_vfs::open_container_with_flags(
+            &local_container,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )
+        .unwrap();
+        let local_title: String = conn
+            .query_row(
+                "SELECT title FROM web_manga_detail WHERE slug='lokal'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(local_title, "Judul Lokal");
+        let bundled_title: String = conn
+            .query_row(
+                "SELECT title FROM web_manga_detail WHERE slug='bundel'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(bundled_title, "Judul Baru");
+        let downloads: i64 = conn
+            .query_row("SELECT COUNT(*) FROM offline_downloads", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(downloads, 1);
     }
 
     #[test]

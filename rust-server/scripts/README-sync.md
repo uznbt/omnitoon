@@ -112,5 +112,7 @@ git commit -m "Perbarui katalog"
 
 Container memakai chunk zstd 512 KiB dan dibuka lewat VFS `omnitoon`, jadi
 tidak perlu ekstrak database mentah. Di Android, container disalin ke folder
-data saat pertama dijalankan; saat APK diperbarui, katalog baru dipasang dan
-baris `offline_downloads` lama ikut dipindahkan.
+data saat pertama dijalankan. Saat APK diperbarui, baris katalog yang belum
+ada di database lokal ditambahkan dari bundel; baris yang sudah ada dibiarkan
+agar data lokal yang lebih baru tidak tertimpa. Baris `offline_downloads` juga
+tetap dipertahankan.
