@@ -228,6 +228,11 @@ fn start_core(app: &tauri::App) -> Result<u16, String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    if let Err(err) = omnitoon::root_guard::relaunch_without_root() {
+        eprintln!("[OMNITOON] {err}");
+        std::process::exit(1);
+    }
+
     // Headless hook used by CI and by users who want to pre-seed the catalog
     // before launching the GUI for the first time.
     #[cfg(not(target_os = "android"))]

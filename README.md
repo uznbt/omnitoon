@@ -131,6 +131,12 @@ chmod +x Omnitoon_1.0.6_amd64.AppImage
 ./Omnitoon_1.0.6_amd64.AppImage
 ```
 
+> [!NOTE]
+> Jangan jalankan Omnitoon dengan `sudo`. Kalau aplikasi atau `run.sh`
+> terlanjur dijalankan lewat `sudo`, Omnitoon akan mengalihkan dirinya ke user
+> asal tanpa sudo. Root murni tanpa user asal akan ditolak supaya data tidak
+> tertulis ke folder `/root`.
+
 ## Memasang di Android
 
 1. Unduh `Omnitoon-universal.apk` dari halaman rilis.

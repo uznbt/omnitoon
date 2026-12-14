@@ -10,6 +10,7 @@ pub mod install_channel;
 pub mod komiku;
 pub mod models;
 pub mod pdf;
+pub mod root_guard;
 pub mod state;
 pub mod update;
 pub mod util;
@@ -2981,6 +2982,7 @@ fn env_path(keys: &[&str]) -> Option<PathBuf> {
 /// Initialise the core: apply path overrides, create the data directories, and
 /// open the SQLite schema. Safe to call once per process.
 pub fn init(config: CoreConfig) -> Result<(), String> {
+    root_guard::relaunch_without_root()?;
     if let Some(base) = config.base_dir {
         util::set_base_dir(base)?;
     }
