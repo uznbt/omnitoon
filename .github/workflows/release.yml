@@ -755,6 +755,9 @@ jobs:
             lokal.
           - Callback pengamat chapter di Reader tidak lagi menulis URL setelah
             pembaca keluar dari halaman baca.
+          - Pengaturan > Penyimpanan menampilkan ukuran dan jumlah gambar di
+            cache baca, lengkap dengan tombol bersihkan. Hanya cache streaming
+            yang dihapus; chapter unduhan offline tetap utuh.
 
           Perbaikan:
           - Notifikasi desktop di Linux memakai ikon Omnitoon, bukan ikon
@@ -765,6 +768,9 @@ jobs:
             memalsukan Host lokal.
           - Pemeriksaan pembaruan memakai verifikasi TLS normal dan menolak
             APK tanpa checksum SHA-256 dari GitHub.
+          - Gambar chapter yang sudah pernah dibuka tidak lagi dihapus setelah
+            7 hari. Salinan lama tetap dipakai saat offline, batas cache naik
+            ke 512 MB, dan gambar yang paling jarang dibaca dibuang lebih dulu.
 
           Periksa SHA256SUMS.txt untuk checksum semua berkas.
           EOF
