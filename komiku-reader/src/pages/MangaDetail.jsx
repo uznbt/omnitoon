@@ -28,6 +28,14 @@ const chapterKey = (url) => {
   return clean.split('/').filter(Boolean).pop()?.toLowerCase() || '';
 };
 
+// Two manga can both have a `chapter-1`, so a bare chapter number is not a
+// safe identity for the offline checkmark. Compare the whole chapter URL
+// (minus query/hash and trailing slash) instead.
+const chapterUrlKey = (url) => {
+  const clean = String(url || '').split(/[?#]/)[0].replace(/\/+$/, '');
+  return clean.toLowerCase();
+};
+
 function ChapterLink({ manga, slug, chapter, className, children, onSelect, selected }) {
   if (!chapter) return null;
   if (typeof onSelect === 'function') {
@@ -126,7 +134,7 @@ export default function MangaDetail() {
       .then((data) => {
         if (cancelled || !data) return;
         setSavedChapterKeys(new Set(
-          (data.downloads || []).map((item) => chapterKey(item.chapter_url)),
+          (data.downloads || []).map((item) => chapterUrlKey(item.chapter_url)),
         ));
       })
       .catch(() => {});
@@ -467,11 +475,11 @@ export default function MangaDetail() {
   const downloadedChapterKeys = new Set(offlineDownloads ? savedChapterKeys : []);
   if (offlineDownloads) {
     downloadQueue.items.forEach((item) => {
-      if (item.status === 'done') downloadedChapterKeys.add(chapterKey(item.url));
+      if (item.status === 'done') downloadedChapterKeys.add(chapterUrlKey(item.url));
     });
   }
   const downloadedCount = chapters.filter(
-    (chapter) => downloadedChapterKeys.has(chapterKey(chapter.url)),
+    (chapter) => downloadedChapterKeys.has(chapterUrlKey(chapter.url)),
   ).length;
 
   const toggleSelectMode = () => {
@@ -976,7 +984,7 @@ export default function MangaDetail() {
                       ) : (
                         <span className="chapter-read">Baca</span>
                       )}
-                      {downloadedChapterKeys.has(chapterKey(ch.url)) && (
+                      {downloadedChapterKeys.has(chapterUrlKey(ch.url)) && (
                         <span
                           className="chapter-saved"
                           role="img"
