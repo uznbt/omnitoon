@@ -925,7 +925,7 @@ async fn fetch_and_merge(slug: &str) -> Option<MangaDetail> {
         }
     }
 
-    crate::models::metadata_with_extra(&mut fresh);
+    crate::freshness::stamp_fetched(&mut fresh, crate::freshness::now());
     let _ = db::write_detail(slug, &fresh);
     Some(fresh)
 }

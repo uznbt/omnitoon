@@ -334,14 +334,19 @@ pub fn metadata_with_extra(detail: &mut MangaDetail) {
             .map(|chapter| chapter.label.clone())
             .unwrap_or_default(),
     );
-    detail.metadata.insert(
-        "_latest_chapter_date".to_string(),
+    let chapter_date = detail
+        .chapters
+        .first()
+        .map(|chapter| chapter.date.clone())
+        .unwrap_or_default();
+    // Sumber seperti CGBUM menaruh tanggal update terakhir di halaman detail,
+    // bukan di daftar chapter. Jangan hapus nilai itu saat chapter tidak punya
+    // tanggal sendiri.
+    if !chapter_date.is_empty() || !detail.metadata.contains_key("_latest_chapter_date") {
         detail
-            .chapters
-            .first()
-            .map(|chapter| chapter.date.clone())
-            .unwrap_or_default(),
-    );
+            .metadata
+            .insert("_latest_chapter_date".to_string(), chapter_date);
+    }
     detail.metadata.insert(
         "_last_updated".to_string(),
         format!(

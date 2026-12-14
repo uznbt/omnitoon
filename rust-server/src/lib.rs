@@ -4,6 +4,7 @@ pub mod db_vfs;
 pub mod dns;
 pub mod external;
 pub mod filters;
+pub mod freshness;
 pub mod image_cache;
 pub mod install_channel;
 pub mod komiku;
@@ -16,6 +17,7 @@ pub mod util;
 use std::collections::{HashMap, HashSet};
 use std::net::SocketAddr;
 use std::path::{Path as FsPath, PathBuf};
+use std::time::Duration;
 
 use ab_glyph::{Font, FontRef, PxScale, ScaleFont};
 use axum::body::Body;
@@ -37,6 +39,7 @@ use tower_http::compression::CompressionLayer;
 use tower_http::cors::{AllowOrigin, CorsLayer};
 use url::Url;
 
+use crate::models::MangaDetail;
 use crate::state::{DownloadProgress, state};
 
 fn ok(value: Value) -> Response {
@@ -309,12 +312,11 @@ async fn api_search(headers: HeaderMap, Query(params): Query<HashMap<String, Str
 /// reached. External sources (Wurmz/CGBUM) have no per-request disk cache
 /// outside `web_manga_detail`, so without this fallback an offline reader
 /// loses the whole chapter list even though the rows are already stored.
-fn cached_manga_response(
-    slug: &str,
+fn detail_response(
+    detail: &MangaDetail,
     filters: &util::UserFilters,
     require_chapters: bool,
 ) -> Option<Response> {
-    let detail = db::read_detail(slug)?;
     if require_chapters && detail.chapters.is_empty() {
         return None;
     }
@@ -329,11 +331,107 @@ fn cached_manga_response(
     Some(ok(value))
 }
 
+fn cached_manga_response(
+    slug: &str,
+    filters: &util::UserFilters,
+    require_chapters: bool,
+) -> Option<Response> {
+    let detail = db::read_detail(slug)?;
+    detail_response(&detail, filters, require_chapters)
+}
+
+/// Setelah detail Wurmz/CGBUM berhasil diambil, simpan ke katalog lokal.
+/// Tanpa ini `_last_updated` tetap waktu sync terakhir dan aturan jeda dinamis
+/// tidak pernah tahu kapan judul itu terakhir dicek.
+fn persist_external_detail(slug: &str, value: &Value) {
+    let Some(detail) = external_detail_from_value(slug, value) else {
+        return;
+    };
+    if let Err(err) = db::write_external_detail(slug, &detail) {
+        eprintln!("[API MANGA] Gagal menyimpan detail {slug}: {err}");
+    }
+}
+
+fn external_detail_from_value(slug: &str, value: &Value) -> Option<MangaDetail> {
+    if !has_chapters(value) {
+        return None;
+    }
+    // Jangan timpa baris katalog yang lengkap dengan detail minimal dari
+    // halaman challenge CGBUM.
+    let complete = value
+        .get("metadata")
+        .and_then(Value::as_object)
+        .is_some_and(|metadata| metadata.contains_key("_chapter_count"));
+    if !complete {
+        return None;
+    }
+    let mut value = value.clone();
+    // Parser external menulis `_chapter_count` sebagai angka, sedangkan
+    // metadata MangaDetail semuanya teks. Samakan dulu sebelum deserialize.
+    if let Some(metadata) = value.get_mut("metadata").and_then(Value::as_object_mut) {
+        for item in metadata.values_mut() {
+            if item.is_string() {
+                continue;
+            }
+            let text = match &*item {
+                Value::Null => String::new(),
+                other => other.to_string(),
+            };
+            *item = Value::String(text);
+        }
+    }
+    let mut detail = serde_json::from_value::<MangaDetail>(value).ok()?;
+    if detail.source.is_empty() {
+        detail.source = if slug.starts_with("wurmz~") {
+            "wurmz".to_string()
+        } else if slug.starts_with("cgbum~") {
+            "cgbum".to_string()
+        } else {
+            String::new()
+        };
+    }
+    if detail.source_label.is_empty() {
+        detail.source_label = match detail.source.as_str() {
+            "wurmz" => "Wurmz".to_string(),
+            "cgbum" => "CGBUM".to_string(),
+            _ => String::new(),
+        };
+    }
+    if detail.external_url.is_empty() {
+        if let Some(url) = detail.metadata.get("_external_url") {
+            detail.external_url = url.clone();
+        }
+    }
+    freshness::stamp_fetched(&mut detail, freshness::now());
+    Some(detail)
+}
+
 fn has_chapters(value: &Value) -> bool {
     value
         .get("chapters")
         .and_then(Value::as_array)
         .is_some_and(|chapters| !chapters.is_empty())
+}
+
+/// Saat baris DB sudah ada, jangan tunggu sumber lebih dari ini. Fallback DB
+/// lebih berguna daripada menahan halaman 15-20 detik ketika offline.
+const DETAIL_FALLBACK_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Jalankan pengambilan detail Wurmz/CGBUM di task sendiri. Kalau request
+/// menyerah setelah 5 detik, task tetap hidup dan menyimpan hasilnya ke DB
+/// supaya klik berikutnya tidak perlu menunggu sumber lagi.
+fn spawn_external_fetch(slug: String) -> tokio::task::JoinHandle<Result<Value, String>> {
+    tokio::spawn(async move {
+        let result = if slug.starts_with("cgbum~") {
+            external::cgbum_detail(&slug).await
+        } else {
+            external::wurmz_detail(&slug).await
+        };
+        if let Ok(value) = &result {
+            persist_external_detail(&slug, value);
+        }
+        result
+    })
 }
 
 async fn api_manga(headers: HeaderMap, Query(params): Query<HashMap<String, String>>) -> Response {
@@ -342,22 +440,60 @@ async fn api_manga(headers: HeaderMap, Query(params): Query<HashMap<String, Stri
         return error(StatusCode::BAD_REQUEST, "Missing query param: slug");
     }
     let filters = util::user_filters(&headers, Some(&params));
+    let db_row = db::read_detail(&slug);
+    let now = freshness::now();
 
-    // A completed series has a final chapter list. Keep serving that list from
-    // the local catalog instead of asking the source again, so offline readers
-    // do not wait for a network timeout on every detail page.
-    if db::read_detail(&slug)
-        .as_ref()
-        .is_some_and(|detail| komiku::is_manga_completed(&detail.metadata))
-    {
-        if let Some(response) = cached_manga_response(&slug, &filters, true) {
-            return response;
+    if let Some(detail) = &db_row {
+        // A completed series has a final chapter list. Keep serving that list
+        // from the local catalog instead of asking the source again, so offline
+        // readers do not wait for a network timeout on every detail page.
+        if komiku::is_manga_completed(&detail.metadata) {
+            if let Some(response) = detail_response(detail, &filters, true) {
+                return response;
+            }
+        } else if !freshness::refresh_due(detail, now) {
+            // Judul ini belum masuk ritme chapter berikutnya. DB sudah cukup.
+            if let Some(response) = detail_response(detail, &filters, true) {
+                return response;
+            }
+        }
+        // Baru gagal beberapa menit lalu: jangan ulangi timeout yang sama.
+        if state::detail_refresh_blocked(&slug) {
+            if let Some(response) = detail_response(detail, &filters, false) {
+                return response;
+            }
         }
     }
+    let has_db_row = db_row.is_some();
 
     if slug.starts_with("wurmz~") {
-        return match external::wurmz_detail(&slug).await {
+        let fetched = if has_db_row {
+            match tokio::time::timeout(DETAIL_FALLBACK_TIMEOUT, spawn_external_fetch(slug.clone()))
+                .await
+            {
+                Ok(Ok(result)) => result,
+                Ok(Err(err)) => Err(format!("task detail: {err}")),
+                Err(_) => {
+                    state::mark_detail_refresh_failed(&slug);
+                    eprintln!("[API MANGA] Wurmz timeout untuk {slug}");
+                    return cached_manga_response(&slug, &filters, false).unwrap_or_else(|| {
+                        error(
+                            StatusCode::GATEWAY_TIMEOUT,
+                            "Waktu habis mengambil detail dari Wurmz",
+                        )
+                    });
+                }
+            }
+        } else {
+            let result = external::wurmz_detail(&slug).await;
+            if let Ok(value) = &result {
+                persist_external_detail(&slug, value);
+            }
+            result
+        };
+        return match fetched {
             Ok(mut value) => {
+                state::clear_detail_refresh_failure(&slug);
                 if !has_chapters(&value) {
                     if let Some(response) = cached_manga_response(&slug, &filters, true) {
                         return response;
@@ -367,6 +503,7 @@ async fn api_manga(headers: HeaderMap, Query(params): Query<HashMap<String, Stri
                 ok(value)
             }
             Err(err) => {
+                state::mark_detail_refresh_failed(&slug);
                 eprintln!("[API MANGA] Wurmz gagal: {err}");
                 cached_manga_response(&slug, &filters, false).unwrap_or_else(|| {
                     error(StatusCode::BAD_GATEWAY, "Gagal mengambil detail dari Wurmz")
@@ -375,8 +512,33 @@ async fn api_manga(headers: HeaderMap, Query(params): Query<HashMap<String, Stri
         };
     }
     if slug.starts_with("cgbum~") {
-        return match external::cgbum_detail(&slug).await {
+        let fetched = if has_db_row {
+            match tokio::time::timeout(DETAIL_FALLBACK_TIMEOUT, spawn_external_fetch(slug.clone()))
+                .await
+            {
+                Ok(Ok(result)) => result,
+                Ok(Err(err)) => Err(format!("task detail: {err}")),
+                Err(_) => {
+                    state::mark_detail_refresh_failed(&slug);
+                    eprintln!("[API MANGA] CGBUM timeout untuk {slug}");
+                    return cached_manga_response(&slug, &filters, false).unwrap_or_else(|| {
+                        error(
+                            StatusCode::GATEWAY_TIMEOUT,
+                            "Waktu habis mengambil detail dari CGBUM",
+                        )
+                    });
+                }
+            }
+        } else {
+            let result = external::cgbum_detail(&slug).await;
+            if let Ok(value) = &result {
+                persist_external_detail(&slug, value);
+            }
+            result
+        };
+        return match fetched {
             Ok(mut value) => {
+                state::clear_detail_refresh_failure(&slug);
                 if !has_chapters(&value) {
                     if let Some(response) = cached_manga_response(&slug, &filters, true) {
                         return response;
@@ -416,6 +578,7 @@ async fn api_manga(headers: HeaderMap, Query(params): Query<HashMap<String, Stri
                 ok(value)
             }
             Err(err) => {
+                state::mark_detail_refresh_failed(&slug);
                 eprintln!("[API MANGA] CGBUM gagal: {err}");
                 cached_manga_response(&slug, &filters, false).unwrap_or_else(|| {
                     error(StatusCode::BAD_GATEWAY, "Gagal mengambil detail dari CGBUM")
@@ -424,12 +587,47 @@ async fn api_manga(headers: HeaderMap, Query(params): Query<HashMap<String, Stri
         };
     }
 
-    match komiku::detail(&slug, &filters).await {
-        Ok(value) => ok(value),
-        Err((status, value)) => error_value(
-            StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR),
-            value,
-        ),
+    let result = if has_db_row {
+        let handle = tokio::spawn({
+            let slug = slug.clone();
+            let filters = filters.clone();
+            async move { komiku::detail(&slug, &filters).await }
+        });
+        match tokio::time::timeout(DETAIL_FALLBACK_TIMEOUT, handle).await {
+            Ok(Ok(result)) => result,
+            Ok(Err(err)) => Err((
+                500,
+                json!({"error": format!("Task detail Komiku gagal: {err}")}),
+            )),
+            Err(_) => {
+                state::mark_detail_refresh_failed(&slug);
+                eprintln!("[API MANGA] Komiku timeout untuk {slug}");
+                return cached_manga_response(&slug, &filters, false).unwrap_or_else(|| {
+                    error(
+                        StatusCode::GATEWAY_TIMEOUT,
+                        "Waktu habis mengambil detail dari Komiku",
+                    )
+                });
+            }
+        }
+    } else {
+        komiku::detail(&slug, &filters).await
+    };
+
+    match result {
+        Ok(value) => {
+            state::clear_detail_refresh_failure(&slug);
+            ok(value)
+        }
+        Err((status, value)) => {
+            if has_db_row && status == 503 {
+                state::mark_detail_refresh_failed(&slug);
+            }
+            error_value(
+                StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR),
+                value,
+            )
+        }
     }
 }
 
@@ -2981,10 +3179,11 @@ pub async fn shutdown_signal() {
 #[cfg(test)]
 mod tests {
     use super::{
-        is_local_request, is_loopback_request, parse_byte_range, safe_dist_path,
-        serve_catchall,
+        external_detail_from_value, freshness, is_local_request, is_loopback_request,
+        parse_byte_range, safe_dist_path, serve_catchall,
     };
     use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+    use serde_json::json;
     use std::net::SocketAddr;
     use std::path::PathBuf;
 
@@ -3075,5 +3274,108 @@ mod tests {
         assert_eq!(parse_byte_range("bytes=0-1,3-4", 1000), None);
         assert_eq!(parse_byte_range("items=0-1", 1000), None);
         assert_eq!(parse_byte_range("bytes=-0", 1000), None);
+    }
+
+    #[test]
+    fn external_detail_value_is_stamped_and_labelled() {
+        let value = json!({
+            "title": "Uji",
+            "cover": "https://wurmz.net/cover.jpg",
+            "desc": "Sinopsis",
+            "genres": ["Action"],
+            "chapters": [
+                {
+                    "num": 2.0,
+                    "url": "https://wurmz.net/detail/manhwa/uji/chapter/2",
+                    "label": "Ch. 2",
+                    "date": "2 hari lalu"
+                },
+                {
+                    "num": 1.0,
+                    "url": "https://wurmz.net/detail/manhwa/uji/chapter/1",
+                    "label": "Ch. 1",
+                    "date": "9 hari lalu"
+                }
+            ],
+            "metadata": {
+                "Tipe:": "Manhwa",
+                "_chapter_count": 2,
+                "_latest_chapter_date": "2 hari lalu"
+            },
+            "source": "wurmz",
+            "sourceLabel": "Wurmz",
+            "externalUrl": "https://wurmz.net/detail/manhwa/uji"
+        });
+
+        let detail =
+            external_detail_from_value("wurmz~manhwa/uji", &value).expect("detail lengkap");
+        assert_eq!(detail.source, "wurmz");
+        assert_eq!(detail.source_label, "Wurmz");
+        assert_eq!(detail.external_url, "https://wurmz.net/detail/manhwa/uji");
+        let checked = detail
+            .metadata
+            .get("_last_updated")
+            .and_then(|raw| raw.parse::<u64>().ok())
+            .expect("waktu cek tersimpan");
+        assert!(checked > 0);
+        assert!(
+            detail
+                .metadata
+                .get("_latest_chapter_at")
+                .and_then(|raw| raw.parse::<u64>().ok())
+                .is_some_and(|latest| latest < checked)
+        );
+        assert!(!freshness::refresh_due(&detail, freshness::now()));
+    }
+
+    #[test]
+    fn cgbum_latest_date_survives_stamping() {
+        let value = json!({
+            "title": "Uji CGBUM",
+            "cover": "",
+            "desc": "",
+            "genres": [],
+            "chapters": [
+                {"num": 18.0, "url": "https://cgbum.com/baca/uji/chapter/18", "label": "Ch. 18", "date": ""}
+            ],
+            "metadata": {
+                "Tipe:": "Manhwa",
+                "_chapter_count": 18,
+                "_source": "cgbum",
+                "_latest_chapter_date": "7 bulan lalu"
+            },
+            "source": "cgbum",
+            "sourceLabel": "CGBUM",
+            "externalUrl": "https://cgbum.com/komik/uji"
+        });
+
+        let detail = external_detail_from_value("cgbum~uji", &value).expect("detail lengkap");
+        assert_eq!(
+            detail
+                .metadata
+                .get("_latest_chapter_date")
+                .map(String::as_str),
+            Some("7 bulan lalu")
+        );
+        assert!(
+            detail
+                .metadata
+                .get("_latest_chapter_at")
+                .and_then(|raw| raw.parse::<u64>().ok())
+                .is_some()
+        );
+        assert!(!freshness::refresh_due(&detail, freshness::now()));
+    }
+
+    #[test]
+    fn incomplete_external_detail_is_not_persisted() {
+        let minimal = json!({
+            "chapters": [{"num": 1.0, "url": "", "label": "Ch. 1", "date": ""}],
+            "metadata": {"Tipe:": "Manhwa", "_source": "cgbum"}
+        });
+        assert!(external_detail_from_value("cgbum~uji", &minimal).is_none());
+
+        let empty = json!({"chapters": [], "metadata": {"_chapter_count": "1"}});
+        assert!(external_detail_from_value("cgbum~uji", &empty).is_none());
     }
 }

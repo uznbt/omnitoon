@@ -702,6 +702,60 @@ pub fn write_detail(slug: &str, detail: &MangaDetail) -> Result<(), String> {
     Ok(())
 }
 
+/// Simpan detail Wurmz/CGBUM yang baru diambil. Berbeda dari [`write_detail`],
+/// kolom `source` dan `external_url` tidak boleh kembali ke nilai default.
+pub fn write_external_detail(slug: &str, detail: &MangaDetail) -> Result<(), String> {
+    let source = detail.source.trim();
+    if source.is_empty() {
+        return Err("source detail kosong".to_string());
+    }
+    let conn = open().map_err(|err| err.to_string())?;
+    write_external_detail_with(&conn, slug, detail, source).map_err(|err| err.to_string())
+}
+
+fn write_external_detail_with(
+    conn: &Connection,
+    slug: &str,
+    detail: &MangaDetail,
+    source: &str,
+) -> rusqlite::Result<()> {
+    let genres = serde_json::to_string(&detail.genres)
+        .map_err(|err| rusqlite::Error::ToSqlConversionFailure(Box::new(err)))?;
+    let chapters = encode_chapters(&detail.chapters);
+    let metadata = serde_json::to_string(&metadata_to_json(&detail.metadata))
+        .map_err(|err| rusqlite::Error::ToSqlConversionFailure(Box::new(err)))?;
+    conn.execute(
+        r#"
+        INSERT INTO web_manga_detail
+            (slug, title, cover, desc, genres, chapters, metadata, cached_at, source, external_url)
+        VALUES
+            (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, ?, ?)
+        ON CONFLICT(slug) DO UPDATE SET
+            title = excluded.title,
+            cover = excluded.cover,
+            desc = excluded.desc,
+            genres = excluded.genres,
+            chapters = excluded.chapters,
+            metadata = excluded.metadata,
+            cached_at = CURRENT_TIMESTAMP,
+            source = excluded.source,
+            external_url = excluded.external_url
+        "#,
+        params![
+            slug,
+            detail.title,
+            detail.cover,
+            detail.desc,
+            genres,
+            chapters,
+            metadata,
+            source,
+            detail.external_url
+        ],
+    )?;
+    Ok(())
+}
+
 /// Tulis satu baris hasil sync Wurmz/CGBUM. Daftar chapter memakai format
 /// ringkas yang sama dengan [`write_detail`].
 pub fn upsert_sync_detail(
@@ -1585,6 +1639,55 @@ mod tests {
             .unwrap();
         assert_eq!(slug, "slug-uji");
         assert_eq!(count, 3);
+    }
+
+    #[test]
+    fn external_detail_keeps_source_and_external_url() {
+        let dir = temp_dir("external-detail");
+        let path = dir.join("play.db");
+        let conn = init_at(&path).unwrap();
+        let slug = "wurmz~manhwa/uji";
+        conn.execute(
+            "INSERT INTO web_manga_detail
+                (slug, title, cover, desc, genres, chapters, metadata, source, external_url)
+             VALUES (?, 'Lama', '', '', '[]', '{}', '{}', 'wurmz', 'https://wurmz.net/detail/manhwa/uji')",
+            params![slug],
+        )
+        .unwrap();
+        let detail = MangaDetail {
+            title: "Baru".to_string(),
+            cover: "https://wurmz.net/cover.jpg".to_string(),
+            desc: "Sinopsis".to_string(),
+            genres: vec!["Action".to_string()],
+            chapters: vec![Chapter {
+                num: 2.0,
+                url: "https://wurmz.net/detail/manhwa/uji/chapter/2".to_string(),
+                label: "Ch. 2".to_string(),
+                date: "2 hari lalu".to_string(),
+            }],
+            metadata: BTreeMap::from([
+                ("Tipe:".to_string(), "Manhwa".to_string()),
+                ("_chapter_interval_days".to_string(), "7.00".to_string()),
+            ]),
+            source: "wurmz".to_string(),
+            source_label: "Wurmz".to_string(),
+            external_url: "https://wurmz.net/detail/manhwa/uji".to_string(),
+            ..Default::default()
+        };
+
+        write_external_detail_with(&conn, slug, &detail, "wurmz").unwrap();
+
+        let (title, source, external, chapters): (String, String, String, String) = conn
+            .query_row(
+                "SELECT title, source, external_url, chapters FROM web_manga_detail WHERE slug=?",
+                params![slug],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            )
+            .unwrap();
+        assert_eq!(title, "Baru");
+        assert_eq!(source, "wurmz");
+        assert_eq!(external, detail.external_url);
+        assert_eq!(decode_chapters(&chapters).len(), 1);
     }
 
     #[test]

@@ -408,7 +408,7 @@ pub async fn wurmz_detail(slug: &str) -> Result<Value, String> {
         "Author:": author,
         "Genre:": genres.join(", "),
         "_source": "wurmz",
-        "_chapter_count": chapters.len(),
+        "_chapter_count": chapters.len().to_string(),
         "_latest_chapter": chapters.first().and_then(|chapter| chapter.get("label")).and_then(Value::as_str).unwrap_or(""),
         "_latest_chapter_date": chapters.first().and_then(|chapter| chapter.get("date")).and_then(Value::as_str).unwrap_or(""),
     });
@@ -1080,6 +1080,20 @@ pub async fn cgbum_detail(slug: &str) -> Result<Value, String> {
         }
     }
 
+    let latest_chapter_date = document
+        .select(&selector(".chapter-last-info"))
+        .next()
+        .map(text_of)
+        .map(|text| {
+            text.rsplit_once('(')
+                .and_then(|(_, rest)| {
+                    rest.split_once(')')
+                        .map(|(inner, _)| inner.trim().to_string())
+                })
+                .filter(|inner| !inner.is_empty())
+                .unwrap_or(text)
+        })
+        .unwrap_or_default();
     let metadata = json!({
         "Tipe:": item_type,
         "Status:": status,
@@ -1087,8 +1101,9 @@ pub async fn cgbum_detail(slug: &str) -> Result<Value, String> {
         "Genre:": genres.join(", "),
         "Rating:": if is_adult { "18+" } else { "" },
         "_source": "cgbum",
-        "_chapter_count": series.get("numberOfEpisodes").and_then(Value::as_u64).map(|value| value as usize).unwrap_or(chapters.len()),
+        "_chapter_count": series.get("numberOfEpisodes").and_then(Value::as_u64).map(|value| value as usize).unwrap_or(chapters.len()).to_string(),
         "_latest_chapter": chapters.first().and_then(|chapter| chapter.get("label")).and_then(Value::as_str).unwrap_or(""),
+        "_latest_chapter_date": latest_chapter_date,
     });
     let value = json!({
         "title": title,

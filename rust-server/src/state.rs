@@ -49,6 +49,8 @@ pub struct AppState {
     pub request_windows: Mutex<HashMap<String, Vec<Instant>>>,
     pub inflight_details: Mutex<HashMap<String, Arc<InflightDetail>>>,
     pub detail_refreshing: Mutex<HashSet<String>>,
+    /// Slug yang baru gagal diambil dan tidak boleh dicoba lagi sebentar.
+    pub detail_retry_after: Mutex<HashMap<String, Instant>>,
     pub wurmz_details: Mutex<HashMap<String, (Instant, Value)>>,
     pub wurmz_chapters: Mutex<HashMap<String, (Instant, Value)>>,
     pub cgbum_details: Mutex<HashMap<String, (Instant, Value)>>,
@@ -98,6 +100,7 @@ pub fn state() -> &'static AppState {
         request_windows: Mutex::new(HashMap::new()),
         inflight_details: Mutex::new(HashMap::new()),
         detail_refreshing: Mutex::new(HashSet::new()),
+        detail_retry_after: Mutex::new(HashMap::new()),
         wurmz_details: Mutex::new(HashMap::new()),
         wurmz_chapters: Mutex::new(HashMap::new()),
         cgbum_details: Mutex::new(HashMap::new()),
@@ -122,6 +125,36 @@ pub fn count_request(slug: &str) -> usize {
         windows.retain(|_, stamps| stamps.last().map(|s| *s >= cutoff).unwrap_or(false));
     }
     len
+}
+
+const DETAIL_RETRY_BACKOFF: std::time::Duration = std::time::Duration::from_secs(300);
+
+/// Setelah gagal mengambil detail, jangan ulangi tiap klik. Saat offline,
+/// klik berikutnya langsung memakai baris DB sampai backoff habis.
+pub fn detail_refresh_blocked(slug: &str) -> bool {
+    let now = Instant::now();
+    let mut retries = state().detail_retry_after.lock().unwrap();
+    match retries.get(slug) {
+        Some(until) if *until > now => true,
+        Some(_) => {
+            retries.remove(slug);
+            false
+        }
+        None => false,
+    }
+}
+
+pub fn mark_detail_refresh_failed(slug: &str) {
+    let now = Instant::now();
+    let mut retries = state().detail_retry_after.lock().unwrap();
+    retries.insert(slug.to_string(), now + DETAIL_RETRY_BACKOFF);
+    if retries.len() > 2000 {
+        retries.retain(|_, until| *until > now);
+    }
+}
+
+pub fn clear_detail_refresh_failure(slug: &str) {
+    state().detail_retry_after.lock().unwrap().remove(slug);
 }
 
 pub fn cache_get(
