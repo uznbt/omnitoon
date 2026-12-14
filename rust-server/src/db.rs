@@ -1004,8 +1004,13 @@ pub fn query_pustaka(
         .trim_start_matches("genre/")
         .trim()
         .to_ascii_lowercase();
-    let virtual_genre = !genre.is_empty() && is_virtual_genre(&genre_slug);
-    let indexed_genre = !genre.is_empty()
+    // `populer-update` is the Pustaka default shelf, not a real genre. It maps
+    // to the newest rows in the catalog.
+    let all_genres = genre_slug.is_empty() || genre_slug == "populer-update";
+    let status_end = matches!(genre_slug.as_str(), "statusmanga/end" | "tamat" | "end");
+    let full_color = matches!(genre_slug.as_str(), "other/berwarna" | "berwarna");
+    let virtual_genre = !all_genres && is_virtual_genre(&genre_slug);
+    let indexed_genre = !all_genres
         && !virtual_genre
         && table_exists(&conn, "web_manga_genres");
 
@@ -1036,8 +1041,23 @@ pub fn query_pustaka(
         );
         let mut clauses: Vec<String> = Vec::new();
 
-        if !genre.is_empty() {
-            if virtual_genre {
+        if !all_genres {
+            if status_end {
+                clauses.push(
+                    "(LOWER(COALESCE(json_extract(metadata, '$.Status:'), json_extract(metadata, '$.Status'), '')) LIKE '%tamat%' \
+                     OR LOWER(COALESCE(json_extract(metadata, '$.Status:'), json_extract(metadata, '$.Status'), '')) LIKE '%end%' \
+                     OR LOWER(COALESCE(json_extract(metadata, '$.Status:'), json_extract(metadata, '$.Status'), '')) LIKE '%completed%' \
+                     OR LOWER(COALESCE(json_extract(metadata, '$.Status:'), json_extract(metadata, '$.Status'), '')) LIKE '%selesai%')"
+                        .to_string(),
+                );
+            } else if full_color {
+                clauses.push(
+                    "(LOWER(genres) LIKE '%berwarna%' \
+                     OR LOWER(genres) LIKE '%full color%' \
+                     OR LOWER(genres) LIKE '%full colour%')"
+                        .to_string(),
+                );
+            } else if virtual_genre {
                 clauses.push("0".to_string());
             } else {
                 clauses.push(
@@ -1073,6 +1093,88 @@ pub fn query_pustaka(
         .map_err(|err| err.to_string())?;
     rows.collect::<rusqlite::Result<Vec<_>>>()
         .map_err(|err| err.to_string())
+}
+
+/// Search the local catalog. `instr` is used instead of `LIKE` so `%` and `_`
+/// in a title are matched literally, and the CASE keeps exact/prefix matches
+/// above titles that only contain the term.
+pub fn search(query: &str, limit: i64, offset: i64) -> Result<Vec<PustakaRow>, String> {
+    let needle = query.trim().to_lowercase();
+    if needle.is_empty() {
+        return Ok(Vec::new());
+    }
+    let prefix = format!("{needle}%");
+    let contains = format!("%{needle}%");
+    let conn = open().map_err(|err| err.to_string())?;
+    let sql = format!(
+        "SELECT slug, title, cover, desc, genres, chapters, metadata \
+         FROM web_manga_detail \
+         WHERE instr(lower(title), ?1) > 0 \
+            OR instr(lower(slug), ?1) > 0 \
+            OR instr(lower(COALESCE(json_extract(metadata, '$.Judul Alternatif:'), '')), ?1) > 0 \
+         ORDER BY CASE \
+            WHEN lower(title) = ?1 THEN 0 \
+            WHEN lower(title) LIKE ?2 THEN 1 \
+            WHEN lower(title) LIKE ?3 THEN 2 \
+            ELSE 3 END, \
+            {LATEST_DATE_EXPR} DESC, slug DESC \
+         LIMIT ?4 OFFSET ?5"
+    );
+    let mut stmt = conn.prepare(&sql).map_err(|err| err.to_string())?;
+    let rows = stmt
+        .query_map(
+            params![needle, prefix, contains, limit, offset],
+            pustaka_row,
+        )
+        .map_err(|err| err.to_string())?;
+    rows.collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(|err| err.to_string())
+}
+
+/// Count genres from the catalog index so `/api/genres` never needs the live
+/// taxonomy endpoint. Older containers without the index fall back to scanning
+/// the `genres` column.
+pub fn catalog_genre_counts() -> HashMap<String, i64> {
+    let Ok(conn) = open() else {
+        return HashMap::new();
+    };
+    let mut counts: HashMap<String, i64> = HashMap::new();
+    if table_exists(&conn, "web_manga_genres") {
+        if let Ok(mut stmt) = conn.prepare(
+            "SELECT key, COUNT(*) FROM web_manga_genres WHERE trim(key) <> '' GROUP BY key",
+        ) {
+            if let Ok(rows) = stmt.query_map([], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
+            }) {
+                for (raw, count) in rows.flatten() {
+                    let key = util::normalize_genre_key(&raw);
+                    if !key.is_empty() {
+                        *counts.entry(key).or_insert(0) += count;
+                    }
+                }
+            }
+        }
+    }
+    if !counts.is_empty() {
+        return counts;
+    }
+    let Ok(mut stmt) = conn.prepare("SELECT genres FROM web_manga_detail") else {
+        return counts;
+    };
+    let Ok(rows) = stmt.query_map([], |row| row.get::<_, String>(0)) else {
+        return counts;
+    };
+    for raw in rows.flatten() {
+        if let Ok(genres) = serde_json::from_str::<Vec<String>>(&raw) {
+            for genre in genres {
+                let key = util::normalize_genre_key(genre.trim());
+                if !key.is_empty() {
+                    *counts.entry(key).or_insert(0) += 1;
+                }
+            }
+        }
+    }
+    counts
 }
 
 /// Lightweight row for genre rails. The chapter list is the largest column in

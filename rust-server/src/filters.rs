@@ -430,6 +430,20 @@ fn db_genre_items(db_genres: &[String]) -> Vec<Value> {
 }
 
 pub fn genre_index_items(existing_items: &[Value], sources: &GenreSources) -> Vec<Value> {
+    build_genre_index(existing_items, sources, true)
+}
+
+/// Same index, but without warming external genre caches. Used by pages that
+/// must stay entirely on the local catalog.
+pub fn genre_index_items_local(existing_items: &[Value], sources: &GenreSources) -> Vec<Value> {
+    build_genre_index(existing_items, sources, false)
+}
+
+fn build_genre_index(
+    existing_items: &[Value],
+    sources: &GenreSources,
+    warm_external: bool,
+) -> Vec<Value> {
     let mut existing_by_key: HashMap<String, Value> = HashMap::new();
     for item in existing_items {
         let slug = item
@@ -531,7 +545,7 @@ pub fn genre_index_items(existing_items: &[Value], sources: &GenreSources) -> Ve
     }
 
     let result = dedupe_genre_items(&ordered);
-    if !external_names.is_empty() {
+    if warm_external && !external_names.is_empty() {
         crate::external::warm_external_genre_cache(external_names, 24);
     }
     result

@@ -129,8 +129,19 @@ async fn api_home(headers: HeaderMap, Query(params): Query<HashMap<String, Strin
 }
 
 async fn api_genres() -> Response {
-    let sources = filters::genre_sources().await;
-    let items = filters::genre_index_items(&[], &sources);
+    // The genre list is part of the catalog browser. Read it from the local
+    // index instead of refreshing the upstream taxonomy in the background.
+    let mut counts = db::catalog_genre_counts();
+    if counts.is_empty() {
+        if let Some((saved, _)) = db::read_genre_counts() {
+            counts = saved;
+        }
+    }
+    let sources = filters::GenreSources {
+        counts,
+        db_genres: db::all_db_genres(),
+    };
+    let items = filters::genre_index_items_local(&[], &sources);
     let mut genres_data = Vec::new();
     let mut seen = HashSet::new();
     let mut seen_names = HashSet::new();
@@ -222,53 +233,6 @@ fn pustaka_value(row: db::PustakaRow, tipe: &str) -> Value {
     })
 }
 
-async fn external_only_genre_results(genre_name: &str, limit: usize) -> Vec<Value> {
-    let key = util::normalize_genre_key(genre_name);
-    let is_sensitive = util::is_sensitive_genre(&key);
-    let mut items = external::get_external_genre_items(genre_name, limit).await;
-    if items.is_empty() {
-        let (wurmz, cgbum) = tokio::join!(
-            external::wurmz_genre_items(genre_name, limit),
-            external::cgbum_genre_items(genre_name, limit)
-        );
-        let mut seen = HashSet::new();
-        for item in wurmz.into_iter().chain(cgbum) {
-            if let Some(slug) = item.get("slug").and_then(Value::as_str) {
-                if seen.insert(slug.to_string()) {
-                    items.push(item);
-                }
-            }
-        }
-    }
-    for item in items.iter_mut() {
-        if let Some(object) = item.as_object_mut() {
-            let mut db_genres: Vec<String> = object
-                .get("db_genres")
-                .and_then(Value::as_array)
-                .map(|genres| {
-                    genres
-                        .iter()
-                        .filter_map(Value::as_str)
-                        .map(|genre| genre.trim().to_string())
-                        .filter(|genre| !genre.is_empty())
-                        .collect()
-                })
-                .unwrap_or_default();
-            if !db_genres
-                .iter()
-                .any(|genre| genre.eq_ignore_ascii_case(&key))
-            {
-                db_genres.push(key.clone());
-            }
-            object.insert("db_genres".to_string(), json!(db_genres));
-            if is_sensitive {
-                object.insert("is_adult".to_string(), json!(true));
-            }
-        }
-    }
-    items
-}
-
 async fn api_pustaka(
     headers: HeaderMap,
     Query(params): Query<HashMap<String, String>>,
@@ -303,51 +267,14 @@ async fn api_pustaka(
     let limit = 24i64;
     let offset = (page - 1) * limit;
 
-    if genre.contains("populer-update") {
-        let results = komiku::pustaka_scrape(&tipe, &genre, page).await;
-        let results = filters::filter_manga_list(results, &filters);
-        let mut value = Value::Array(results);
-        translate_all(&mut value);
-        return ok(json!({ "results": value }));
-    }
-
-    let db_results = db::query_pustaka(&tipe, &genre, limit, offset).ok();
-    let db_is_complete = db_results.as_ref().is_some_and(|rows| {
-        // A partial genre page still needs scraping. Tipe-only queries are
-        // served from cache when available, but a fresh install has no rows
-        // yet, so fall back to the live catalog instead of showing nothing.
-        !(!genre.is_empty() && rows.len() < limit as usize)
-            && !(genre.is_empty() && rows.is_empty())
-    });
-    if db_is_complete {
-        let rows = db_results.unwrap_or_default();
-        let mut results: Vec<Value> = rows
-            .into_iter()
-            .map(|row| pustaka_value(row, &tipe))
-            .collect();
-        results = filters::filter_manga_list(results, &filters);
-        let mut value = Value::Array(results);
-        translate_all(&mut value);
-        return ok(json!({ "results": value }));
-    }
-
-    let mut results = komiku::pustaka_scrape(&tipe, &genre, page).await;
-    if results.is_empty() && !genre.is_empty() && page == 1 {
-        if let Some(name) = filters::external_only_genre(&genre) {
-            results = external_only_genre_results(name, limit as usize).await;
-        }
-    }
-    if results.is_empty() {
-        // Genre DB-only (mis. tag CGBUM) tidak selalu punya padanan di
-        // Komiku. Jangan buang hasil database hanya karena halaman pertama
-        // tidak mencapai 24 judul.
-        if let Some(rows) = db_results {
-            results = rows
-                .into_iter()
-                .map(|row| pustaka_value(row, &tipe))
-                .collect();
-        }
-    }
+    let rows = match db::query_pustaka(&tipe, &genre, limit, offset) {
+        Ok(rows) => rows,
+        Err(err) => return error(StatusCode::INTERNAL_SERVER_ERROR, err),
+    };
+    let mut results: Vec<Value> = rows
+        .into_iter()
+        .map(|row| pustaka_value(row, &tipe))
+        .collect();
     results = filters::filter_manga_list(results, &filters);
     let mut value = Value::Array(results);
     translate_all(&mut value);
@@ -361,14 +288,20 @@ async fn api_search(headers: HeaderMap, Query(params): Query<HashMap<String, Str
     }
     let page = parse_page(&params);
     let filters = util::user_filters(&headers, Some(&params));
-    match komiku::search(&query, page, &filters).await {
-        Ok(results) => {
-            let mut value = Value::Array(results);
-            translate_all(&mut value);
-            ok(json!({ "results": value }))
-        }
-        Err(err) => error(StatusCode::INTERNAL_SERVER_ERROR, err),
-    }
+    let limit = 30i64;
+    let offset = (page - 1) * limit;
+    let rows = match db::search(&query, limit, offset) {
+        Ok(rows) => rows,
+        Err(err) => return error(StatusCode::INTERNAL_SERVER_ERROR, err),
+    };
+    let mut results: Vec<Value> = rows
+        .into_iter()
+        .map(|row| pustaka_value(row, ""))
+        .collect();
+    results = filters::filter_manga_list(results, &filters);
+    let mut value = Value::Array(results);
+    translate_all(&mut value);
+    ok(json!({ "results": value }))
 }
 
 /// Serve a manga detail from the catalog when the upstream source cannot be
