@@ -773,12 +773,23 @@ pub fn read_chapter_pages(url: &str) -> Option<(String, Vec<String>)> {
     if pages.is_empty() {
         return None;
     }
+    // Rows written before Komiku retired its old image CDN still point at
+    // `img.komiku.*`, whose DNS no longer resolves. Rewrite on read so every
+    // reader and download path hits the current mirror.
+    let pages: Vec<String> = pages
+        .iter()
+        .map(|page| util::normalize_legacy_image_url(page))
+        .collect();
     Some((title, pages))
 }
 
 pub fn write_chapter_pages(url: &str, title: &str, pages: &[String]) -> Result<(), String> {
     let conn = open().map_err(|err| err.to_string())?;
-    let pages = serde_json::to_string(pages).map_err(|err| err.to_string())?;
+    let pages: Vec<String> = pages
+        .iter()
+        .map(|page| util::normalize_legacy_image_url(page))
+        .collect();
+    let pages = serde_json::to_string(&pages).map_err(|err| err.to_string())?;
     conn.execute(
         "INSERT OR REPLACE INTO web_chapter_pages (chapter_url, title, pages) VALUES (?,?,?)",
         params![url, title, pages],

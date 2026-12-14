@@ -139,6 +139,12 @@ pub async fn read_stale(url: &str) -> Option<CachedImage> {
     decode(tokio::fs::read(cache_path(url)).await.ok()?)
 }
 
+/// Whether the upstream payload is a real image. Rejects HTML challenge pages
+/// so the browser never caches them under a chapter page URL.
+pub fn looks_like_image(content_type: &str, bytes: &[u8]) -> bool {
+    cacheable_mime(content_type, bytes).is_some()
+}
+
 pub async fn write(url: &str, bytes: &[u8], content_type: &str) -> Option<()> {
     let mime = cacheable_mime(content_type, bytes)?;
     let path = cache_path(url);
@@ -225,6 +231,8 @@ mod tests {
     fn rejects_non_image_payload() {
         assert!(decode(b"text/html\n<html></html>".to_vec()).is_none());
         assert!(decode(b"image/jpeg\n".to_vec()).is_none());
+        assert!(!looks_like_image("text/html", b"<html></html>"));
+        assert!(looks_like_image("image/webp", b"RIFF\0\0\0\0WEBPxxxx"));
     }
 
     #[test]

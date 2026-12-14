@@ -42,6 +42,17 @@ fn ok(value: Value) -> Response {
     (StatusCode::OK, Json(value)).into_response()
 }
 
+/// Chapter responses carry page URLs that can change when the source CDN
+/// moves. Keep them out of the Android WebView HTTP cache so an app update
+/// does not keep replaying yesterday's URLs.
+fn ok_no_store(value: Value) -> Response {
+    let mut response = ok(value);
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
+}
+
 fn error(status: StatusCode, message: impl Into<String>) -> Response {
     (status, Json(json!({ "error": message.into() }))).into_response()
 }
@@ -464,7 +475,7 @@ async fn api_chapter(
     if let Some(saved) = db::offline_get(&url) {
         let pages = offline_page_urls(&saved).await;
         if !pages.is_empty() {
-            return ok(json!({
+            return ok_no_store(json!({
                 "title": saved.chapter_title,
                 "pages": pages,
                 "source": "offline",
@@ -485,7 +496,7 @@ async fn api_chapter(
                         object.insert("pages".to_string(), json!(proxify_pages(&pages)));
                     }
                 }
-                ok(value)
+                ok_no_store(value)
             }
             Err(err) => {
                 eprintln!("[API CHAPTER] Wurmz gagal: {err}");
@@ -509,7 +520,7 @@ async fn api_chapter(
                         object.insert("pages".to_string(), json!(proxify_pages(&pages)));
                     }
                 }
-                ok(value)
+                ok_no_store(value)
             }
             Err(err) => {
                 eprintln!("[API CHAPTER] CGBUM gagal: {err}");
@@ -537,7 +548,7 @@ async fn api_chapter(
     }
 
     match komiku::chapter_pages(&url).await {
-        Ok((title, pages)) => ok(json!({
+        Ok((title, pages)) => ok_no_store(json!({
             "title": title,
             "pages": proxify_pages(&pages),
         })),
@@ -1254,55 +1265,105 @@ async fn api_proxy_image(Query(params): Query<HashMap<String, String>>) -> Respo
         return image_response(cached.bytes, &cached.content_type);
     }
 
-    let response = match state()
-        .client
-        .get(&img_url)
-        .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
-        .header("Referer", util::image_referer_for_host(&host))
-        .timeout(std::time::Duration::from_secs(15))
-        .send()
+    match fetch_remote_image(&img_url, &host).await {
+        Ok((bytes, content_type)) => {
+            if !image_cache::looks_like_image(&content_type, &bytes) {
+                return error(
+                    StatusCode::BAD_GATEWAY,
+                    "Upstream bukan gambar yang valid",
+                );
+            }
+            let _ = image_cache::write(&img_url, &bytes, &content_type).await;
+            image_response(bytes, &content_type)
+        }
+        Err(err) => {
+            if let Some(stale) = image_cache::read_stale(&img_url).await {
+                return image_response(stale.bytes, &stale.content_type);
+            }
+            error(StatusCode::BAD_GATEWAY, err)
+        }
+    }
+}
+
+/// Fetch an image from the upstream CDN.
+///
+/// Chapter pages arrive in bursts (a reader can open 40+ images at once), and
+/// the CDN resets connections when they all land together. Requests are queued
+/// through `state().image_slots`, timeouts are wide enough for a slow mobile
+/// link, and transient resets/5xx responses are retried with a short jittered
+/// backoff before the reader has to show its manual retry button.
+async fn fetch_remote_image(url: &str, host: &str) -> Result<(Vec<u8>, String), String> {
+    const TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
+    const ATTEMPTS: usize = 3;
+
+    let _permit = state()
+        .image_slots
+        .acquire()
         .await
-    {
-        Ok(response) => response,
-        Err(err) => {
-            if let Some(stale) = image_cache::read_stale(&img_url).await {
-                return image_response(stale.bytes, &stale.content_type);
+        .map_err(|err| format!("antrean gambar ditutup: {err}"))?;
+
+    let mut last_error = String::from("Upstream tidak merespons");
+    for attempt in 0..ATTEMPTS {
+        if attempt > 0 {
+            let base = if attempt == 1 { 300 } else { 900 };
+            let jitter = (std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|time| time.subsec_millis())
+                .unwrap_or(0) as u64)
+                % 250;
+            tokio::time::sleep(std::time::Duration::from_millis(base + jitter)).await;
+        }
+
+        let response = match state()
+            .client
+            .get(url)
+            .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
+            .header("Referer", util::image_referer_for_host(host))
+            .timeout(TIMEOUT)
+            .send()
+            .await
+        {
+            Ok(response) => response,
+            Err(err) => {
+                last_error = err.to_string();
+                // A slow link will just time out again; only reset/connect
+                // failures are worth an immediate retry.
+                if err.is_timeout() || attempt + 1 == ATTEMPTS {
+                    break;
+                }
+                continue;
             }
-            return error(StatusCode::BAD_GATEWAY, err.to_string());
-        }
-    };
-    if !response.status().is_success() {
-        if let Some(stale) = image_cache::read_stale(&img_url).await {
-            return image_response(stale.bytes, &stale.content_type);
-        }
-        return error(
-            StatusCode::BAD_GATEWAY,
-            format!("Upstream returned {}", response.status()),
-        );
-    }
-    let content_type = response
-        .headers()
-        .get(header::CONTENT_TYPE)
-        .and_then(|value| value.to_str().ok())
-        .unwrap_or("image/jpeg")
-        .to_string();
-    let bytes = match response.bytes().await {
-        Ok(bytes) => bytes.to_vec(),
-        Err(err) => {
-            if let Some(stale) = image_cache::read_stale(&img_url).await {
-                return image_response(stale.bytes, &stale.content_type);
+        };
+
+        let status = response.status();
+        if !status.is_success() {
+            last_error = format!("Upstream returned {status}");
+            let retryable = status == reqwest::StatusCode::TOO_MANY_REQUESTS
+                || status.is_server_error();
+            if retryable && attempt + 1 < ATTEMPTS {
+                continue;
             }
-            return error(StatusCode::BAD_GATEWAY, err.to_string());
+            break;
         }
-    };
-    if bytes.is_empty() {
-        if let Some(stale) = image_cache::read_stale(&img_url).await {
-            return image_response(stale.bytes, &stale.content_type);
+
+        let content_type = response
+            .headers()
+            .get(header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or("image/jpeg")
+            .to_string();
+        match response.bytes().await {
+            Ok(bytes) if !bytes.is_empty() => return Ok((bytes.to_vec(), content_type)),
+            Ok(_) => last_error = "Upstream returned an empty image".to_string(),
+            Err(err) => {
+                last_error = err.to_string();
+                if err.is_timeout() {
+                    break;
+                }
+            }
         }
-        return error(StatusCode::BAD_GATEWAY, "Upstream returned an empty image");
     }
-    let _ = image_cache::write(&img_url, &bytes, &content_type).await;
-    image_response(bytes, &content_type)
+    Err(last_error)
 }
 
 const SHARE_IMAGE_WIDTH: u32 = 1200;

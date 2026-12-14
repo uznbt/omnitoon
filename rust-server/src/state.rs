@@ -56,6 +56,11 @@ pub struct AppState {
     pub cgbum_items: Mutex<HashMap<String, Value>>,
     pub update_cache: Mutex<Option<(Instant, Value)>>,
     pub pdf_slots: Semaphore,
+    /// Upstream image fetches are bursty: one reader chapter can request dozens
+    /// of pages at once, and Cloudflare resets connections when they all hit
+    /// the origin together. Keep a small queue so the proxy stays under the
+    /// reset threshold.
+    pub image_slots: Semaphore,
 }
 
 fn build_client(user_agent: &str, cookies: bool) -> reqwest::Client {
@@ -100,6 +105,7 @@ pub fn state() -> &'static AppState {
         cgbum_items: Mutex::new(HashMap::new()),
         update_cache: Mutex::new(None),
         pdf_slots: Semaphore::new(2),
+        image_slots: Semaphore::new(6),
     });
     &STATE
 }

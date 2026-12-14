@@ -10,8 +10,24 @@ use std::time::Duration;
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
 use serde_json::Value;
 
+/// Hosts whose DNS is worth retrying through DoH. These are the CDNs Komiku,
+/// Wurmz, CGBUM, and Voratoon serve images from; some mobile carriers and VPN
+/// resolvers filter them even when the main site resolves fine.
+fn needs_doh(host: &str) -> bool {
+    let host = host.to_ascii_lowercase();
+    [
+        "komiku",
+        "mangaku.top",
+        "wurmz.net",
+        "voratoon.com",
+        "cgb.my.id",
+    ]
+    .iter()
+    .any(|needle| host.contains(needle))
+}
+
 /// Resolver used by every HTTP client. System resolution is attempted first;
-/// only Komiku hosts fall back to DoH.
+/// when it fails (or returns no address) for a known image host, DoH takes over.
 #[derive(Debug, Default)]
 pub struct DohFallbackResolver;
 
@@ -22,10 +38,16 @@ impl Resolve for DohFallbackResolver {
             match tokio::net::lookup_host((host.as_str(), 0)).await {
                 Ok(addrs) => {
                     let addrs: Vec<SocketAddr> = addrs.collect();
-                    Ok(Box::new(addrs.into_iter()) as Addrs)
+                    if !addrs.is_empty() || !needs_doh(&host) {
+                        return Ok(Box::new(addrs.into_iter()) as Addrs);
+                    }
+                    match resolve_via_doh(&host).await {
+                        Some(addrs) => Ok(Box::new(addrs.into_iter()) as Addrs),
+                        None => Err("sistem DNS tidak mengembalikan alamat".into()),
+                    }
                 }
                 Err(err) => {
-                    if !host.to_ascii_lowercase().contains("komiku") {
+                    if !needs_doh(&host) {
                         return Err(Box::new(err) as BoxError);
                     }
                     match resolve_via_doh(&host).await {
@@ -112,6 +134,15 @@ fn parse_doh_response(data: &Value) -> Vec<SocketAddr> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_known_image_hosts_fall_back_to_doh() {
+        assert!(needs_doh("img.mangaku.top"));
+        assert!(needs_doh("thumbnail.komiku.to"));
+        assert!(needs_doh("wurmz.net"));
+        assert!(needs_doh("cgb.my.id"));
+        assert!(!needs_doh("example.com"));
+    }
 
     #[test]
     fn parses_doh_a_records() {
