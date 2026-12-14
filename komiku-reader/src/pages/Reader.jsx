@@ -173,6 +173,7 @@ export default function Reader() {
   const sizeSaveTimerRef = useRef(null);
 
   const [mangaInfo, setMangaInfo] = useState(null);
+  const [savedChapterItems, setSavedChapterItems] = useState([]);
 
   useEffect(() => {
     if (!offlineDownloads) return undefined;
@@ -186,6 +187,7 @@ export default function Reader() {
           if (item.chapter_url) saved[item.chapter_url] = true;
         });
         setSavedDownloads(saved);
+        setSavedChapterItems(data.downloads || []);
       })
       .catch(() => {});
     return () => {
@@ -697,7 +699,7 @@ export default function Reader() {
         const res = await fetch(`/api/manga?slug=${encodeURIComponent(slug)}`);
         const data = await res.json();
         setMangaInfo(data);
-        if (data.chapters) {
+        if (Array.isArray(data.chapters) && data.chapters.length > 0) {
           const sorted = [...data.chapters].sort((a, b) => a.num - b.num);
           setMangaChapters(sorted);
         }
@@ -707,6 +709,32 @@ export default function Reader() {
     };
     fetchMangaInfo();
   }, [slug]);
+
+  // Older builds could return a detail payload without chapters while the
+  // source is unreachable. The saved downloads still know the chapter order,
+  // so keep the next downloaded chapter reachable instead of showing the end.
+  useEffect(() => {
+    if (mangaChapters.length > 0 || !offlineDownloads) return;
+    const chapterNum = (item) => {
+      for (const value of [item.chapter_title, item.chapter_url]) {
+        const match = String(value || '').match(
+          /(?:chapter|ch\.?)[\s/_-]*([0-9]+(?:\.[0-9]+)?)/i,
+        );
+        if (match) return Number(match[1]);
+      }
+      return Number.POSITIVE_INFINITY;
+    };
+    const downloaded = savedChapterItems
+      .filter((item) => item.manga_slug === slug && item.chapter_url)
+      .map((item) => ({
+        url: item.chapter_url,
+        label: item.chapter_title || '',
+        title: item.chapter_title || '',
+        num: chapterNum(item),
+      }))
+      .sort((left, right) => left.num - right.num);
+    if (downloaded.length > 0) setMangaChapters(downloaded);
+  }, [mangaChapters.length, savedChapterItems, slug, offlineDownloads]);
 
   // Save the chapter the reader is actually on, not the last chapter that
   // happened to be prefetched at the bottom. Progress is kept when the same
