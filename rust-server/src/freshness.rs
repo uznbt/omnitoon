@@ -21,6 +21,12 @@ static RE_DATE_DMY: Lazy<Regex> =
     Lazy::new(|| Regex::new(r"^(\d{1,2})/(\d{1,2})/(\d{4})$").expect("regex tanggal DD/MM/YYYY"));
 static RE_DATE_YMD: Lazy<Regex> =
     Lazy::new(|| Regex::new(r"^(\d{4})-(\d{2})-(\d{2})$").expect("regex tanggal YYYY-MM-DD"));
+static RE_DATE_DMY_NAME: Lazy<Regex> = Lazy::new(|| {
+    Regex::new(
+        r"(?i)^(\d{1,2})\s+(januari|februari|maret|april|mei|juni|juli|agustus|september|oktober|november|desember|january|february|march|may|june|july|august|october|december)\s+(\d{4})$",
+    )
+    .expect("regex tanggal DD Bulan YYYY")
+});
 static RE_RELATIVE: Lazy<Regex> = Lazy::new(|| {
     Regex::new(
         r"(?i)(\d+)\s*(detik|menit|jam|hari|minggu|bulan|tahun|second|minute|hour|day|week|month|year)s?\s+(?:(?:yang|yg)\s+)?(?:lalu|ago)",
@@ -67,7 +73,31 @@ fn parse_absolute_date(text: &str) -> Option<u64> {
         let day = captures.get(3)?.as_str().parse().ok()?;
         return civil_timestamp(year, month, day);
     }
+    if let Some(captures) = RE_DATE_DMY_NAME.captures(text) {
+        let day = captures.get(1)?.as_str().parse().ok()?;
+        let month = month_number(captures.get(2)?.as_str())?;
+        let year = captures.get(3)?.as_str().parse().ok()?;
+        return civil_timestamp(year, month, day);
+    }
     None
+}
+
+fn month_number(name: &str) -> Option<u32> {
+    match name.to_ascii_lowercase().as_str() {
+        "januari" | "january" => Some(1),
+        "februari" | "february" => Some(2),
+        "maret" | "march" => Some(3),
+        "april" => Some(4),
+        "mei" | "may" => Some(5),
+        "juni" | "june" => Some(6),
+        "juli" | "july" => Some(7),
+        "agustus" | "august" => Some(8),
+        "september" => Some(9),
+        "oktober" | "october" => Some(10),
+        "november" => Some(11),
+        "desember" | "december" => Some(12),
+        _ => None,
+    }
 }
 
 fn parse_relative_date(text: &str, reference: u64) -> Option<u64> {
@@ -322,6 +352,18 @@ mod tests {
         assert_eq!(
             parse_date("2020-02-14", None),
             parse_date("14/02/2020", None)
+        );
+        assert_eq!(
+            parse_date("15 Mei 2026", None),
+            parse_date("15/05/2026", None)
+        );
+        assert_eq!(
+            parse_date("16 May 2026", None),
+            parse_date("16/05/2026", None)
+        );
+        assert_eq!(
+            parse_date("15 Mei 2026", None),
+            Some(1_778_803_200)
         );
         assert_eq!(
             parse_date("2 hari lalu", Some(NOW)),

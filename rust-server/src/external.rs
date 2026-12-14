@@ -34,6 +34,8 @@ static RE_WURMZ_DETAIL_LINK: Lazy<Regex> =
 pub(crate) static RE_WURMZ_TITLE_CLEAN: Lazy<Regex> =
     Lazy::new(|| Regex::new(r"(?i)\s+Bahasa Indonesia\s*$").unwrap());
 pub(crate) static RE_AUTHOR: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)Oleh\s*(.*?)\s*·").unwrap());
+static RE_WURMZ_UPDATED: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"(?i)(?:diperbarui|updated)\s+(.+)$").unwrap());
 static RE_IMAGE_FALLBACK: Lazy<Regex> = Lazy::new(|| {
     Regex::new(r#"(?i)https://[^"'\s<>]+\.(?:jpg|jpeg|png|webp)(?:\?[^"'\s<>]*)?"#).unwrap()
 });
@@ -350,7 +352,13 @@ pub async fn wurmz_detail(slug: &str) -> Result<Value, String> {
     }
 
     let mut author = String::new();
-    if let Some(paragraph) = article.select(&selector("p")).next() {
+    let mut updated = String::new();
+    // Baris "Oleh … · Diperbarui …" bukan <p> pertama di artikel; di atasnya
+    // ada judul alternatif. Cari paragraf yang memang memuat penanda itu.
+    if let Some(paragraph) = article.select(&selector("p")).find(|node| {
+        let text = text_of(*node).to_ascii_lowercase();
+        text.contains("oleh") || text.contains("diperbarui") || text.contains("updated")
+    }) {
         let text = text_of(paragraph);
         if let Some(captures) = RE_AUTHOR.captures(&text) {
             author = captures
@@ -360,6 +368,12 @@ pub async fn wurmz_detail(slug: &str) -> Result<Value, String> {
             if author == "-" || author == "-?" {
                 author.clear();
             }
+        }
+        if let Some(captures) = RE_WURMZ_UPDATED.captures(&text) {
+            updated = captures
+                .get(1)
+                .map(|m| m.as_str().trim().to_string())
+                .unwrap_or_default();
         }
     }
 
@@ -402,6 +416,16 @@ pub async fn wurmz_detail(slug: &str) -> Result<Value, String> {
             .unwrap_or(std::cmp::Ordering::Equal)
     });
 
+    // Daftar chapter Wurmz memakai `.chap-cell` tanpa jam. Tanggal update
+    // terakhir hanya ada di baris "Diperbarui …" dekat judul, jadi pakai itu
+    // ketika chapter tidak membawa tanggal sendiri.
+    let latest_chapter_date = chapters
+        .first()
+        .and_then(|chapter| chapter.get("date"))
+        .and_then(Value::as_str)
+        .filter(|date| !date.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| updated.clone());
     let metadata = json!({
         "Tipe:": item_type,
         "Status:": status,
@@ -410,7 +434,8 @@ pub async fn wurmz_detail(slug: &str) -> Result<Value, String> {
         "_source": "wurmz",
         "_chapter_count": chapters.len().to_string(),
         "_latest_chapter": chapters.first().and_then(|chapter| chapter.get("label")).and_then(Value::as_str).unwrap_or(""),
-        "_latest_chapter_date": chapters.first().and_then(|chapter| chapter.get("date")).and_then(Value::as_str).unwrap_or(""),
+        "_latest_chapter_date": latest_chapter_date,
+        "_series_updated": updated,
     });
 
     let value = json!({
