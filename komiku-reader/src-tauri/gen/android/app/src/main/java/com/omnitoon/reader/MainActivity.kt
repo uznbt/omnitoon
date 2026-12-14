@@ -1,6 +1,7 @@
 package com.omnitoon.reader
 
 import android.Manifest
+import android.app.ActivityManager
 import android.app.DownloadManager
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -122,9 +123,17 @@ class MainActivity : TauriActivity() {
     super.onDestroy()
   }
 
+  override fun onPause() {
+    // Update the root intent before the system snapshots this task into
+    // recents, so a mirror session never shows a swipeable card.
+    syncRecentsVisibility()
+    super.onPause()
+  }
+
   override fun onResume() {
     super.onResume()
     maybeStartPendingNode()
+    syncRecentsVisibility()
     // The user may have just allowed installs from Omnitoon. Resume the step
     // that was waiting on that permission instead of asking them to tap again.
     if (!canInstallPackages()) return
@@ -162,6 +171,30 @@ class MainActivity : TauriActivity() {
     }
     requestNodeNotificationPermission()
     NodeService.start(this)
+  }
+
+  /**
+   * A mirror node has to outlive its task card. Some launchers force-stop any
+   * process the user swipes away, foreground service or not, so hide only this
+   * task while the tunnel is enabled. "Clear all" then skips it instead of
+   * killing the loopback core that cloudflared talks to. Turning the mirror off
+   * or removing the support app restores the card on the next resume.
+   */
+  private fun syncRecentsVisibility() {
+    val prefs = getSharedPreferences(NodeProtocol.PREFS, Context.MODE_PRIVATE)
+    val enabled = prefs.getBoolean(NodeProtocol.PREF_NODE_ENABLED, false)
+    setRecentsHidden(enabled && TokenVault.isUnlocked() && NodeManifest.installed(this))
+  }
+
+  private fun setRecentsHidden(hidden: Boolean) {
+    try {
+      val manager = getSystemService(ActivityManager::class.java) ?: return
+      val tasks = manager.appTasks
+      val task = tasks.firstOrNull { it.taskInfo.taskId == taskId } ?: tasks.firstOrNull()
+      task?.setExcludeFromRecents(hidden)
+    } catch (_: Throwable) {
+      // Some OEM launchers reject the call. The foreground service still helps.
+    }
   }
 
   // Mobile-web visitors download the same APK that is installed here. The Rust
@@ -404,6 +437,7 @@ class MainActivity : TauriActivity() {
             .apply()
           NodeService.stop(this@MainActivity)
           TokenVault.lock(this@MainActivity)
+          runOnUiThread { syncRecentsVisibility() }
           return JSONObject().put("ok", true).toString()
         }
 
@@ -429,6 +463,7 @@ class MainActivity : TauriActivity() {
             } else {
               NodeService.stop(this@MainActivity)
             }
+            syncRecentsVisibility()
           }
           return JSONObject().put("ok", true).toString()
         }

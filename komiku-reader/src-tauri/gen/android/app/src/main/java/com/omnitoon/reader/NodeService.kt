@@ -136,6 +136,14 @@ class NodeService : Service() {
       stopSelf()
       return START_NOT_STICKY
     }
+    if (!NodeManifest.installed(this)) {
+      // A sticky restart can happen after the support app was uninstalled
+      // while the reader process was gone. The runtime receiver never saw that
+      // removal, so stop here instead of retrying a bind forever.
+      Log.w(TAG, "dukungan tunnel tidak terpasang; layanan node tidak dijalankan")
+      stopSelf()
+      return START_NOT_STICKY
+    }
 
     if (running.compareAndSet(false, true)) {
       active = true
@@ -155,6 +163,22 @@ class NodeService : Service() {
     releaseWakeLock()
     Log.i(TAG, "layanan node dihentikan")
     super.onDestroy()
+  }
+
+  override fun onTaskRemoved(rootIntent: Intent?) {
+    super.onTaskRemoved(rootIntent)
+    if (!running.get()) return
+    // Launchers that ignore `stopWithTask=false` can drop the task and the
+    // foreground notification together. Re-assert the notification and make
+    // sure the helper is still bound; the loopback core keeps serving the
+    // tunnel either way.
+    Log.i(TAG, "tugas dibuang; mempertahankan layanan node")
+    try {
+      startAsForeground()
+    } catch (error: Throwable) {
+      Log.w(TAG, "gagal memasang ulang notifikasi: ${error.message}")
+    }
+    bindHelper()
   }
 
   private fun bindHelper() {
@@ -185,14 +209,11 @@ class NodeService : Service() {
   private fun scheduleRebind() {
     if (!running.get()) return
     handler.removeCallbacks(rebindTask)
-    if (rebindAttempts >= MAX_REBIND_ATTEMPTS) {
-      Log.w(TAG, "layanan dukungan tidak tersedia; mirror dihentikan")
-      stopSelf()
-      return
-    }
-    // A helper update briefly removes the package. Retry with backoff instead
-    // of tearing the tunnel down on the first failed bind.
-    val delay = minOf(30_000L, 1_000L shl rebindAttempts)
+    // A helper update, an OEM memory cleaner, or a brief package-manager gap
+    // can keep the support service away longer than a minute. Keep the reader's
+    // foreground service and loopback core alive and retry with a capped delay;
+    // only an explicit stop or a real uninstall ends the mirror.
+    val delay = minOf(30_000L, 1_000L shl minOf(rebindAttempts, 5))
     rebindAttempts += 1
     handler.postDelayed(rebindTask, delay)
   }
@@ -312,7 +333,7 @@ class NodeService : Service() {
       this,
       0,
       Intent(this, MainActivity::class.java).apply {
-        flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
+        flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK
       },
       PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
@@ -372,7 +393,6 @@ class NodeService : Service() {
     private const val CHANNEL_ID = "omnitoon_node"
     private const val NOTIFICATION_ID = 47821
     private const val CORE_PORT = 8080
-    private const val MAX_REBIND_ATTEMPTS = 6
     const val ACTION_STOP = "com.omnitoon.reader.STOP_NODE"
 
     @Volatile

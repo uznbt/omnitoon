@@ -215,8 +215,11 @@ publik.
   token bocor, segera ganti token tunnel.
 - Tunnel tidak menyala saat aplikasi pertama dibuka. Aktifkan mirror node
   lewat **Pengaturan** saat ingin membagikan situs. Setelah itu, mirror menyala
-  lagi saat aplikasi Android dibuka, termasuk setelah HP reboot. Aplikasi
-  desktop mematikan tunnel saat ditutup, jadi nyalakan lagi setelah dibuka.
+  lagi saat aplikasi Android dibuka, termasuk setelah HP reboot. Selama mirror
+  aktif, kartu aplikasi disembunyikan dari daftar aplikasi terbaru supaya
+  tunnel tidak ikut mati saat daftar itu dibersihkan; buka lagi lewat ikon atau
+  notifikasi mirror. Aplikasi desktop mematikan tunnel saat ditutup, jadi
+  nyalakan lagi setelah dibuka.
 - Ingress Cloudflare harus diarahkan ke `http://127.0.0.1:8080`.
 - Katalog `play.db.omz` tertanam di paket dan disemai ke folder data saat
   pertama dijalankan, jadi tidak perlu mengunduh database terpisah.

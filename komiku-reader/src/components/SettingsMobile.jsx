@@ -982,6 +982,11 @@ export default function SettingsMobile() {
             Kalau layanan berhenti atau HP baru dinyalakan, buka lagi aplikasi
             ini agar mirror menyala otomatis. Mirror memakai kuota internet.
           </p>
+          <p className="settings-links-hint mt-2">
+            Saat mirror aktif, Omnitoon disembunyikan dari daftar aplikasi
+            terbaru supaya tunnel tidak ikut mati ketika daftar itu dibersihkan.
+            Buka lagi lewat ikon atau notifikasi mirror.
+          </p>
         </section>
       )}
 
