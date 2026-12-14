@@ -343,6 +343,18 @@ async fn api_manga(headers: HeaderMap, Query(params): Query<HashMap<String, Stri
     }
     let filters = util::user_filters(&headers, Some(&params));
 
+    // A completed series has a final chapter list. Keep serving that list from
+    // the local catalog instead of asking the source again, so offline readers
+    // do not wait for a network timeout on every detail page.
+    if db::read_detail(&slug)
+        .as_ref()
+        .is_some_and(|detail| komiku::is_manga_completed(&detail.metadata))
+    {
+        if let Some(response) = cached_manga_response(&slug, &filters, true) {
+            return response;
+        }
+    }
+
     if slug.starts_with("wurmz~") {
         return match external::wurmz_detail(&slug).await {
             Ok(mut value) => {

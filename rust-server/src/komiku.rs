@@ -718,7 +718,7 @@ fn longest_common_substring(a: &[char], b: &[char]) -> (usize, usize, usize) {
     best
 }
 
-fn is_manga_completed(metadata: &BTreeMap<String, String>) -> bool {
+pub(crate) fn is_manga_completed(metadata: &BTreeMap<String, String>) -> bool {
     metadata.iter().any(|(key, value)| {
         key.trim().to_ascii_lowercase().starts_with("status")
             && matches!(
@@ -1220,6 +1220,18 @@ mod tests {
         assert!(results.iter().all(|result| {
             result.as_ref().map(|detail| detail.title.as_str()) == Some("Single Flight")
         }));
+    }
+
+    #[test]
+    fn detects_completed_statuses_from_metadata() {
+        for status in ["Tamat", "Completed", "complete", "finished", "END"] {
+            let metadata = BTreeMap::from([("Status:".to_string(), status.to_string())]);
+            assert!(is_manga_completed(&metadata), "{status}");
+        }
+        for status in ["Ongoing", "Hiatus", ""] {
+            let metadata = BTreeMap::from([("Status:".to_string(), status.to_string())]);
+            assert!(!is_manga_completed(&metadata), "{status}");
+        }
     }
 
     #[test]
