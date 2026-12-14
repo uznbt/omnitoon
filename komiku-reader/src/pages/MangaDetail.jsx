@@ -192,17 +192,31 @@ export default function MangaDetail() {
         const res = await fetch(`/api/manga?slug=${encodeURIComponent(slug)}`);
         const data = await res.json();
         if (data.error) {
-          try {
-            const blockedSlugs = JSON.parse(localStorage.getItem('local_blocked_slugs') || '[]');
-            if (!blockedSlugs.includes(slug)) {
-              blockedSlugs.push(slug);
-              localStorage.setItem('local_blocked_slugs', JSON.stringify(blockedSlugs));
-            }
-          } catch (e) {}
+          // A timeout or an offline server error is not a content block.
+          // Only a real 403 may hide this title from the home feed.
+          if (res.status === 403) {
+            try {
+              const blockedSlugs = JSON.parse(localStorage.getItem('local_blocked_slugs') || '[]');
+              if (!blockedSlugs.includes(slug)) {
+                blockedSlugs.push(slug);
+                localStorage.setItem('local_blocked_slugs', JSON.stringify(blockedSlugs));
+              }
+            } catch (e) {}
+          }
           throw new Error(data.error);
         }
         setManga(data);
         setDetailCache(prev => ({ ...prev, [slug]: data }));
+        // Heal entries that older builds added on network failures.
+        try {
+          const blockedSlugs = JSON.parse(localStorage.getItem('local_blocked_slugs') || '[]');
+          if (blockedSlugs.includes(slug)) {
+            localStorage.setItem(
+              'local_blocked_slugs',
+              JSON.stringify(blockedSlugs.filter((value) => value !== slug)),
+            );
+          }
+        } catch (e) {}
 
         const userAge = parseInt(localStorage.getItem('komiku_user_age') || '99');
         if (data.metadata && data.metadata['Rating:']) {

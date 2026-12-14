@@ -630,9 +630,19 @@ pub fn write_genre_counts(counts: &HashMap<String, i64>) -> Result<(), String> {
 
 pub fn read_detail(slug: &str) -> Option<MangaDetail> {
     let conn = open().ok()?;
-    let row: Option<(String, String, String, String, String, String)> = conn
+    let row: Option<(
+        String,
+        String,
+        String,
+        String,
+        String,
+        String,
+        Option<String>,
+        Option<String>,
+    )> = conn
         .query_row(
-            "SELECT title, cover, desc, genres, chapters, metadata FROM web_manga_detail WHERE slug=?",
+            "SELECT title, cover, desc, genres, chapters, metadata, source, external_url
+             FROM web_manga_detail WHERE slug=?",
             params![slug],
             |row| {
                 Ok((
@@ -642,12 +652,28 @@ pub fn read_detail(slug: &str) -> Option<MangaDetail> {
                     row.get(3)?,
                     row.get(4)?,
                     row.get(5)?,
+                    row.get(6)?,
+                    row.get(7)?,
                 ))
             },
         )
         .optional()
         .ok()?;
-    let (title, cover, desc, genres, chapters, metadata) = row?;
+    let (title, cover, desc, genres, chapters, metadata, source, external_url) = row?;
+    let source = source.filter(|source| !source.is_empty()).unwrap_or_else(|| {
+        if slug.starts_with("wurmz~") {
+            "wurmz".to_string()
+        } else if slug.starts_with("cgbum~") {
+            "cgbum".to_string()
+        } else {
+            "komiku".to_string()
+        }
+    });
+    let source_label = match source.as_str() {
+        "wurmz" => "Wurmz",
+        "cgbum" => "CGBUM",
+        _ => "Komiku",
+    };
     Some(MangaDetail {
         title,
         cover,
@@ -655,6 +681,9 @@ pub fn read_detail(slug: &str) -> Option<MangaDetail> {
         genres: serde_json::from_str(&genres).unwrap_or_default(),
         chapters: decode_chapters(&chapters),
         metadata: parse_metadata(&metadata),
+        source_label: source_label.to_string(),
+        source,
+        external_url: external_url.unwrap_or_default(),
         ..Default::default()
     })
 }

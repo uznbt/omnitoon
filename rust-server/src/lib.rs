@@ -371,6 +371,37 @@ async fn api_search(headers: HeaderMap, Query(params): Query<HashMap<String, Str
     }
 }
 
+/// Serve a manga detail from the catalog when the upstream source cannot be
+/// reached. External sources (Wurmz/CGBUM) have no per-request disk cache
+/// outside `web_manga_detail`, so without this fallback an offline reader
+/// loses the whole chapter list even though the rows are already stored.
+fn cached_manga_response(
+    slug: &str,
+    filters: &util::UserFilters,
+    require_chapters: bool,
+) -> Option<Response> {
+    let detail = db::read_detail(slug)?;
+    if require_chapters && detail.chapters.is_empty() {
+        return None;
+    }
+    if let Some(reason) = util::is_manga_blocked(&detail.genres, &detail.metadata, filters) {
+        return Some(error(
+            StatusCode::FORBIDDEN,
+            format!("Content blocked: {reason}"),
+        ));
+    }
+    let mut value = detail.to_value();
+    translate_all(&mut value);
+    Some(ok(value))
+}
+
+fn has_chapters(value: &Value) -> bool {
+    value
+        .get("chapters")
+        .and_then(Value::as_array)
+        .is_some_and(|chapters| !chapters.is_empty())
+}
+
 async fn api_manga(headers: HeaderMap, Query(params): Query<HashMap<String, String>>) -> Response {
     let slug = param(&params, "slug");
     if slug.is_empty() {
@@ -381,18 +412,30 @@ async fn api_manga(headers: HeaderMap, Query(params): Query<HashMap<String, Stri
     if slug.starts_with("wurmz~") {
         return match external::wurmz_detail(&slug).await {
             Ok(mut value) => {
+                if !has_chapters(&value) {
+                    if let Some(response) = cached_manga_response(&slug, &filters, true) {
+                        return response;
+                    }
+                }
                 translate_all(&mut value);
                 ok(value)
             }
             Err(err) => {
                 eprintln!("[API MANGA] Wurmz gagal: {err}");
-                error(StatusCode::BAD_GATEWAY, "Gagal mengambil detail dari Wurmz")
+                cached_manga_response(&slug, &filters, false).unwrap_or_else(|| {
+                    error(StatusCode::BAD_GATEWAY, "Gagal mengambil detail dari Wurmz")
+                })
             }
         };
     }
     if slug.starts_with("cgbum~") {
         return match external::cgbum_detail(&slug).await {
             Ok(mut value) => {
+                if !has_chapters(&value) {
+                    if let Some(response) = cached_manga_response(&slug, &filters, true) {
+                        return response;
+                    }
+                }
                 let genres: Vec<String> = value
                     .get("genres")
                     .and_then(Value::as_array)
@@ -428,7 +471,9 @@ async fn api_manga(headers: HeaderMap, Query(params): Query<HashMap<String, Stri
             }
             Err(err) => {
                 eprintln!("[API MANGA] CGBUM gagal: {err}");
-                error(StatusCode::BAD_GATEWAY, "Gagal mengambil detail dari CGBUM")
+                cached_manga_response(&slug, &filters, false).unwrap_or_else(|| {
+                    error(StatusCode::BAD_GATEWAY, "Gagal mengambil detail dari CGBUM")
+                })
             }
         };
     }
