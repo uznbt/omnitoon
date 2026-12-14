@@ -242,6 +242,95 @@ async fn cleanup_in(root: &Path, max_bytes: u64) {
     }
 }
 
+#[derive(Default)]
+pub struct CacheStats {
+    pub bytes: u64,
+    /// Cached images only; leftover temp files still count toward `bytes`.
+    pub files: u64,
+}
+
+async fn scan_in(root: &Path) -> CacheStats {
+    let mut stats = CacheStats::default();
+    let mut stack = vec![root.to_path_buf()];
+
+    while let Some(dir) = stack.pop() {
+        let Ok(mut entries) = tokio::fs::read_dir(&dir).await else {
+            continue;
+        };
+        while let Ok(Some(entry)) = entries.next_entry().await {
+            let Ok(file_type) = entry.file_type().await else {
+                continue;
+            };
+            if file_type.is_dir() {
+                stack.push(entry.path());
+                continue;
+            }
+            let Ok(metadata) = entry.metadata().await else {
+                continue;
+            };
+            stats.bytes = stats.bytes.saturating_add(metadata.len());
+            if entry.path().extension().and_then(|ext| ext.to_str()) == Some("img") {
+                stats.files += 1;
+            }
+        }
+    }
+    stats
+}
+
+/// Current disk usage of the streamed-image cache.
+pub async fn stats() -> CacheStats {
+    scan_in(&cache_root()).await
+}
+
+pub struct CacheClear {
+    /// Bytes and images removed by this call.
+    pub freed_bytes: u64,
+    pub freed_files: u64,
+    /// Whatever is left, so the UI can resync instead of assuming empty.
+    pub stats: CacheStats,
+}
+
+async fn clear_in(root: &Path) -> Result<CacheClear, String> {
+    let before = scan_in(root).await;
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let Ok(mut entries) = tokio::fs::read_dir(&dir).await else {
+            continue;
+        };
+        while let Ok(Some(entry)) = entries.next_entry().await {
+            let Ok(file_type) = entry.file_type().await else {
+                continue;
+            };
+            if file_type.is_dir() {
+                stack.push(entry.path());
+                continue;
+            }
+            // Deleting file by file keeps a concurrent image write from making
+            // the whole operation fail on Windows sharing violations.
+            let _ = tokio::fs::remove_file(entry.path()).await;
+        }
+    }
+    // Drop the now-empty hash directories; leftovers simply stay behind.
+    let _ = tokio::fs::remove_dir_all(root).await;
+    let stats = scan_in(root).await;
+    let freed_bytes = before.bytes.saturating_sub(stats.bytes);
+    let freed_files = before.files.saturating_sub(stats.files);
+    if before.files > 0 && stats.files == before.files && stats.bytes == before.bytes {
+        return Err("Cache gambar tidak bisa dihapus. Coba lagi nanti.".to_string());
+    }
+    Ok(CacheClear {
+        freed_bytes,
+        freed_files,
+        stats,
+    })
+}
+
+/// Delete the streamed-image cache. Offline downloads live in a different
+/// directory and are never touched.
+pub async fn clear() -> Result<CacheClear, String> {
+    clear_in(&cache_root()).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -336,6 +425,45 @@ mod tests {
 
         assert!(read_stale_from(&root, old).await.is_some());
         assert!(read_stale_from(&root, recent).await.is_none());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[tokio::test]
+    async fn stats_and_clear_cover_cache_contents() {
+        let root = temp_dir("stats");
+        let first = "https://img.example/first.jpg";
+        let second = "https://img.example/second.png";
+        write_to(&root, first, b"12345", "image/jpeg")
+            .await
+            .unwrap();
+        write_to(&root, second, b"1234567890", "image/png")
+            .await
+            .unwrap();
+        let leftover = root.join("leftover.tmp");
+        tokio::fs::write(&leftover, b"junk").await.unwrap();
+
+        let expected = tokio::fs::metadata(cache_path_in(&root, first))
+            .await
+            .unwrap()
+            .len()
+            + tokio::fs::metadata(cache_path_in(&root, second))
+            .await
+            .unwrap()
+            .len()
+            + 4;
+        let stats = scan_in(&root).await;
+        assert_eq!(stats.files, 2);
+        assert_eq!(stats.bytes, expected);
+
+        let cleared = clear_in(&root).await.unwrap();
+        assert_eq!(cleared.freed_files, 2);
+        assert_eq!(cleared.freed_bytes, expected);
+        assert_eq!(cleared.stats.files, 0);
+        assert_eq!(cleared.stats.bytes, 0);
+        let empty = clear_in(&root).await.unwrap();
+        assert_eq!(empty.freed_files, 0);
+        assert_eq!(empty.freed_bytes, 0);
+        assert!(!root.exists());
         let _ = std::fs::remove_dir_all(&root);
     }
 }

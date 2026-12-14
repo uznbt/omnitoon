@@ -1169,7 +1169,7 @@ dependencies = [
 
 [[package]]
 name = "omnitoon"
-version = "1.0.19"
+version = "1.0.20"
 dependencies = [
  "ab_glyph",
  "axum",

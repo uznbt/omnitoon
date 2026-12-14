@@ -10,6 +10,7 @@ import {
   ExternalLink,
   Loader2,
   RefreshCw,
+  Trash2,
 } from 'lucide-react';
 import { isNativeShell, isLocalServer, supportsOfflineDownloads } from '../lib/mobileApp';
 import { readNotifyPrefs, writeNotifyPrefs } from '../lib/notifyPrefs';
@@ -28,6 +29,19 @@ function formatReleaseDate(value) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '';
   return date.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+}
+
+function formatBytes(value) {
+  const bytes = Number(value);
+  if (!Number.isFinite(bytes) || bytes < 0) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let size = bytes;
+  let unit = 0;
+  while (size >= 1024 && unit < units.length - 1) {
+    size /= 1024;
+    unit += 1;
+  }
+  return `${size.toFixed(unit === 0 || size >= 10 ? 0 : 1)} ${units[unit]}`;
 }
 
 function UpdateCommand({ command, copied, onCopy }) {
@@ -96,6 +110,10 @@ export default function SettingsMobile() {
   const [initialRetentionDays, setInitialRetentionDays] = useState('0');
   const [autoDownloadNext, setAutoDownloadNext] = useState('0');
   const [initialAutoDownloadNext, setInitialAutoDownloadNext] = useState('0');
+  const [cacheStats, setCacheStats] = useState(null);
+  const [cacheBusy, setCacheBusy] = useState(false);
+  const [cacheConfirm, setCacheConfirm] = useState(false);
+  const [cacheNote, setCacheNote] = useState('');
   const [canOpenLinks, setCanOpenLinks] = useState(false);
   const [nodeStatus, setNodeStatus] = useState({
     supported: false,
@@ -191,6 +209,38 @@ export default function SettingsMobile() {
       Boolean(window.OmnitoonNative && typeof window.OmnitoonNative.openLinkSettings === 'function')
     );
   }, []);
+
+  useEffect(() => {
+    if (!cacheConfirm) return undefined;
+    const timer = setTimeout(() => {
+      setCacheConfirm(false);
+      setCacheNote('');
+    }, 5000);
+    return () => clearTimeout(timer);
+  }, [cacheConfirm]);
+
+  useEffect(() => {
+    if (!offlineDownloads) return undefined;
+    let cancelled = false;
+    const loadCacheStats = async () => {
+      try {
+        const response = await fetch('/api/image_cache');
+        if (!response.ok) return;
+        const data = await response.json();
+        if (cancelled) return;
+        setCacheStats({
+          bytes: Number(data.bytes) || 0,
+          files: Number(data.files) || 0,
+        });
+      } catch {
+        /* Older servers do not expose cache stats; the rest of Settings still works. */
+      }
+    };
+    loadCacheStats();
+    return () => {
+      cancelled = true;
+    };
+  }, [offlineDownloads]);
 
   useEffect(() => {
     let cancelled = false;
@@ -407,6 +457,39 @@ export default function SettingsMobile() {
         progress: 0,
         message: 'Gagal menyalin perintah pembaruan.',
       });
+    }
+  };
+
+  const clearImageCache = async () => {
+    if (cacheBusy || !cacheStats || cacheStats.files === 0) return;
+    if (!cacheConfirm) {
+      setCacheConfirm(true);
+      setCacheNote('Tekan sekali lagi untuk menghapus cache baca.');
+      return;
+    }
+    setCacheConfirm(false);
+    setCacheBusy(true);
+    setCacheNote('');
+    try {
+      const response = await fetch('/api/image_cache', { method: 'DELETE' });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(data.error || `Server membalas ${response.status}.`);
+      }
+      setCacheStats({
+        bytes: Number(data.bytes) || 0,
+        files: Number(data.files) || 0,
+      });
+      const deleted = Number(data.deleted) || 0;
+      setCacheNote(
+        deleted > 0
+          ? `Cache ${deleted.toLocaleString('id-ID')} gambar (${formatBytes(data.freed_bytes)}) dihapus.`
+          : 'Cache baca sudah kosong.'
+      );
+    } catch (error) {
+      setCacheNote(`Gagal menghapus cache: ${error.message || 'tidak diketahui'}`);
+    } finally {
+      setCacheBusy(false);
     }
   };
 
@@ -946,7 +1029,32 @@ export default function SettingsMobile() {
               <option value="90">90 hari</option>
             </select>
           </div>
+          <div className="settings-row">
+            <div>
+              <p className="font-semibold">Cache baca</p>
+              <p className="mt-0.5 text-[11px] text-slate-500">
+                {cacheStats
+                  ? `${formatBytes(cacheStats.bytes)} · ${cacheStats.files.toLocaleString('id-ID')} gambar. Gambar chapter yang sudah dibuka tetap bisa dibaca saat offline.`
+                  : 'Gambar chapter yang sudah dibuka disimpan agar tetap bisa dibaca saat offline.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              className={`settings-cache-clear${cacheConfirm ? ' is-danger' : ''}`}
+              onClick={clearImageCache}
+              disabled={cacheBusy || !cacheStats || cacheStats.files === 0}
+              aria-label="Hapus cache gambar chapter"
+            >
+              {cacheBusy
+                ? <Loader2 className="animate-spin" aria-hidden="true" />
+                : <Trash2 aria-hidden="true" />}
+              {cacheConfirm ? 'Yakin?' : 'Bersihkan'}
+            </button>
+          </div>
         </div>
+        {cacheNote && (
+          <p className="settings-links-hint mt-2" role="status">{cacheNote}</p>
+        )}
       </section>
       )}
 

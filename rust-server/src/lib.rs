@@ -813,6 +813,23 @@ async fn api_storage() -> Response {
     }
 }
 
+async fn api_image_cache() -> Response {
+    let stats = image_cache::stats().await;
+    ok(json!({ "bytes": stats.bytes, "files": stats.files }))
+}
+
+async fn api_image_cache_clear() -> Response {
+    match image_cache::clear().await {
+        Ok(cleared) => ok(json!({
+            "deleted": cleared.freed_files,
+            "freed_bytes": cleared.freed_bytes,
+            "files": cleared.stats.files,
+            "bytes": cleared.stats.bytes,
+        })),
+        Err(err) => error(StatusCode::INTERNAL_SERVER_ERROR, err),
+    }
+}
+
 async fn api_downloads_progress(Query(params): Query<HashMap<String, String>>) -> Response {
     let mut url = param(&params, "url");
     if url.is_empty() {
@@ -2860,6 +2877,10 @@ pub fn router() -> Router {
     // Data milik perangkat host. Tidak boleh terbuka lewat mirror publik.
     let private = Router::new()
         .route("/api/storage", get(api_storage))
+        .route(
+            "/api/image_cache",
+            get(api_image_cache).delete(api_image_cache_clear),
+        )
         .route(
             "/api/downloads",
             get(api_downloads_list)

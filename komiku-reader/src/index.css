@@ -1235,6 +1235,23 @@ img { max-width: 100%; }
 }
 .settings-links-btn svg { width: 0.95rem; height: 0.95rem; }
 .settings-links-btn:active { transform: translateY(1px); }
+.settings-cache-clear {
+  display: inline-flex;
+  min-height: 2.1rem;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0 0.7rem;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius-sm);
+  color: var(--ui-text);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+.settings-cache-clear:hover { border-color: var(--ui-accent); color: var(--ui-accent); }
+.settings-cache-clear.is-danger { border-color: var(--ui-danger); color: var(--ui-danger); }
+.settings-cache-clear:disabled { opacity: 0.55; }
+.settings-cache-clear svg { width: 0.85rem; height: 0.85rem; }
 .settings-links-hint {
   color: var(--ui-muted);
   font-size: 0.7rem;
