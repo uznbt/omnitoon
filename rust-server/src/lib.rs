@@ -1247,6 +1247,12 @@ async fn api_proxy_image(Query(params): Query<HashMap<String, String>>) -> Respo
     match fetch_remote_image(&img_url, &host).await {
         Ok((bytes, content_type)) => {
             if !image_cache::looks_like_image(&content_type, &bytes) {
+                // Captive portals and anti-bot pages answer with HTML and a
+                // success status; treat that like a failed fetch so a cached
+                // chapter page can still be shown.
+                if let Some(stale) = image_cache::read_stale(&img_url).await {
+                    return image_response(stale.bytes, &stale.content_type);
+                }
                 return error(
                     StatusCode::BAD_GATEWAY,
                     "Upstream bukan gambar yang valid",
@@ -2803,10 +2809,10 @@ pub fn start_background_tasks() {
         external::warm_external_home_cache().await;
     });
     tokio::spawn(async {
-        image_cache::cleanup_expired().await;
+        image_cache::cleanup().await;
         loop {
             tokio::time::sleep(std::time::Duration::from_secs(6 * 60 * 60)).await;
-            image_cache::cleanup_expired().await;
+            image_cache::cleanup().await;
         }
     });
 }

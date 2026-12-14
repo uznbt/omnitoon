@@ -1,12 +1,14 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use sha2::{Digest, Sha256};
 
 const CACHE_DIR: &str = "cache/images";
-const DEFAULT_TTL_DAYS: u64 = 7;
-const DEFAULT_MAX_MB: u64 = 256;
+/// Fresh window before an online request revalidates the image. Older copies
+/// stay on disk and remain available as the offline fallback.
+const DEFAULT_TTL_DAYS: u64 = 30;
+const DEFAULT_MAX_MB: u64 = 512;
 const HEADER_LIMIT: usize = 64;
 
 pub struct CachedImage {
@@ -44,11 +46,9 @@ fn cache_root() -> PathBuf {
     crate::util::base_dir().join(CACHE_DIR)
 }
 
-fn cache_path(url: &str) -> PathBuf {
+fn cache_path_in(root: &Path, url: &str) -> PathBuf {
     let digest = hex::encode(Sha256::digest(url.as_bytes()));
-    cache_root()
-        .join(&digest[..2])
-        .join(format!("{digest}.img"))
+    root.join(&digest[..2]).join(format!("{digest}.img"))
 }
 
 fn detect_mime(bytes: &[u8]) -> Option<&'static str> {
@@ -115,28 +115,54 @@ fn decode(mut raw: Vec<u8>) -> Option<CachedImage> {
     })
 }
 
-fn is_fresh(modified: SystemTime) -> bool {
+fn is_fresh(modified: SystemTime, fresh_for: Duration) -> bool {
     SystemTime::now()
         .duration_since(modified)
         .unwrap_or_default()
-        <= ttl()
+        <= fresh_for
+}
+
+/// Mark a cache entry as recently used so size eviction is LRU instead of
+/// "least recently downloaded". Without this, a chapter the user keeps
+/// rereading would still be the first one dropped.
+fn touch(path: &Path) {
+    if let Ok(file) = std::fs::File::open(path) {
+        let _ = file.set_modified(SystemTime::now());
+    }
+}
+
+async fn read_from(root: &Path, url: &str, fresh_for: Duration) -> Option<CachedImage> {
+    let path = cache_path_in(root, url);
+    let metadata = tokio::fs::metadata(&path).await.ok()?;
+    let modified = metadata.modified().ok()?;
+    if !is_fresh(modified, fresh_for) {
+        return None;
+    }
+    let raw = tokio::fs::read(&path).await.ok()?;
+    let cached = decode(raw)?;
+    touch(&path);
+    Some(cached)
 }
 
 /// Fresh cache hit. Expired entries are ignored so the caller revalidates.
 pub async fn read(url: &str) -> Option<CachedImage> {
-    let path = cache_path(url);
-    let metadata = tokio::fs::metadata(&path).await.ok()?;
-    let modified = metadata.modified().ok()?;
-    if !is_fresh(modified) {
-        return None;
-    }
-    let raw = tokio::fs::read(path).await.ok()?;
-    decode(raw)
+    read_from(&cache_root(), url, ttl()).await
+}
+
+async fn read_stale_from(root: &Path, url: &str) -> Option<CachedImage> {
+    let path = cache_path_in(root, url);
+    let raw = tokio::fs::read(&path).await.ok()?;
+    let cached = decode(raw)?;
+    touch(&path);
+    Some(cached)
 }
 
 /// Expired-but-readable copy, used as a fallback when upstream is offline.
+/// There is no age limit here: entries only leave the cache when the size
+/// budget forces an eviction, so an image that was loaded once stays readable
+/// offline long after the fresh window has passed.
 pub async fn read_stale(url: &str) -> Option<CachedImage> {
-    decode(tokio::fs::read(cache_path(url)).await.ok()?)
+    read_stale_from(&cache_root(), url).await
 }
 
 /// Whether the upstream payload is a real image. Rejects HTML challenge pages
@@ -146,8 +172,12 @@ pub fn looks_like_image(content_type: &str, bytes: &[u8]) -> bool {
 }
 
 pub async fn write(url: &str, bytes: &[u8], content_type: &str) -> Option<()> {
+    write_to(&cache_root(), url, bytes, content_type).await
+}
+
+async fn write_to(root: &Path, url: &str, bytes: &[u8], content_type: &str) -> Option<()> {
     let mime = cacheable_mime(content_type, bytes)?;
-    let path = cache_path(url);
+    let path = cache_path_in(root, url);
     if let Some(parent) = path.parent() {
         tokio::fs::create_dir_all(parent).await.ok()?;
     }
@@ -164,15 +194,18 @@ pub async fn write(url: &str, bytes: &[u8], content_type: &str) -> Option<()> {
     Some(())
 }
 
-/// Remove entries older than the TTL, then evict the oldest files until the
-/// cache fits the configured size budget. Runs in the background so startup
-/// and request handling never wait for the sweep.
-pub async fn cleanup_expired() {
-    let root = cache_root();
-    let ttl = ttl();
-    let max_bytes = max_bytes();
+/// Keep the cache inside its size budget.
+///
+/// Age is deliberately not an eviction reason: stale entries are exactly what
+/// makes chapter pages readable offline. Every cache hit refreshes the file's
+/// mtime, so when the budget is tight the least recently read images go first.
+pub async fn cleanup() {
+    cleanup_in(&cache_root(), max_bytes()).await;
+}
+
+async fn cleanup_in(root: &Path, max_bytes: u64) {
     let mut files: Vec<(PathBuf, SystemTime, u64)> = Vec::new();
-    let mut stack = vec![root];
+    let mut stack = vec![root.to_path_buf()];
 
     while let Some(dir) = stack.pop() {
         let Ok(mut entries) = tokio::fs::read_dir(&dir).await else {
@@ -190,14 +223,7 @@ pub async fn cleanup_expired() {
                 continue;
             };
             let modified = metadata.modified().unwrap_or(UNIX_EPOCH);
-            let age = SystemTime::now()
-                .duration_since(modified)
-                .unwrap_or_default();
-            if age > ttl {
-                let _ = tokio::fs::remove_file(entry.path()).await;
-            } else {
-                files.push((entry.path(), modified, metadata.len()));
-            }
+            files.push((entry.path(), modified, metadata.len()));
         }
     }
 
@@ -219,6 +245,26 @@ pub async fn cleanup_expired() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+
+    fn temp_dir(tag: &str) -> PathBuf {
+        let next = NEXT.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!(
+            "omnitoon-image-cache-test-{}-{tag}-{next}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn age_entry(root: &Path, url: &str, age: Duration) {
+        let path = cache_path_in(root, url);
+        let file = std::fs::File::options().write(true).open(path).unwrap();
+        file.set_modified(SystemTime::now() - age).unwrap();
+    }
 
     #[test]
     fn header_roundtrip() {
@@ -241,5 +287,55 @@ mod tests {
         assert_eq!(detect_mime(b"\x89PNG\r\n\x1a\nxxxx"), Some("image/png"));
         assert_eq!(detect_mime(b"GIF89a"), Some("image/gif"));
         assert_eq!(detect_mime(b"RIFF\0\0\0\0WEBPxxxx"), Some("image/webp"));
+    }
+
+    #[tokio::test]
+    async fn stale_entry_stays_readable_offline() {
+        let root = temp_dir("stale");
+        let url = "https://img.example/chapter/page.jpg";
+        write_to(&root, url, b"jpeg-bytes", "image/jpeg")
+            .await
+            .unwrap();
+        age_entry(&root, url, Duration::from_secs(90 * 24 * 60 * 60));
+
+        assert!(read_from(&root, url, Duration::from_secs(60)).await.is_none());
+        let stale = read_stale_from(&root, url).await.unwrap();
+        assert_eq!(stale.content_type, "image/jpeg");
+        assert_eq!(stale.bytes, b"jpeg-bytes");
+
+        // Stale copies are the offline fallback, not garbage. Cleanup must
+        // keep them while the cache is inside its size budget.
+        cleanup_in(&root, 1024 * 1024).await;
+        assert!(read_stale_from(&root, url).await.is_some());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[tokio::test]
+    async fn cleanup_evicts_least_recently_used() {
+        let root = temp_dir("lru");
+        let old = "https://img.example/old.jpg";
+        let recent = "https://img.example/recent.jpg";
+        write_to(&root, old, b"0123456789", "image/jpeg")
+            .await
+            .unwrap();
+        write_to(&root, recent, b"0123456789", "image/jpeg")
+            .await
+            .unwrap();
+        age_entry(&root, old, Duration::from_secs(2 * 24 * 60 * 60));
+        age_entry(&root, recent, Duration::from_secs(3 * 24 * 60 * 60));
+
+        // A cache hit promotes the entry so size eviction drops the other one.
+        assert!(read_stale_from(&root, old).await.is_some());
+
+        let budget = tokio::fs::metadata(cache_path_in(&root, old))
+            .await
+            .unwrap()
+            .len()
+            + 1;
+        cleanup_in(&root, budget).await;
+
+        assert!(read_stale_from(&root, old).await.is_some());
+        assert!(read_stale_from(&root, recent).await.is_none());
+        let _ = std::fs::remove_dir_all(&root);
     }
 }
