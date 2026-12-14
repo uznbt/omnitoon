@@ -245,7 +245,6 @@ export default function Reader() {
   const [loadingNext, setLoadingNext] = useState(false);
   const [nextLoadError, setNextLoadError] = useState('');
   const [gatePercent, setGatePercent] = useState(0);
-  const [gateAtBottom, setGateAtBottom] = useState(false);
   const [error, setError] = useState(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
@@ -369,6 +368,13 @@ export default function Reader() {
   const gateFollowingLabel = gateNextChapter
     ? gateNextChapter.title || gateNextChapter.label || `Chapter ${gateNextChapter.num ?? ''}`.trim()
     : '';
+  const gateStatusLabel = nextLoadError
+    ? 'Gagal memuat chapter berikutnya'
+    : loadingNext
+      ? `Membuka ${gateFollowingLabel || 'chapter berikutnya'}`
+      : gatePercent >= 100
+        ? `Lepas untuk membuka ${gateFollowingLabel || 'chapter berikutnya'}`
+        : `Tarik layar ke atas untuk membuka ${gateFollowingLabel || 'chapter berikutnya'}`;
 
   // Keep the next few chapters ready offline when the reader advances. The
   // queue dedupes by URL, so repeated renders never enqueue the same chapter.
@@ -1246,7 +1252,6 @@ export default function Reader() {
     if (!gateNextChapter) {
       gatePullRef.current = 0;
       setGatePercent(0);
-      setGateAtBottom(false);
       return undefined;
     }
 
@@ -1264,7 +1269,6 @@ export default function Reader() {
       const node = gateRef.current;
       if (!node) return;
 
-      setGateAtBottom(atPageBottom());
       if (!gateCommittingRef.current) {
         setGatePercent(Math.min(
           100,
@@ -2038,27 +2042,6 @@ export default function Reader() {
           onClick={(event) => event.stopPropagation()}
         >
           <div className="reader-gate-inner">
-            <p className="reader-gate-copy">
-              {nextLoadError || (
-                gatePercent >= 100 ? (
-                  <>
-                    Lepas untuk membuka{' '}
-                    <strong>{gateFollowingLabel || 'chapter berikutnya'}</strong>.
-                  </>
-                ) : gateAtBottom ? (
-                  <>
-                    Tarik layar ke atas untuk membuka{' '}
-                    <strong>{gateFollowingLabel || 'chapter berikutnya'}</strong>.
-                    Lepas untuk membatalkan.
-                  </>
-                ) : (
-                  <>
-                    Terus gulir untuk membuka{' '}
-                    <strong>{gateFollowingLabel || 'chapter berikutnya'}</strong>.
-                  </>
-                )
-              )}
-            </p>
             <div
               className="reader-gate-meter"
               role="progressbar"
@@ -2069,7 +2052,11 @@ export default function Reader() {
             >
               <span style={{ width: `${gatePercent}%` }} />
             </div>
-            <p className={`reader-gate-status${nextLoadError ? ' is-error' : ''}`}>
+            <p
+              className={`reader-gate-status${nextLoadError ? ' is-error' : ''}`}
+              role="status"
+              aria-label={gateStatusLabel}
+            >
               {nextLoadError ? (
                 <TriangleAlert aria-hidden="true" />
               ) : loadingNext ? (
@@ -2077,18 +2064,12 @@ export default function Reader() {
               ) : (
                 <ChevronUp aria-hidden="true" />
               )}
-              <span>
+              <span aria-hidden="true">
                 {nextLoadError
-                  ? 'Gagal memuat · tarik lagi untuk mencoba'
-                  : loadingNext
-                    ? `Membuka ${gateFollowingLabel || 'chapter berikutnya'}...`
-                    : gatePercent >= 100
-                      ? 'Lepas untuk membuka'
-                      : gateAtBottom
-                        ? gatePercent > 0
-                          ? `${gatePercent}% · tarik layar ke atas`
-                          : 'Tarik layar ke atas'
-                        : 'Terus gulir'}
+                  ? 'Gagal memuat'
+                  : gatePercent > 0
+                    ? `${gatePercent}%`
+                    : ''}
               </span>
             </p>
           </div>
