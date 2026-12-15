@@ -805,6 +805,9 @@ jobs:
             dihilangkan dari bilah atas tablet.
           - Ikon Koleksi di bilah atas disembunyikan di laptop karena sudah
             tersedia di rel samping; di tablet ikon itu tetap ada.
+          - Halaman Koleksi kini langsung dibuka dengan tab Bookmark, Riwayat,
+            dan Lanjutkan; label "Rak simpanan", judul besar, jumlah judul,
+            dan paragraf pembukanya dihapus.
           - Halaman Unduhan memakai tata letak datar yang sama: satu kolom,
             garis pemisah tipis, antrean dan rak tersimpan tanpa kartu, label
             bagian lebih rapat, dan ruang bawah untuk tab bar ponsel.
