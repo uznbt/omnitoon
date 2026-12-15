@@ -25,7 +25,7 @@ const AUTO_SCROLL_LABELS = ['0.5x', '0.75x', '1x', '1.5x', '2x'];
 // berikutnya, sedangkan tarikan yang kurang kembali ke nol.
 const GATE_PULL_MAX = 180;
 const GATE_PULL_THRESHOLD = 120;
-const GATE_PULL_HOLD_MS = 320;
+const GATE_PULL_HOLD_MS = 220;
 
 const historyUrl = (url) => {
   let short = String(url || '');
@@ -245,6 +245,7 @@ export default function Reader() {
   const [loadingNext, setLoadingNext] = useState(false);
   const [nextLoadError, setNextLoadError] = useState('');
   const [gatePercent, setGatePercent] = useState(0);
+  const [gateOpen, setGateOpen] = useState(false);
   const [error, setError] = useState(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
@@ -368,6 +369,9 @@ export default function Reader() {
   const gateFollowingLabel = gateNextChapter
     ? gateNextChapter.title || gateNextChapter.label || `Chapter ${gateNextChapter.num ?? ''}`.trim()
     : '';
+  // Kilau di dalam meter bergerak makin cepat saat tarikan mendekati penuh.
+  const gateGlintDuration = (1.9 - (gatePercent / 100) * 1.5).toFixed(2);
+  const gateGlintOpacity = (0.4 + (gatePercent / 100) * 0.55).toFixed(2);
 
   // Keep the next few chapters ready offline when the reader advances. The
   // queue dedupes by URL, so repeated renders never enqueue the same chapter.
@@ -754,6 +758,10 @@ export default function Reader() {
   useEffect(() => {
     setIsAutoScrolling(false);
     setReadProgress(0);
+    gatePullRef.current = 0;
+    gateCommittingRef.current = false;
+    setGatePercent(0);
+    setGateOpen(false);
   }, [chapterUrl]);
 
   useEffect(() => {
@@ -1154,19 +1162,15 @@ export default function Reader() {
     return () => document.documentElement.classList.remove('reader-pullable');
   }, [gateNextChapter]);
 
-  // Gate adalah panel tetap di bawah layar. Tarikan menggesernya naik dari
-  // luar layar, jadi halaman tetap berhenti di halaman terakhir. Meter hanya
-  // mengikuti tarikan dan kembali ke nol saat dilepas.
+  // Gate adalah panel tetap di bawah layar. Begitu tarikan dimulai panel
+  // langsung terbuka penuh supaya meter selalu terlihat mulai dari 0%, bukan
+  // baru muncul setelah tarikan setengah jalan. Meter mengikuti tarikan dan
+  // kembali ke nol saat dilepas.
   const applyGatePull = useCallback((value) => {
     const pull = Math.min(GATE_PULL_MAX, Math.max(0, value));
     gatePullRef.current = pull;
-    const gate = gateRef.current;
-    if (gate) {
-      const reveal = Math.min(1, pull / GATE_PULL_THRESHOLD);
-      gate.style.transform = `translate3d(0, ${((1 - reveal) * 100).toFixed(2)}%, 0)`;
-      gate.style.visibility = pull > 0.5 ? 'visible' : 'hidden';
-      gate.style.pointerEvents = pull > 0.5 ? 'auto' : 'none';
-    }
+    const open = pull > 0.5;
+    setGateOpen((current) => (current === open ? current : open));
     setGatePercent(Math.min(100, Math.round((pull / GATE_PULL_THRESHOLD) * 100)));
   }, []);
 
@@ -1199,13 +1203,8 @@ export default function Reader() {
     window.cancelAnimationFrame(gateSpringRafRef.current);
     gateSpringRafRef.current = 0;
     gatePullRef.current = 0;
-    const gate = gateRef.current;
-    if (gate) {
-      gate.style.transform = 'translate3d(0, 100%, 0)';
-      gate.style.visibility = 'hidden';
-      gate.style.pointerEvents = 'none';
-    }
     setGatePercent(0);
+    setGateOpen(false);
     window.requestAnimationFrame(() => {
       const node = chapterUrl
         ? Array.from(document.querySelectorAll('[data-chapter-url]')).find(
@@ -1245,6 +1244,7 @@ export default function Reader() {
     if (!gateNextChapter) {
       gatePullRef.current = 0;
       setGatePercent(0);
+      setGateOpen(false);
       return undefined;
     }
 
@@ -1309,16 +1309,12 @@ export default function Reader() {
         gateSpringRafRef.current = 0;
         setNextLoadError((current) => (current ? '' : current));
         const pull = gatePullRef.current;
-        const stepSize = Math.min(160, Math.abs(delta)) * 0.72;
-        const next = Math.min(
-          GATE_PULL_MAX,
-          pull + stepSize * (1 - Math.min(1, pull / GATE_PULL_MAX) * 0.75)
-        );
-        applyGatePull(next);
+        const stepSize = Math.min(42, Math.abs(delta) * 0.35);
+        applyGatePull(Math.min(GATE_PULL_MAX, pull + stepSize));
         armRelease();
       } else if (gatePullRef.current > 0.5) {
         event.preventDefault();
-        applyGatePull(gatePullRef.current - Math.min(160, Math.abs(delta)) * 0.9);
+        applyGatePull(gatePullRef.current - Math.min(42, Math.abs(delta) * 0.35));
         armRelease();
       }
     };
@@ -1359,7 +1355,7 @@ export default function Reader() {
       gateSpringRafRef.current = 0;
       setNextLoadError((current) => (current ? '' : current));
       touchPulling = true;
-      applyGatePull(GATE_PULL_MAX * (1 - Math.exp(-dy / 220)));
+      applyGatePull(Math.min(GATE_PULL_MAX, dy * 1.2));
     };
 
     const onTouchEnd = () => {
@@ -2030,7 +2026,7 @@ export default function Reader() {
       {gateNextChapter && (
         <section
           ref={gateRef}
-          className={`reader-gate${gatePercent >= 100 && !nextLoadError ? ' is-ready' : ''}`}
+          className={`reader-gate${gateOpen ? ' is-open' : ''}`}
           aria-label={`Batas ${gateChapterTitle}`}
           onClick={(event) => event.stopPropagation()}
         >
@@ -2043,7 +2039,13 @@ export default function Reader() {
               aria-valuemax={100}
               aria-valuenow={gatePercent}
             >
-              <span style={{ width: `${gatePercent}%` }} />
+              <span
+                style={{
+                  width: `${gatePercent}%`,
+                  '--gate-glint-duration': `${gateGlintDuration}s`,
+                  '--gate-glint-opacity': gateGlintOpacity,
+                }}
+              />
             </div>
           </div>
         </section>
