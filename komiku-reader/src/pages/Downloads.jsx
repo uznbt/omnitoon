@@ -196,6 +196,13 @@ function DownloadsContent() {
     finishedRef.current = doneCount;
   }, [doneCount]);
 
+  useEffect(() => {
+    const busy = queue.items.some(
+      (item) => item.status === 'active' || item.status === 'queued' || item.status === 'error',
+    );
+    if (queue.items.length > 0 && !busy) clearFinishedDownloads();
+  }, [queue.items]);
+
   const closeDetail = () => setSearchParams({}, { replace: true });
 
   const deleteOne = async (item) => {
@@ -248,6 +255,7 @@ function DownloadsContent() {
     const order = STATUS_ORDER[a.status] - STATUS_ORDER[b.status];
     return order !== 0 ? order : queueOrder.get(a.id) - queueOrder.get(b.id);
   });
+  const visibleQueue = orderedQueue.filter((item) => item.status !== 'done');
   const activePercent = itemPercent(activeItem);
   const activeElapsed = formatDuration(itemElapsedMs(activeItem));
   const groups = groupDownloads(items);
@@ -374,7 +382,7 @@ function DownloadsContent() {
         </p>
       )}
 
-      {queue.items.length > 0 && (
+      {visibleQueue.length > 0 && (
         <section className="downloads-queue" aria-labelledby="downloads-queue-heading">
           <div className="downloads-queue-head">
             <div>
@@ -409,16 +417,11 @@ function DownloadsContent() {
                   Ulangi gagal
                 </button>
               )}
-              {doneCount > 0 && (
-                <button type="button" className="btn-text" onClick={clearFinishedDownloads}>
-                  Bersihkan selesai
-                </button>
-              )}
             </div>
           </div>
 
           <ul className="downloads-queue-list">
-            {orderedQueue.map((item) => {
+            {visibleQueue.map((item) => {
               const percent = itemPercent(item);
               const elapsed = formatDuration(itemElapsedMs(item));
               const isActive = item.status === 'active';
