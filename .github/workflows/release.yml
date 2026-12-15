@@ -799,6 +799,9 @@ jobs:
             dengan sampul kotak penuh; mengetuknya membuka daftar chapter
             dengan sampul yang sama, tombol kembali, dan hapus semua unduhan
             judul tersebut.
+          - Antrean unduhan hanya tampil saat ada chapter yang sedang berjalan
+            atau gagal. Baris yang sudah selesai dibersihkan otomatis karena
+            sudah tercatat di rak Tersimpan.
           - Halaman Pengaturan dirapikan: bagian akun, pembaruan, tautan, dan
             traktir kopi tidak lagi memakai kartu terpisah, label bagian lebih
             rapat, judul halaman yang berulang dihapus, sakelar kembali bulat,
