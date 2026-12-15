@@ -334,6 +334,7 @@ html.light .auth-card {
 }
 
 .auth-form-note {
+  margin-top: 0.7rem;
   color: var(--ui-muted);
   font-size: 0.7rem;
   line-height: 1.6;

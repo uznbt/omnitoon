@@ -124,10 +124,7 @@ export default function Signup() {
         <header className="auth-card-head">
           <p className="kicker">Daftar</p>
           <h1>Buat akun Omnitoon.</h1>
-          <p>
-            Tanpa email. Cukup username dan kata sandi. Bookmark, riwayat, dan
-            pengaturan akan disinkronkan setelah masuk.
-          </p>
+          <p>Tanpa email. Cukup username dan kata sandi.</p>
         </header>
 
         {!configured ? <SetupNotice /> : null}
@@ -138,7 +135,7 @@ export default function Signup() {
             id="signup-username"
             label="Username"
             icon={UserRound}
-            hint="3–24 karakter. Huruf besar/kecil dianggap sama."
+            hint="3–24 karakter."
           >
             <input
               id="signup-username"
@@ -163,7 +160,6 @@ export default function Signup() {
             onChange={(event) => setPassword(event.target.value)}
             autoComplete="new-password"
             placeholder="Minimal 8 karakter"
-            hint="Gunakan minimal 8 karakter."
             disabled={disabled}
           />
 
@@ -182,10 +178,7 @@ export default function Signup() {
           </AuthSubmit>
         </form>
 
-        <p className="auth-form-note">
-          Tidak ada pemulihan kata sandi lewat email. Simpan kata sandi
-          baik-baik; kata sandi masih bisa diganti selama kamu masuk.
-        </p>
+        <p className="auth-form-note">Tidak ada reset lewat email. Simpan kata sandi.</p>
 
         <div className="auth-card-foot">
           <span>Sudah punya akun?</span>
@@ -193,10 +186,7 @@ export default function Signup() {
         </div>
       </div>
 
-      <p className="auth-legal">
-        Username dipakai untuk masuk. Kata sandi di-hash oleh Supabase Auth dan
-        tidak pernah disimpan di perangkat ini.
-      </p>
+      <p className="auth-legal">Kata sandi di-hash oleh Supabase Auth.</p>
     </AuthShell>
   );
 }

@@ -17,30 +17,29 @@ export default function AuthShell({ children }) {
           <p className="kicker">Akun Omnitoon</p>
           <h1>Baca di mana saja. Lanjut di mana pun.</h1>
           <p className="auth-lede">
-            Bookmark, riwayat, dan pengaturan ikut pindah perangkat. Katalog tetap
-            tersimpan di perangkat, jadi membaca tidak menunggu internet.
+            Bookmark, riwayat, dan pengaturan ikut pindah perangkat.
           </p>
 
           <ul className="auth-points">
             <li>
               <span className="auth-point-icon"><Cloud aria-hidden="true" /></span>
               <span>
-                <strong>Sync tanpa menunggu</strong>
-                Perubahan disimpan lokal dulu, lalu dikirim saat online.
+                <strong>Sync otomatis</strong>
+                Data lokal dikirim saat online.
               </span>
             </li>
             <li>
               <span className="auth-point-icon"><ShieldCheck aria-hidden="true" /></span>
               <span>
-                <strong>Hanya milikmu</strong>
-                Setiap baris dilindungi RLS. Akun lain tidak bisa membacanya.
+                <strong>Aman</strong>
+                Data dilindungi RLS.
               </span>
             </li>
             <li>
               <span className="auth-point-icon"><WifiOff aria-hidden="true" /></span>
               <span>
-                <strong>Tetap bisa dibaca offline</strong>
-                Tanpa internet, reader dan data lokal tetap jalan seperti biasa.
+                <strong>Offline</strong>
+                Reader tetap jalan tanpa internet.
               </span>
             </li>
           </ul>
@@ -48,7 +47,7 @@ export default function AuthShell({ children }) {
 
         <div className="auth-aside-foot">
           <Link to="/" className="auth-back">Kembali ke beranda</Link>
-          <span>Tanpa akun pun reader tetap bisa dipakai.</span>
+          <span>Tanpa akun tetap bisa dipakai.</span>
         </div>
       </aside>
 

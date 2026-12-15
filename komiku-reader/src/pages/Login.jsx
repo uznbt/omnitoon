@@ -65,10 +65,7 @@ export default function Login() {
         <header className="auth-card-head">
           <p className="kicker">Masuk</p>
           <h1>Lanjutkan rak bacamu.</h1>
-          <p>
-            Cukup username dan kata sandi. Tanpa email, tanpa kode verifikasi.
-            Bookmark, riwayat, dan pengaturan tetap tersimpan di akunmu.
-          </p>
+          <p>Cukup username dan kata sandi.</p>
         </header>
 
         {!configured ? <SetupNotice /> : null}
@@ -79,7 +76,7 @@ export default function Login() {
             id="login-username"
             label="Username"
             icon={UserRound}
-            hint="3–24 karakter. Tidak peka huruf besar/kecil."
+            hint="3–24 karakter."
           >
             <input
               id="login-username"
@@ -113,14 +110,11 @@ export default function Login() {
 
         <div className="auth-card-foot">
           <span>Belum punya akun?</span>
-          <Link to={`/daftar?next=${encodeURIComponent(nextPath)}`}>Daftar gratis</Link>
+          <Link to={`/daftar?next=${encodeURIComponent(nextPath)}`}>Daftar</Link>
         </div>
       </div>
 
-      <p className="auth-legal">
-        Akun hanya memakai username. Kata sandi diproses dan di-hash oleh
-        Supabase Auth; aplikasi tidak menyimpannya di perangkat.
-      </p>
+      <p className="auth-legal">Kata sandi di-hash oleh Supabase Auth.</p>
     </AuthShell>
   );
 }
