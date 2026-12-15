@@ -9,8 +9,7 @@ export default function AuthShell({ children }) {
 
       <aside className="auth-aside">
         <Link to="/" className="auth-brand" aria-label="Omnitoon, ke beranda">
-          <BrandMark className="brand-o" />
-          <span className="auth-brand-word">mni<em>toon</em></span>
+          <span className="auth-brand-word"><BrandMark className="brand-o" />mni<em>toon</em></span>
         </Link>
 
         <div className="auth-pitch">
