@@ -16,8 +16,12 @@ const LAST_SYNC_PREFIX = 'omnitoon_sync_last_v1:';
 
 const PAGE_SIZE = 500;
 const PUSH_CHUNK = 200;
-const SYNC_INTERVAL_MS = 30_000;
+// Realtime yang mengantar perubahan antarperangkat. Timer ini hanya jaring
+// pengaman kalau websocket diam-diam putus, jadi tidak perlu sering-sering.
+const SYNC_INTERVAL_MS = 5 * 60_000;
 const LOCAL_DEBOUNCE_MS = 2_500;
+// Hindari tarik data berulang saat pengguna bolak-balik tab dalam waktu dekat.
+const VISIBILITY_SYNC_COOLDOWN_MS = 15_000;
 const MAX_READ_CHAPTERS = 3000;
 
 const BOOKMARKS_KEY = 'komiku_bookmarks';
@@ -280,6 +284,15 @@ function applySettings(settings) {
 }
 
 function applySnapshot(snapshot, collections = new Set(SYNC_COLLECTIONS)) {
+  applyingRemote = true;
+  try {
+    applySnapshotUnsafe(snapshot, collections);
+  } finally {
+    applyingRemote = false;
+  }
+}
+
+function applySnapshotUnsafe(snapshot, collections) {
   if (collections.has('bookmarks')) {
     const items = Object.values(snapshot.bookmarks || {})
       .sort((left, right) => (right.timestamp || 0) - (left.timestamp || 0));
@@ -464,7 +477,9 @@ function applyRemoteRow(row, snapshot, touched) {
   if (!payload) return;
 
   if (kind === 'upsert') {
-    snapshot[collection][key] = mergePayload(collection, snapshot[collection][key], payload);
+    const merged = mergePayload(collection, snapshot[collection][key], payload);
+    if (stableStringify(merged) === stableStringify(snapshot[collection][key])) return;
+    snapshot[collection][key] = merged;
     // Hasil merge harus ikut ditulis ke localStorage. Kalau hanya disimpan di
     // memori, sync berikutnya melihat data lokal lama sebagai perubahan dan
     // menimpa hasil merge di cloud.
@@ -472,9 +487,19 @@ function applyRemoteRow(row, snapshot, touched) {
     return;
   }
 
+  // Kursor pull memakai `gte`, jadi baris di batas waktu ikut terbaca lagi.
+  // Baris yang isinya sama tidak boleh dianggap perubahan: kalau dianggap
+  // perubahan, event lokal memicu sync lagi tanpa henti.
+  const serialized = stableStringify(payload);
+  const current = snapshot[collection]?.[key];
+  if (state.baseline[collection]?.[key] === serialized
+      && stableStringify(current) === serialized) {
+    return;
+  }
+
   snapshot[collection][key] = payload;
   if (!state.baseline[collection]) state.baseline[collection] = {};
-  state.baseline[collection][key] = stableStringify(payload);
+  state.baseline[collection][key] = serialized;
   touched.add(collection);
 }
 
@@ -650,6 +675,7 @@ let running = false;
 let queued = false;
 let channel = null;
 let realtimeQueue = Promise.resolve();
+let applyingRemote = false;
 const listeners = new Set();
 
 function emit() {
@@ -771,9 +797,19 @@ function subscribeRealtime() {
     .subscribe();
 }
 
-const onLocalChange = () => scheduleSync();
+const onLocalChange = () => {
+  // Event dari applySnapshot berasal dari cloud, bukan dari pengguna. Jangan
+  // jadwalkan sync baru untuk perubahan yang baru saja diterapkan.
+  if (applyingRemote) return;
+  scheduleSync();
+};
+const canReachNetwork = () => typeof navigator === 'undefined' || navigator.onLine !== false;
 const onVisibility = () => {
-  if (document.visibilityState === 'visible') syncNow();
+  if (document.visibilityState !== 'visible' || !canReachNetwork()) return;
+  const justSynced = status.lastSyncAt
+    && Date.now() - status.lastSyncAt < VISIBILITY_SYNC_COOLDOWN_MS;
+  if (justSynced && pendingCount() === 0) return;
+  syncNow();
 };
 const onOnline = () => syncNow();
 
@@ -805,7 +841,7 @@ export function startSync(userId) {
   syncNow();
 
   timer = setInterval(() => {
-    if (document.visibilityState === 'visible') syncNow();
+    if (document.visibilityState === 'visible' && canReachNetwork()) syncNow();
   }, SYNC_INTERVAL_MS);
 }
 
