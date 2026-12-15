@@ -190,7 +190,7 @@ class MainActivity : TauriActivity() {
     try {
       val manager = getSystemService(ActivityManager::class.java) ?: return
       val tasks = manager.appTasks
-      val task = tasks.firstOrNull { it.taskInfo.taskId == taskId } ?: tasks.firstOrNull()
+      val task = tasks.firstOrNull { it.taskInfo?.taskId == taskId } ?: tasks.firstOrNull()
       task?.setExcludeFromRecents(hidden)
     } catch (_: Throwable) {
       // Some OEM launchers reject the call. The foreground service still helps.

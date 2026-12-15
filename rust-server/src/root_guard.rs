@@ -141,7 +141,9 @@ pub fn relaunch_without_root() -> Result<(), String> {
         command.env_remove(key);
     }
 
-    if unsafe { libc::initgroups(c_user.as_ptr(), gid) } != 0 {
+    // Linux declares the group as gid_t while macOS uses c_int; `as _` takes
+    // whichever type the platform's signature expects.
+    if unsafe { libc::initgroups(c_user.as_ptr(), gid as _) } != 0 {
         return Err(format!(
             "gagal menyiapkan grup user '{user}': {}",
             std::io::Error::last_os_error()
