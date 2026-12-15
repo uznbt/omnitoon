@@ -4,18 +4,10 @@ import { ArrowRight, Bookmark, LibraryBig, PanelLeftClose, PanelLeftOpen, Search
 import BrandMark from './BrandMark';
 import DiamondAvatar from './DiamondAvatar';
 import RailDiamond from './RailDiamond';
-import RailOriginIcon from './RailOriginIcon';
 import { useAuth } from '../lib/auth';
 import { isTunnelCommand, tunnelPassphrase, tunnelPlatform, tunnelResultNote, unlockTunnel } from '../lib/tunnel';
 
 const DEFAULT_INACTIVE = ['harem', 'ecchi', 'adult', 'smut', 'doujinshi', 'gore', 'yaoi', 'yuri', 'hentai', 'mature'];
-
-const NAV_LINKS = [
-  { to: '/pustaka', label: 'Pustaka', match: 'pustaka' },
-  { to: '/pustaka?tipe=manga', label: 'Manga', type: 'manga', flag: 'manga' },
-  { to: '/pustaka?tipe=manhwa', label: 'Manhwa', type: 'manhwa', flag: 'manhwa' },
-  { to: '/pustaka?tipe=manhua', label: 'Manhua', type: 'manhua', flag: 'manhua' },
-];
 
 export default function Navbar({ railCollapsed = false, onToggleRail }) {
   const navigate = useNavigate();
@@ -24,12 +16,10 @@ export default function Navbar({ railCollapsed = false, onToggleRail }) {
   const activeType = new URLSearchParams(location.search).get('tipe');
   const [searchQuery, setSearchQuery] = useState('');
   const [showRules, setShowRules] = useState(false);
-  const [showSearchBox, setShowSearchBox] = useState(false);
   const [isLightMode, setIsLightMode] = useState(false);
   const [keyNote, setKeyNote] = useState(null);
   const [unlocking, setUnlocking] = useState(false);
   const menuRef = useRef(null);
-  const searchRef = useRef(null);
 
   const [allGenresList, setAllGenresList] = useState([
     { name: 'Action', slug: 'action' },
@@ -84,7 +74,6 @@ export default function Navbar({ railCollapsed = false, onToggleRail }) {
 
     const handleClickOutside = (event) => {
       if (menuRef.current && !menuRef.current.contains(event.target)) setShowRules(false);
-      if (searchRef.current && !searchRef.current.contains(event.target)) setShowSearchBox(false);
     };
 
     document.addEventListener('mousedown', handleClickOutside);
@@ -128,7 +117,6 @@ export default function Navbar({ railCollapsed = false, onToggleRail }) {
     if (!value) return;
     if (isTunnelCommand(value)) {
       setSearchQuery('');
-      setShowSearchBox(false);
       setKeyNote(null);
       if (tunnelPlatform() === 'web' || unlocking) return;
       const passphrase = tunnelPassphrase(value);
@@ -143,7 +131,6 @@ export default function Navbar({ railCollapsed = false, onToggleRail }) {
       return;
     }
     navigate(`/cari?q=${encodeURIComponent(value)}`);
-    setShowSearchBox(false);
   };
 
   const toggleGenre = (slug) => {
@@ -225,66 +212,25 @@ export default function Navbar({ railCollapsed = false, onToggleRail }) {
           </button>
         </form>
 
-        <div className="hidden items-center justify-end gap-3 md:flex lg:justify-self-end">
-          <div className="nav-links flex items-center gap-3">
-            {NAV_LINKS.map(link => {
-              const active = link.type
-                ? activeType === link.type
-                : link.match === 'pustaka' && location.pathname === '/pustaka' && !activeType;
-              return (
-                <Link
-                  key={link.label}
-                  to={link.to}
-                  aria-current={active ? 'page' : undefined}
-                  aria-label={link.label}
-                  title={link.label}
-                  className={`nav-mark-btn ${active ? 'is-active' : ''}`}
-                >
-                  {link.flag ? (
-                    <RailOriginIcon type={link.flag} />
-                  ) : (
-                    <span className="nav-mark" aria-hidden="true">
-                      <RailDiamond />
-                      <LibraryBig />
-                    </span>
-                  )}
-                </Link>
-              );
-            })}
+        <div className="nav-actions hidden items-center justify-end md:flex lg:justify-self-end">
+          <div className="nav-links flex items-center gap-1">
+            <Link
+              to="/pustaka"
+              aria-current={location.pathname === '/pustaka' && !activeType ? 'page' : undefined}
+              aria-label="Pustaka"
+              title="Pustaka"
+              className={`nav-mark-btn ${location.pathname === '/pustaka' && !activeType ? 'is-active' : ''}`}
+            >
+              <span className="nav-mark" aria-hidden="true">
+                <RailDiamond />
+                <LibraryBig />
+              </span>
+            </Link>
           </div>
 
-          <div className="relative hidden items-center lg:hidden md:flex" ref={searchRef}>
-            <button
-              id="search-toggle-btn"
-              type="button"
-              onClick={() => setShowSearchBox(prev => !prev)}
-              className={`icon-btn ${showSearchBox ? 'is-active' : ''}`}
-              aria-label="Cari manga"
-              aria-expanded={showSearchBox}
-            >
-              <Search className="h-4 w-4" />
-            </button>
-            {showSearchBox && (
-              <div className="nav-pop absolute right-0 top-full z-50 mt-3 w-[340px]">
-                <form onSubmit={(e) => { handleSearch(e); setShowSearchBox(false); }} className="search-shell" role="search">
-                  <Search className="h-4 w-4 flex-shrink-0 text-slate-500" aria-hidden="true" />
-                  <input
-                    id="search-input-tablet"
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Cari judul..."
-                    aria-label="Cari judul manga"
-                    autoFocus
-                    required
-                  />
-                  <button type="submit" className="flex h-8 w-7 flex-shrink-0 items-center justify-center text-slate-500 hover:text-slate-100" aria-label="Cari">
-                    <ArrowRight className="h-4 w-4" />
-                  </button>
-                </form>
-              </div>
-            )}
-          </div>
+          <Link to="/cari" className="icon-btn nav-search-tablet" aria-label="Cari komik" title="Cari">
+            <Search className="h-4 w-4" />
+          </Link>
 
           <Link to="/bookmark" className="icon-btn nav-bookmark" aria-label="Bookmark" title="Bookmark">
             <Bookmark className="h-4 w-4" />
@@ -292,7 +238,7 @@ export default function Navbar({ railCollapsed = false, onToggleRail }) {
 
           <Link
             to={user ? '/akun' : '/masuk'}
-            className="icon-btn"
+            className="icon-btn nav-account"
             aria-label={user ? 'Akun' : 'Masuk'}
             title={user ? 'Akun' : 'Masuk'}
           >
@@ -305,7 +251,11 @@ export default function Navbar({ railCollapsed = false, onToggleRail }) {
             {isLightMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </button>
 
-          <div className="relative flex items-center" ref={menuRef}>
+          <Link to="/?mobile_view=settings" className="icon-btn nav-settings-tablet" aria-label="Pengaturan" title="Pengaturan">
+            <Settings className="h-4 w-4" />
+          </Link>
+
+          <div className="nav-settings-desktop" ref={menuRef}>
             <button
               onClick={() => setShowRules(prev => !prev)}
               className={`icon-btn ${showRules ? 'is-active' : ''}`}

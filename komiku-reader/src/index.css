@@ -336,8 +336,14 @@ img { max-width: 100%; }
   text-transform: uppercase;
 }
 
-/* Rail marks reused in the tablet top bar: the library diamond plus the
-   origin flags, sized like the neighbouring icon buttons. */
+/* Pustaka keeps the side rail's diamond mark in the tablet top bar; the
+   diamond itself carries hover and current state without a square behind it. */
+.nav-actions { gap: 0.25rem; }
+
+@media (min-width: 1024px) {
+  .nav-actions { gap: 0.75rem; }
+}
+
 .nav-mark-btn {
   display: inline-flex;
   align-items: center;
@@ -345,19 +351,10 @@ img { max-width: 100%; }
   width: 2.75rem;
   height: 2.75rem;
   flex: 0 0 auto;
-  border-radius: var(--ui-radius-sm);
   color: var(--ui-muted);
-  transition: background-color 0.15s ease, color 0.15s ease;
 }
 
-.nav-mark-btn:hover { background: var(--ui-surface-raised); }
-
-.nav-mark-btn:focus-visible {
-  outline: 2px solid var(--ui-accent);
-  outline-offset: 2px;
-}
-
-.nav-mark-btn.is-active { background: var(--ui-accent-soft); }
+.nav-mark-btn:focus-visible { outline: none; }
 
 .nav-mark {
   position: relative;
@@ -378,7 +375,6 @@ img { max-width: 100%; }
   overflow: visible;
   pointer-events: none;
   transform: translate(-50%, -50%);
-  transition: width 0.15s ease, height 0.15s ease;
 }
 
 .nav-mark > .rail-diamond path {
@@ -402,11 +398,6 @@ img { max-width: 100%; }
   fill: var(--ui-accent-soft);
 }
 
-.nav-mark-btn.is-active .nav-mark > .rail-diamond {
-  width: 2.65rem;
-  height: 2.65rem;
-}
-
 .nav-mark-btn.is-active .nav-mark > .rail-diamond path {
   fill: var(--ui-accent);
   stroke: transparent;
@@ -414,26 +405,13 @@ img { max-width: 100%; }
 
 .nav-mark-btn.is-active .nav-mark > svg:not(.rail-diamond) { color: #fff; }
 
-.nav-mark-btn > .rail-origin-flag {
-  width: 2rem;
-  height: 2rem;
-  flex-shrink: 0;
-  overflow: visible;
+.nav-mark-btn:focus-visible .nav-mark > .rail-diamond {
+  filter: drop-shadow(0 0 2px var(--ui-accent));
 }
 
-.nav-mark-btn > .rail-origin-flag .rail-origin-outline {
-  stroke: color-mix(in srgb, var(--ui-text) 18%, transparent);
-  stroke-width: 1;
-  vector-effect: non-scaling-stroke;
-  transition: stroke 0.15s ease;
-}
-
-.nav-mark-btn:hover > .rail-origin-flag .rail-origin-outline {
-  stroke: var(--ui-muted);
-}
-
-.nav-mark-btn.is-active > .rail-origin-flag .rail-origin-outline {
+.nav-mark-btn:focus-visible .nav-mark > .rail-diamond path {
   stroke: var(--ui-accent);
+  stroke-width: 2;
 }
 
 .icon-btn {
@@ -499,6 +477,23 @@ img { max-width: 100%; }
 
 /* Desktop-only field: Tailwind's hidden loses to .search-shell's display. */
 .nav-search-desktop { display: none; }
+
+/* Tablet uses page routes for search and settings instead of floating boxes. */
+.nav-search-tablet,
+.nav-settings-tablet { display: none; }
+
+.nav-settings-desktop {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+@media (min-width: 768px) and (max-width: 1023px) {
+  .nav-search-tablet,
+  .nav-settings-tablet { display: inline-flex; }
+  .nav-settings-desktop,
+  .nav-account { display: none; }
+}
 
 @media (min-width: 1024px) {
   .nav-search-desktop { display: flex; }
