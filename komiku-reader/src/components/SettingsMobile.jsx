@@ -669,7 +669,8 @@ export default function SettingsMobile() {
         <p className="kicker">Preferensi</p>
         <h1 className="page-title mt-2">Pengaturan</h1>
         <p className="page-lede mt-3">
-          Atur tema, filter konten, rekomendasi, dan penyimpanan. Perubahan diterapkan setelah kamu menekan tombol di bawah.
+          Tema, notifikasi, filter konten, dan penyimpanan. Perubahan berlaku
+          setelah kamu menekan Terapkan.
         </p>
       </header>
 
@@ -732,7 +733,13 @@ export default function SettingsMobile() {
                   )}
                 </div>
                 {updateInfo.notes && (
-                  <div className="settings-update-notes">{updateInfo.notes}</div>
+                  <details className="settings-update-details">
+                    <summary>
+                      Catatan rilis v{updateInfo.latest}
+                      <ChevronDown aria-hidden="true" />
+                    </summary>
+                    <div className="settings-update-notes">{updateInfo.notes}</div>
+                  </details>
                 )}
                 {!nativeUpdate && updateInfo.install && (
                   <div className="settings-update-install">
@@ -1092,7 +1099,7 @@ export default function SettingsMobile() {
       </section>
       )}
 
-      <section className="settings-group" aria-labelledby="settings-sensitif">
+      <section className="settings-group settings-group--tight" aria-labelledby="settings-sensitif">
         <h2 className="settings-disclosure-heading">
           <button
             type="button"
@@ -1118,7 +1125,7 @@ export default function SettingsMobile() {
           <div className="settings-list">
             {sensitiveGenres.map((g) => (
               <div key={g.slug} className="settings-row" onClick={() => toggleGenre(g.slug)}>
-                <span className="font-semibold text-red-400">{g.name}</span>
+                <span className="settings-row-danger">{g.name}</span>
                 <Switch checked={!inactiveGenres.includes(g.slug)} onChange={() => toggleGenre(g.slug)} label={`Tampilkan genre ${g.name}`} />
               </div>
             ))}
@@ -1126,7 +1133,7 @@ export default function SettingsMobile() {
         </div>
       </section>
 
-      <section className="settings-group" aria-labelledby="settings-umum">
+      <section className="settings-group settings-group--tight" aria-labelledby="settings-umum">
         <h2 className="settings-disclosure-heading">
           <button
             type="button"

@@ -869,19 +869,18 @@ html.light .account-badge.is-ok {
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  margin-top: 0.75rem;
-  padding: 0.95rem 1rem;
-  border: 1px solid var(--ui-line);
-  border-radius: var(--ui-radius-sm);
-  background: var(--ui-surface);
+  padding: 0.8rem 0;
+  border-top: 1px solid var(--ui-line);
+  border-bottom: 1px solid var(--ui-line-soft);
   color: inherit;
   text-decoration: none;
-  transition: border-color 0.15s ease, background-color 0.15s ease;
+  transition: color 0.15s ease;
 }
 
-.settings-account-row:hover {
-  border-color: var(--ui-muted);
-  background: var(--ui-surface-raised);
+@media (hover: hover) {
+  .settings-account-row:hover .settings-account-main strong {
+    color: var(--ui-accent);
+  }
 }
 
 .settings-account-main {
@@ -894,32 +893,35 @@ html.light .account-badge.is-ok {
 .settings-account-avatar {
   display: grid;
   place-items: center;
-  width: 2.5rem;
-  height: 2.5rem;
+  width: 2.25rem;
+  height: 2.25rem;
   flex: 0 0 auto;
+  border: 1px solid var(--ui-line);
   border-radius: 50%;
-  background: var(--ui-accent);
-  color: var(--ui-accent-ink);
-  font-size: 0.95rem;
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent);
+  font-size: 0.9rem;
   font-weight: 800;
 }
 
 .settings-account-avatar svg {
-  width: 1.1rem;
-  height: 1.1rem;
+  width: 1.05rem;
+  height: 1.05rem;
 }
 
 .settings-account-main strong {
   display: block;
-  font-size: 0.8rem;
+  font-size: 0.95rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
 }
 
 .settings-account-main small {
   display: block;
-  margin-top: 0.1rem;
+  margin-top: 0.15rem;
   overflow: hidden;
   color: var(--ui-muted);
-  font-size: 0.7rem;
+  font-size: 0.76rem;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
