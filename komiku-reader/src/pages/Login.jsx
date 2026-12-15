@@ -99,7 +99,7 @@ export default function Login() {
             value={password}
             onChange={(event) => setPassword(event.target.value)}
             autoComplete="current-password"
-            placeholder="Kata sandi"
+            placeholder="Minimal 8 karakter"
             disabled={disabled}
           />
 
