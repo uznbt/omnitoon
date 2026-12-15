@@ -449,31 +449,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Unggah rilis gagal." }
 
   macos:
-    name: macOS ${{ matrix.label }}
+    name: macOS (semua arsitektur)
     needs: prepare
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - label: Intel (x86_64)
-            target: x86_64-apple-darwin
-            arch: x86_64
-            suffix: intel
-            cache: macos-x86_64
-            rust_targets: x86_64-apple-darwin
-          - label: Apple Silicon (arm64)
-            target: aarch64-apple-darwin
-            arch: aarch64
-            suffix: apple-silicon
-            cache: macos-aarch64
-            rust_targets: aarch64-apple-darwin
-          - label: Universal (Intel + Apple Silicon)
-            target: universal-apple-darwin
-            arch: universal
-            suffix: universal
-            cache: macos-universal
-            rust_targets: aarch64-apple-darwin,x86_64-apple-darwin
     runs-on: macos-latest
+    env:
+      VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+      VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -491,14 +472,14 @@ jobs:
       - name: Siapkan Rust
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.rust_targets }}
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
           components: llvm-tools-preview
 
       - name: Cache Rust
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: komiku-reader/src-tauri -> target
-          key: ${{ matrix.cache }}
+          key: macos-all
 
       - name: Instal dependensi frontend
         working-directory: komiku-reader
@@ -510,50 +491,50 @@ jobs:
           test -s play.db.omz
           ls -lh play.db.omz
 
-      - name: Build paket macOS
+      - name: Build, uji, dan kumpulkan paket macOS
         working-directory: komiku-reader
-        env:
-          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
-        run: npm run tauri -- build --features custom-protocol --target ${{ matrix.target }} --bundles app,dmg
-
-      - name: Uji katalog tertanam
         run: |
           set -euo pipefail
-          HOST_ARCH="$(uname -m)"
-          if [ "${{ matrix.target }}" != "universal-apple-darwin" ] && [ "$HOST_ARCH" != "${{ matrix.arch }}" ]; then
-            echo "Lewati uji jalan: target ${{ matrix.arch }}, runner $HOST_ARCH."
-            exit 0
-          fi
-          BIN="$(find komiku-reader/src-tauri/target/${{ matrix.target }}/release -maxdepth 1 -type f -perm -111 -name 'omnitoon-desktop*' | head -n1)"
-          test -n "$BIN"
-          echo "binary: $BIN"
-          rm -rf /tmp/omni-seed
-          OMNITOON_SEED_ONLY=1 OMNITOON_BASE_DIR=/tmp/omni-seed "$BIN"
-          test -s /tmp/omni-seed/play.db.omz
-          test -f /tmp/omni-seed/play.db.omz.installed
-          test ! -f /tmp/omni-seed/play.db
-          FORMAT="$(sqlite3 /tmp/omni-seed/play.db.omz "select value from meta where key='format';")"
-          test "$FORMAT" = "omnitoon-zstd-v1"
-          CHECK="$(sqlite3 /tmp/omni-seed/play.db.omz "pragma quick_check;")"
-          test "$CHECK" = "ok"
-          LOGICAL="$(sqlite3 /tmp/omni-seed/play.db.omz "select value from meta where key='logical_size';")"
-          test "$LOGICAL" -gt 100000000
-          ls -lh /tmp/omni-seed/play.db.omz
-          echo "Katalog macOS tertanam dan tersemai dengan benar."
-
-      - name: Kumpulkan paket macOS
-        run: |
-          set -euo pipefail
-          OUT=artifacts/macos
+          OUT="$GITHUB_WORKSPACE/artifacts/macos"
           mkdir -p "$OUT"
-          BUNDLE=komiku-reader/src-tauri/target/${{ matrix.target }}/release/bundle
-          DMG="$(find "$BUNDLE/dmg" -maxdepth 1 -type f -name '*.dmg' | head -n1)"
-          test -n "$DMG"
-          cp "$DMG" "$OUT/Omnitoon-${RELEASE_TAG}-macos-${{ matrix.suffix }}.dmg"
-          APP="$(find "$BUNDLE/macos" -maxdepth 1 -type d -name '*.app' | head -n1)"
-          test -n "$APP"
-          ditto -c -k --sequesterRsrc --keepParent "$APP" "$OUT/Omnitoon-${RELEASE_TAG}-macos-${{ matrix.suffix }}.zip"
+          for SPEC in \
+            "x86_64-apple-darwin:intel:x86_64" \
+            "aarch64-apple-darwin:apple-silicon:aarch64" \
+            "universal-apple-darwin:universal:universal"; do
+            IFS=: read -r TARGET SUFFIX ARCH <<< "$SPEC"
+            echo "== macOS $SUFFIX ($TARGET) =="
+            npm run tauri -- build --features custom-protocol --target "$TARGET" --bundles app,dmg
+
+            HOST_ARCH="$(uname -m)"
+            if [ "$TARGET" = "universal-apple-darwin" ] || [ "$HOST_ARCH" = "$ARCH" ]; then
+              BIN="$(find "src-tauri/target/$TARGET/release" -maxdepth 1 -type f -perm -111 -name 'omnitoon-desktop*' | head -n1)"
+              test -n "$BIN"
+              echo "binary: $BIN"
+              rm -rf /tmp/omni-seed
+              OMNITOON_SEED_ONLY=1 OMNITOON_BASE_DIR=/tmp/omni-seed "$BIN"
+              test -s /tmp/omni-seed/play.db.omz
+              test -f /tmp/omni-seed/play.db.omz.installed
+              test ! -f /tmp/omni-seed/play.db
+              FORMAT="$(sqlite3 /tmp/omni-seed/play.db.omz "select value from meta where key='format';")"
+              test "$FORMAT" = "omnitoon-zstd-v1"
+              CHECK="$(sqlite3 /tmp/omni-seed/play.db.omz "pragma quick_check;")"
+              test "$CHECK" = "ok"
+              LOGICAL="$(sqlite3 /tmp/omni-seed/play.db.omz "select value from meta where key='logical_size';")"
+              test "$LOGICAL" -gt 100000000
+              ls -lh /tmp/omni-seed/play.db.omz
+              echo "Katalog macOS $SUFFIX tertanam dan tersemai dengan benar."
+            else
+              echo "Lewati uji jalan: target $ARCH, runner $HOST_ARCH."
+            fi
+
+            BUNDLE="src-tauri/target/$TARGET/release/bundle"
+            DMG="$(find "$BUNDLE/dmg" -maxdepth 1 -type f -name '*.dmg' | head -n1)"
+            test -n "$DMG"
+            cp "$DMG" "$OUT/Omnitoon-${RELEASE_TAG}-macos-$SUFFIX.dmg"
+            APP="$(find "$BUNDLE/macos" -maxdepth 1 -type d -name '*.app' | head -n1)"
+            test -n "$APP"
+            ditto -c -k --sequesterRsrc --keepParent "$APP" "$OUT/Omnitoon-${RELEASE_TAG}-macos-$SUFFIX.zip"
+          done
           ls -lh "$OUT"
 
       - name: Unggah paket macOS ke rilis
