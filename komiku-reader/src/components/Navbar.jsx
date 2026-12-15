@@ -1,8 +1,10 @@
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useState, useEffect, useRef } from 'react';
-import { ArrowRight, Bookmark, PanelLeftClose, PanelLeftOpen, Search, Settings, Moon, Sun, UserRound, X } from 'lucide-react';
+import { ArrowRight, Bookmark, LibraryBig, PanelLeftClose, PanelLeftOpen, Search, Settings, Moon, Sun, UserRound, X } from 'lucide-react';
 import BrandMark from './BrandMark';
 import DiamondAvatar from './DiamondAvatar';
+import RailDiamond from './RailDiamond';
+import RailOriginIcon from './RailOriginIcon';
 import { useAuth } from '../lib/auth';
 import { isTunnelCommand, tunnelPassphrase, tunnelPlatform, tunnelResultNote, unlockTunnel } from '../lib/tunnel';
 
@@ -10,9 +12,9 @@ const DEFAULT_INACTIVE = ['harem', 'ecchi', 'adult', 'smut', 'doujinshi', 'gore'
 
 const NAV_LINKS = [
   { to: '/pustaka', label: 'Pustaka', match: 'pustaka' },
-  { to: '/pustaka?tipe=manga', label: 'Manga', type: 'manga' },
-  { to: '/pustaka?tipe=manhwa', label: 'Manhwa', type: 'manhwa' },
-  { to: '/pustaka?tipe=manhua', label: 'Manhua', type: 'manhua' },
+  { to: '/pustaka?tipe=manga', label: 'Manga', type: 'manga', flag: 'manga' },
+  { to: '/pustaka?tipe=manhwa', label: 'Manhwa', type: 'manhwa', flag: 'manhwa' },
+  { to: '/pustaka?tipe=manhua', label: 'Manhua', type: 'manhua', flag: 'manhua' },
 ];
 
 export default function Navbar({ railCollapsed = false, onToggleRail }) {
@@ -224,7 +226,7 @@ export default function Navbar({ railCollapsed = false, onToggleRail }) {
         </form>
 
         <div className="hidden items-center justify-end gap-3 md:flex lg:justify-self-end">
-          <div className="nav-links flex items-center gap-4 lg:gap-5">
+          <div className="nav-links flex items-center gap-3">
             {NAV_LINKS.map(link => {
               const active = link.type
                 ? activeType === link.type
@@ -234,9 +236,18 @@ export default function Navbar({ railCollapsed = false, onToggleRail }) {
                   key={link.label}
                   to={link.to}
                   aria-current={active ? 'page' : undefined}
-                  className="nav-link"
+                  aria-label={link.label}
+                  title={link.label}
+                  className={`nav-mark-btn ${active ? 'is-active' : ''}`}
                 >
-                  {link.label}
+                  {link.flag ? (
+                    <RailOriginIcon type={link.flag} />
+                  ) : (
+                    <span className="nav-mark" aria-hidden="true">
+                      <RailDiamond />
+                      <LibraryBig />
+                    </span>
+                  )}
                 </Link>
               );
             })}
@@ -275,7 +286,7 @@ export default function Navbar({ railCollapsed = false, onToggleRail }) {
             )}
           </div>
 
-          <Link to="/bookmark" className="icon-btn" aria-label="Bookmark" title="Bookmark">
+          <Link to="/bookmark" className="icon-btn nav-bookmark" aria-label="Bookmark" title="Bookmark">
             <Bookmark className="h-4 w-4" />
           </Link>
 

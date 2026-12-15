@@ -336,33 +336,105 @@ img { max-width: 100%; }
   text-transform: uppercase;
 }
 
-.nav-link {
-  position: relative;
+/* Rail marks reused in the tablet top bar: the library diamond plus the
+   origin flags, sized like the neighbouring icon buttons. */
+.nav-mark-btn {
   display: inline-flex;
   align-items: center;
-  min-height: 2.5rem;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  flex: 0 0 auto;
+  border-radius: var(--ui-radius-sm);
   color: var(--ui-muted);
-  font-size: 0.84rem;
-  font-weight: 700;
-  letter-spacing: 0;
-  text-transform: none;
-  transition: color 0.15s ease;
+  transition: background-color 0.15s ease, color 0.15s ease;
 }
 
-.nav-link::after {
-  content: "";
+.nav-mark-btn:hover { background: var(--ui-surface-raised); }
+
+.nav-mark-btn:focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 2px;
+}
+
+.nav-mark-btn.is-active { background: var(--ui-accent-soft); }
+
+.nav-mark {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  flex: 0 0 auto;
+}
+
+.nav-mark > .rail-diamond {
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0.3rem;
-  height: 2px;
-  background: transparent;
-  transition: background-color 0.15s ease;
+  top: 50%;
+  left: 50%;
+  width: 2.2rem;
+  height: 2.2rem;
+  overflow: visible;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  transition: width 0.15s ease, height 0.15s ease;
 }
 
-.nav-link:hover { color: var(--ui-text); }
-.nav-link[aria-current="page"] { color: var(--ui-text); }
-.nav-link[aria-current="page"]::after { background: var(--ui-accent); }
+.nav-mark > .rail-diamond path {
+  fill: transparent;
+  stroke: color-mix(in srgb, var(--ui-text) 18%, transparent);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+  transition: fill 0.15s ease, stroke 0.15s ease;
+}
+
+.nav-mark > svg:not(.rail-diamond) {
+  position: relative;
+  z-index: 1;
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+  stroke-width: 1.8;
+}
+
+.nav-mark-btn:hover .nav-mark > .rail-diamond path {
+  fill: var(--ui-accent-soft);
+}
+
+.nav-mark-btn.is-active .nav-mark > .rail-diamond {
+  width: 2.65rem;
+  height: 2.65rem;
+}
+
+.nav-mark-btn.is-active .nav-mark > .rail-diamond path {
+  fill: var(--ui-accent);
+  stroke: transparent;
+}
+
+.nav-mark-btn.is-active .nav-mark > svg:not(.rail-diamond) { color: #fff; }
+
+.nav-mark-btn > .rail-origin-flag {
+  width: 2rem;
+  height: 2rem;
+  flex-shrink: 0;
+  overflow: visible;
+}
+
+.nav-mark-btn > .rail-origin-flag .rail-origin-outline {
+  stroke: color-mix(in srgb, var(--ui-text) 18%, transparent);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+  transition: stroke 0.15s ease;
+}
+
+.nav-mark-btn:hover > .rail-origin-flag .rail-origin-outline {
+  stroke: var(--ui-muted);
+}
+
+.nav-mark-btn.is-active > .rail-origin-flag .rail-origin-outline {
+  stroke: var(--ui-accent);
+}
 
 .icon-btn {
   display: inline-flex;
@@ -430,6 +502,8 @@ img { max-width: 100%; }
 
 @media (min-width: 1024px) {
   .nav-search-desktop { display: flex; }
+  /* Laptop layout keeps the collection link in the side rail, not the bar. */
+  .nav-bookmark { display: none; }
 }
 
 /* ---------- Footer ---------- */
@@ -5442,7 +5516,7 @@ html.light .window-control.is-close:active {
   width: 2.375rem;
   height: 2.375rem;
 }
-.window-frameless .app-nav .nav-link { min-height: 2.375rem; }
+.window-frameless .app-nav .nav-mark-btn { width: 2.375rem; height: 2.375rem; }
 
 /* The caption row is 39px tall, so the desktop search keeps a slimmer
    profile than the mobile field. A hairline border and a mostly transparent
