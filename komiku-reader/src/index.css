@@ -3626,28 +3626,34 @@ html.reader-zoomed .reader-stage {
   transition: width 0.14s linear;
 }
 
-/* Kilau putih bergerak di dalam isian meter. Durasi dan opasitasnya diatur
-   dari React: makin penuh tarikannya, makin cepat kilaunya. */
+/* Shimmer lembut di dalam isian meter, seperti skeleton loading: satu pita
+   tipis yang lewat lalu jeda. Durasi dan opasitasnya diatur dari React;
+   makin penuh tarikannya, makin cepat pita itu melintas. */
 .reader-gate-meter span::after {
   content: "";
   position: absolute;
-  inset: 0;
-  background-image: repeating-linear-gradient(
-    115deg,
-    transparent 0 4px,
-    rgba(255, 255, 255, 0.18) 4px 6px,
-    rgba(255, 255, 255, 0.95) 6px 8px,
-    rgba(255, 255, 255, 0.18) 8px 10px,
-    transparent 10px 16px
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 55%;
+  border-radius: inherit;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.08) 20%,
+    rgba(255, 255, 255, 0.34) 50%,
+    rgba(255, 255, 255, 0.08) 80%,
+    transparent 100%
   );
-  background-size: 32px 100%;
-  opacity: var(--gate-glint-opacity, 0.5);
-  animation: reader-gate-glint var(--gate-glint-duration, 1.9s) linear infinite;
+  opacity: var(--gate-glint-opacity, 0.3);
+  filter: blur(1px);
+  animation: reader-gate-glint var(--gate-glint-duration, 2.2s) ease-in-out infinite;
+  will-change: transform;
 }
 
 @keyframes reader-gate-glint {
-  from { background-position: 0 0; }
-  to { background-position: 32px 0; }
+  0% { transform: translateX(-110%) skewX(-16deg); }
+  60%, 100% { transform: translateX(200%) skewX(-16deg); }
 }
 
 .reader-end {

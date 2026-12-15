@@ -370,8 +370,8 @@ export default function Reader() {
     ? gateNextChapter.title || gateNextChapter.label || `Chapter ${gateNextChapter.num ?? ''}`.trim()
     : '';
   // Kilau di dalam meter bergerak makin cepat saat tarikan mendekati penuh.
-  const gateGlintDuration = (1.9 - (gatePercent / 100) * 1.5).toFixed(2);
-  const gateGlintOpacity = (0.4 + (gatePercent / 100) * 0.55).toFixed(2);
+  const gateGlintDuration = (2.2 - (gatePercent / 100) * 1.5).toFixed(2);
+  const gateGlintOpacity = (0.25 + (gatePercent / 100) * 0.3).toFixed(2);
 
   // Keep the next few chapters ready offline when the reader advances. The
   // queue dedupes by URL, so repeated renders never enqueue the same chapter.
