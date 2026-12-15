@@ -721,6 +721,11 @@ jobs:
             kanan aplikasi lalu pilih Open pada peluncuran pertama.
 
           Baru:
+          - Akun opsional dengan username dan kata sandi. Bookmark, riwayat,
+            chapter terbaca, dan pengaturan tersinkron antarperangkat lewat
+            Supabase. Perubahan dari perangkat lain masuk lewat Realtime tanpa
+            polling berkala; kalau koneksi Realtime putus, aplikasi menarik
+            data tiap menit sampai tersambung lagi.
           - Tautan omnitoon.my.id untuk manga dan chapter terbuka langsung di
             aplikasi Android. Kalau Android belum memverifikasi tautannya,
             aktifkan omnitoon.my.id di Pengaturan > Aplikasi > Omnitoon >
