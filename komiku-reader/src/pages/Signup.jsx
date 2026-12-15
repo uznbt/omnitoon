@@ -123,7 +123,7 @@ export default function Signup() {
       <div className="auth-card">
         <header className="auth-card-head">
           <p className="kicker">Daftar</p>
-          <h1>Buat akun Omnitoon.</h1>
+          <h1>Buat akun.</h1>
           <p>Tanpa email. Cukup username dan kata sandi.</p>
         </header>
 
