@@ -11,6 +11,7 @@ import { readHomeCache } from './lib/homeCache';
 
 import AgeGate from './components/AgeGate';
 import ReaderLoadingSkeleton from './components/ReaderLoadingSkeleton';
+import AuthLoadingSkeleton from './components/auth/AuthLoadingSkeleton';
 
 // Lazy load pages agar tidak berat di HP saat pertama kali buka
 const Home = lazy(() => import('./pages/Home'));
@@ -210,6 +211,12 @@ export default function App() {
   const [homeCache, setHomeCache] = useState(() => readHomeCache());
   const [detailCache, setDetailCache] = useState({});
 
+  const pageFallback = isReaderPage
+    ? <ReaderLoadingSkeleton slug={readerSlug} />
+    : isAuthPage
+      ? <AuthLoadingSkeleton />
+      : <PageLoader />;
+
   return (
     <MangaCacheContext.Provider value={{ homeCache, setHomeCache, detailCache, setDetailCache }}>
       <div className={`app ${isBarePage ? 'p-0' : 'desktop-shell pt-[61px] md:pt-[65px] pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0'}`}>
@@ -219,7 +226,7 @@ export default function App() {
         <DeepLinkBridge />
         <GlobalShortcuts />
         {!isBarePage && <RailChrome />}
-        <Suspense fallback={isReaderPage ? <ReaderLoadingSkeleton slug={readerSlug} /> : <PageLoader />}>
+        <Suspense fallback={pageFallback}>
           <Routes>
             <Route path="/" element={<Home />} />
             <Route path="/pustaka" element={<Pustaka />} />
