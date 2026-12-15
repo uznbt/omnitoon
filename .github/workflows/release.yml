@@ -775,9 +775,10 @@ jobs:
             yang dihapus; chapter unduhan offline tetap utuh.
 
           Perbaikan:
-          - Halaman masuk dan daftar di ponsel ditata ulang: bilah atas dengan
-            tombol tutup, kartu yang lebih lega, input berukuran 16 px supaya
-            tidak memicu zoom otomatis, dan tautan lanjut tanpa akun.
+          - Halaman masuk dan daftar di ponsel ditata ulang tanpa kartu: bilah
+            atas dengan tombol kembali dan wordmark, judul besar rata kiri,
+            kolom isian 16 px supaya tidak memicu zoom otomatis, label yang
+            naik ke garis atas kolom saat diisi, dan tautan lanjut tanpa akun.
           - Notifikasi desktop di Linux memakai ikon Omnitoon, bukan ikon
             berkas kosong.
           - Daftar unduhan, ruang penyimpanan, dan berkas offline hanya bisa
