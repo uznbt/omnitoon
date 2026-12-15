@@ -165,6 +165,15 @@
   display: none;
 }
 
+.auth-mobile-close,
+.auth-mobile-skip {
+  display: none;
+}
+
+.auth-content {
+  display: contents;
+}
+
 .auth-card {
   padding: clamp(1.4rem, 3vw, 2.2rem);
   border: 1px solid var(--ui-line);
@@ -231,6 +240,7 @@ html.light .auth-card {
 }
 
 .auth-control {
+  --auth-control-bg: var(--ui-bg);
   display: flex;
   align-items: center;
   gap: 0.55rem;
@@ -238,7 +248,7 @@ html.light .auth-card {
   padding: 0 0.8rem;
   border: 1px solid var(--ui-line);
   border-radius: var(--ui-radius-sm);
-  background: var(--ui-bg);
+  background: var(--auth-control-bg);
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
@@ -273,6 +283,14 @@ html.light .auth-card {
 .auth-control input:disabled {
   cursor: not-allowed;
   opacity: 0.6;
+}
+
+.auth-control input:-webkit-autofill,
+.auth-control input:-webkit-autofill:hover,
+.auth-control input:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--ui-text);
+  -webkit-box-shadow: 0 0 0 1000px var(--auth-control-bg) inset;
+  caret-color: var(--ui-text);
 }
 
 .auth-control-icon {
@@ -950,7 +968,14 @@ html.light .account-badge.is-ok {
 
 @media (max-width: 900px) {
   .auth-page {
-    grid-template-columns: 1fr;
+    display: block;
+    min-height: 100dvh;
+  }
+
+  .auth-glow {
+    background:
+      radial-gradient(24rem 18rem at 50% -8%, rgba(241, 90, 59, 0.1), transparent 72%),
+      radial-gradient(24rem 20rem at 100% 100%, rgba(211, 176, 114, 0.04), transparent 74%);
   }
 
   .auth-aside {
@@ -958,25 +983,191 @@ html.light .account-badge.is-ok {
   }
 
   .auth-panel {
-    align-items: flex-start;
-    min-height: 100vh;
+    display: block;
     min-height: 100dvh;
-    padding: 1.25rem 1rem 2rem;
+    padding: 0;
   }
 
   .auth-panel-inner {
-    width: min(28rem, 100%);
-    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    min-height: 100dvh;
+    margin: 0;
+    padding: 0 0.9rem calc(1rem + env(safe-area-inset-bottom));
+  }
+
+  .auth-content {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .auth-content::before,
+  .auth-content::after {
+    content: "";
+    flex: 1 1 0;
+    min-height: 0;
+  }
+
+  .auth-content > * {
+    flex: 0 0 auto;
+  }
+
+  .auth-mobile-bar {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 0 -0.9rem 1rem;
+    padding: calc(0.7rem + env(safe-area-inset-top)) 1rem 0.7rem;
+    border-bottom: 1px solid var(--ui-line-soft);
+    background: color-mix(in srgb, var(--ui-bg) 86%, transparent);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
   }
 
   .auth-mobile-brand {
     display: inline-flex;
-    margin: 0 0 1.2rem 0.25rem;
+    margin: 0;
+  }
+
+  .auth-mobile-brand .brand-o {
+    width: 1.45rem;
+    height: 1.45rem;
+  }
+
+  .auth-mobile-brand span {
+    font-size: 1.35rem;
+  }
+
+  .auth-mobile-close {
+    display: grid;
+    place-items: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    border: 1px solid var(--ui-line);
+    border-radius: 50%;
+    background: var(--ui-surface);
+    color: var(--ui-muted);
+  }
+
+  .auth-mobile-close svg {
+    width: 1.1rem;
+    height: 1.1rem;
   }
 
   .auth-card {
-    padding: 1.35rem 1.15rem;
-    border-radius: var(--ui-radius);
+    position: relative;
+    width: 100%;
+    max-width: 30rem;
+    margin: 0.25rem auto 0;
+    padding: 1.35rem 1.2rem;
+    overflow: hidden;
+    border-color: var(--ui-line);
+    border-radius: 20px;
+    background:
+      linear-gradient(180deg, color-mix(in srgb, var(--ui-surface) 94%, var(--ui-text) 6%), var(--ui-surface) 36%);
+    box-shadow: 0 20px 55px rgba(0, 0, 0, 0.3);
+  }
+
+  .auth-card::before {
+    position: absolute;
+    inset: 0 0 auto;
+    height: 2px;
+    background: linear-gradient(90deg, var(--ui-accent), color-mix(in srgb, var(--ui-accent) 35%, transparent) 55%, transparent);
+    content: "";
+  }
+
+  html.light .auth-card {
+    box-shadow: 0 18px 45px rgba(24, 24, 27, 0.08);
+  }
+
+  .auth-card-head h1 {
+    font-size: clamp(1.6rem, 6.8vw, 2rem);
+    line-height: 1.04;
+    text-wrap: balance;
+  }
+
+  .auth-card-head p:last-child {
+    font-size: 0.82rem;
+  }
+
+  .auth-form {
+    gap: 1.05rem;
+    margin-top: 1.2rem;
+  }
+
+  .auth-field-label label {
+    font-size: 0.7rem;
+    letter-spacing: 0.05em;
+  }
+
+  .auth-control {
+    --auth-control-bg: var(--ui-surface-raised);
+    height: 3.15rem;
+    padding: 0 0.9rem;
+    border-radius: 12px;
+  }
+
+  .auth-control input {
+    font-size: 1rem;
+  }
+
+  .auth-control-icon {
+    width: 1.05rem;
+    height: 1.05rem;
+  }
+
+  .auth-reveal {
+    width: 2.25rem;
+    height: 2.25rem;
+    margin-right: -0.35rem;
+  }
+
+  .auth-field-note {
+    font-size: 0.72rem;
+  }
+
+  .auth-submit {
+    min-height: 3.2rem;
+    margin-top: 0.35rem;
+    border-radius: 12px;
+    box-shadow: 0 12px 28px rgba(241, 90, 59, 0.2);
+    font-size: 0.92rem;
+  }
+
+  .auth-form-note {
+    font-size: 0.72rem;
+  }
+
+  .auth-card-foot {
+    margin-top: 1.15rem;
+    padding-top: 0.95rem;
+    font-size: 0.8rem;
+  }
+
+  .auth-legal {
+    margin-top: 0.8rem;
+    font-size: 0.7rem;
+  }
+
+  .auth-mobile-skip {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-self: center;
+    padding: 1rem 0 0.2rem;
+    color: var(--ui-muted);
+    font-size: 0.76rem;
+    font-weight: 700;
+    text-decoration: none;
+  }
+
+  .auth-mobile-skip:hover {
+    color: var(--ui-text);
   }
 
   .account-grid {
@@ -994,12 +1185,23 @@ html.light .account-badge.is-ok {
 }
 
 @media (max-width: 480px) {
-  .auth-panel {
-    padding: 0.9rem 0.7rem 1.5rem;
+  .auth-panel-inner {
+    padding: 0 0.75rem calc(0.8rem + env(safe-area-inset-bottom));
+  }
+
+  .auth-mobile-bar {
+    margin: 0 -0.75rem 0.85rem;
+    padding-left: 0.9rem;
+    padding-right: 0.9rem;
   }
 
   .auth-card {
-    padding: 1.15rem 1rem;
+    padding: 1.2rem 1rem;
+    border-radius: 18px;
+  }
+
+  .auth-card-head h1 {
+    font-size: clamp(1.5rem, 7.2vw, 1.8rem);
   }
 
   .account-page {
@@ -1016,5 +1218,25 @@ html.light .account-badge.is-ok {
 
   .account-stats strong {
     font-size: 1.25rem;
+  }
+}
+
+@media (max-width: 360px) {
+  .auth-panel-inner {
+    padding-left: 0.65rem;
+    padding-right: 0.65rem;
+  }
+
+  .auth-mobile-bar {
+    margin-left: -0.65rem;
+    margin-right: -0.65rem;
+  }
+
+  .auth-card {
+    padding: 1.1rem 0.9rem;
+  }
+
+  .auth-card-head h1 {
+    font-size: 1.42rem;
   }
 }

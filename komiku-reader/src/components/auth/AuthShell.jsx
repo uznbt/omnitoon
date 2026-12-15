@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Cloud, ShieldCheck, WifiOff } from 'lucide-react';
+import { Cloud, ShieldCheck, WifiOff, X } from 'lucide-react';
 import BrandMark from '../BrandMark';
 
 export default function AuthShell({ children }) {
@@ -53,11 +53,17 @@ export default function AuthShell({ children }) {
 
       <section className="auth-panel">
         <div className="auth-panel-inner">
-          <Link to="/" className="auth-mobile-brand" aria-label="Omnitoon, ke beranda">
-            <BrandMark className="brand-o" />
-            <span>mni<em>toon</em></span>
-          </Link>
-          {children}
+          <div className="auth-mobile-bar">
+            <Link to="/" className="auth-mobile-brand" aria-label="Omnitoon, ke beranda">
+              <BrandMark className="brand-o" />
+              <span>mni<em>toon</em></span>
+            </Link>
+            <Link to="/" className="auth-mobile-close" aria-label="Tutup dan kembali ke beranda">
+              <X aria-hidden="true" />
+            </Link>
+          </div>
+          <div className="auth-content">{children}</div>
+          <Link to="/" className="auth-mobile-skip">Lanjut tanpa akun</Link>
         </div>
       </section>
     </main>
