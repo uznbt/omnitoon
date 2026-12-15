@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
@@ -1274,40 +1275,475 @@ pub fn query_pustaka(
         .map_err(|err| err.to_string())
 }
 
-/// Search the local catalog. `instr` is used instead of `LIKE` so `%` and `_`
-/// in a title are matched literally, and the CASE keeps exact/prefix matches
-/// above titles that only contain the term.
-pub fn search(query: &str, limit: i64, offset: i64) -> Result<Vec<PustakaRow>, String> {
-    let needle = query.trim().to_lowercase();
-    if needle.is_empty() {
+/// Text folded for matching: lowercase, common Latin accents stripped, and
+/// every punctuation/whitespace run turned into one space.
+fn normalize_search_text(text: &str) -> String {
+    fn fold(ch: char) -> char {
+        match ch {
+            'á' | 'à' | 'â' | 'ä' | 'ã' | 'å' => 'a',
+            'é' | 'è' | 'ê' | 'ë' => 'e',
+            'í' | 'ì' | 'î' | 'ï' => 'i',
+            'ó' | 'ò' | 'ô' | 'ö' | 'õ' => 'o',
+            'ú' | 'ù' | 'û' | 'ü' => 'u',
+            'ñ' => 'n',
+            'ç' => 'c',
+            'ý' | 'ÿ' => 'y',
+            other => other,
+        }
+    }
+
+    let mut out = String::with_capacity(text.len());
+    for ch in text.chars().flat_map(char::to_lowercase) {
+        let mapped = fold(ch);
+        if mapped.is_alphanumeric() {
+            out.push(mapped);
+        } else if !out.is_empty() && !out.ends_with(' ') {
+            out.push(' ');
+        }
+    }
+    while out.ends_with(' ') {
+        out.pop();
+    }
+    out
+}
+
+/// Normalized text with spaces removed, so "One Piece" and "onepiece" match.
+fn compact_search_text(normalized: &str) -> String {
+    normalized
+        .chars()
+        .filter(|ch| !ch.is_whitespace())
+        .collect()
+}
+
+struct SearchDoc {
+    slug: String,
+    title_norm: String,
+    title_compact: String,
+    alt_norm: String,
+    alt_compact: String,
+    slug_compact: String,
+    latest: String,
+}
+
+struct SearchQuery {
+    norm: String,
+    compact: String,
+    compact_chars: Vec<char>,
+    tokens: Vec<String>,
+}
+
+impl SearchQuery {
+    fn new(raw: &str) -> Option<Self> {
+        let norm = normalize_search_text(raw);
+        if norm.is_empty() {
+            return None;
+        }
+        let compact = compact_search_text(&norm);
+        if compact.is_empty() {
+            return None;
+        }
+        let compact_chars = compact.chars().collect();
+        let tokens = norm.split_whitespace().map(str::to_string).collect();
+        Some(Self {
+            norm,
+            compact,
+            compact_chars,
+            tokens,
+        })
+    }
+}
+
+fn make_search_doc(slug: &str, title: &str, alt: &str, latest: &str) -> SearchDoc {
+    let title_norm = normalize_search_text(title);
+    let title_compact = compact_search_text(&title_norm);
+    let alt_norm = normalize_search_text(alt);
+    let alt_compact = compact_search_text(&alt_norm);
+    let slug_compact = compact_search_text(&normalize_search_text(slug));
+    SearchDoc {
+        slug: slug.to_string(),
+        title_norm,
+        title_compact,
+        alt_norm,
+        alt_compact,
+        slug_compact,
+        latest: latest.to_string(),
+    }
+}
+
+struct SearchIndex {
+    key: SearchIndexKey,
+    docs: Arc<Vec<SearchDoc>>,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+struct SearchIndexKey {
+    path: PathBuf,
+    modified: Option<std::time::SystemTime>,
+    len: u64,
+}
+
+static SEARCH_INDEX: OnceLock<Mutex<Option<SearchIndex>>> = OnceLock::new();
+
+fn search_index_lock() -> &'static Mutex<Option<SearchIndex>> {
+    SEARCH_INDEX.get_or_init(|| Mutex::new(None))
+}
+
+fn load_search_docs(conn: &Connection) -> rusqlite::Result<Vec<SearchDoc>> {
+    let sql = format!(
+        "SELECT COALESCE(slug, ''), COALESCE(title, ''), \
+                COALESCE(CAST(json_extract(metadata, '$.Judul Alternatif:') AS TEXT), \
+                         CAST(json_extract(metadata, '$.Judul Alternatif') AS TEXT), ''), \
+                {LATEST_DATE_EXPR} \
+         FROM web_manga_detail"
+    );
+    let mut stmt = conn.prepare(&sql)?;
+    let rows = stmt.query_map([], |row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            row.get::<_, String>(1)?,
+            row.get::<_, String>(2)?,
+            row.get::<_, String>(3)?,
+        ))
+    })?;
+    let mut docs = Vec::new();
+    for row in rows {
+        let (slug, title, alt, latest) = row?;
+        if title.trim().is_empty() {
+            continue;
+        }
+        docs.push(make_search_doc(&slug, &title, &alt, &latest));
+    }
+    Ok(docs)
+}
+
+/// Build the in-memory search index before the first request. The catalog is
+/// small, but reading every title through the compressed database can take a
+/// couple of seconds on a cold start.
+pub fn warm_search_index() {
+    let _ = search_docs();
+}
+
+fn search_docs() -> Result<Arc<Vec<SearchDoc>>, String> {
+    let db = util::db_path();
+    let path = if uses_compressed(&db) {
+        crate::db_vfs::container_path(&db)
+    } else {
+        db
+    };
+    let meta = std::fs::metadata(&path).ok();
+    let key = SearchIndexKey {
+        path,
+        modified: meta.as_ref().and_then(|m| m.modified().ok()),
+        len: meta.map(|m| m.len()).unwrap_or(0),
+    };
+
+    {
+        let guard = search_index_lock()
+            .lock()
+            .map_err(|_| "indeks pencarian tidak tersedia".to_string())?;
+        if let Some(index) = guard.as_ref() {
+            if index.key == key {
+                return Ok(index.docs.clone());
+            }
+        }
+    }
+
+    let conn = open().map_err(|err| err.to_string())?;
+    let docs = Arc::new(load_search_docs(&conn).map_err(|err| err.to_string())?);
+    let mut guard = search_index_lock()
+        .lock()
+        .map_err(|_| "indeks pencarian tidak tersedia".to_string())?;
+    *guard = Some(SearchIndex {
+        key,
+        docs: docs.clone(),
+    });
+    Ok(docs)
+}
+
+/// Optimal string alignment distance: like Levenshtein, but an adjacent swap
+/// counts as one typo.
+fn osa_distance(a: &[char], b: &[char]) -> usize {
+    let m = a.len();
+    let n = b.len();
+    if m == 0 {
+        return n;
+    }
+    if n == 0 {
+        return m;
+    }
+    let mut prev2: Vec<usize> = (0..=n).collect();
+    let mut prev: Vec<usize> = (0..=n).collect();
+    let mut cur = vec![0usize; n + 1];
+    for i in 1..=m {
+        cur[0] = i;
+        let left = a[i - 1];
+        for j in 1..=n {
+            let cost = usize::from(left != b[j - 1]);
+            let mut best = (prev[j] + 1)
+                .min(cur[j - 1] + 1)
+                .min(prev[j - 1] + cost);
+            if i > 1 && j > 1 && left == b[j - 2] && a[i - 2] == b[j - 1] {
+                best = best.min(prev2[j - 2] + 1);
+            }
+            cur[j] = best;
+        }
+        std::mem::swap(&mut prev2, &mut prev);
+        std::mem::swap(&mut prev, &mut cur);
+    }
+    prev[n]
+}
+
+/// One edit for short words, two for longer ones. Queries of three characters
+/// or fewer only match exactly so typos there do not flood results.
+fn max_fuzzy_distance(len: usize) -> usize {
+    match len {
+        0..=3 => 0,
+        4..=6 => 1,
+        7..=10 => 2,
+        _ => 3,
+    }
+}
+
+/// Compare the compact query with runs of up to three adjacent title words.
+/// Comparing whole words (instead of arbitrary substrings) keeps a typo like
+/// "pokemon" from matching the "nokemon" inside "Mono no Kemonogurashi".
+fn phrase_fuzzy_score(norm: &str, q: &SearchQuery, qlen: usize, max_dist: usize) -> Option<f64> {
+    let words: Vec<&str> = norm.split_whitespace().collect();
+    let mut best: Option<f64> = None;
+    for start in 0..words.len() {
+        let mut length = 0;
+        for count in 1..=3 {
+            let Some(word) = words.get(start + count - 1) else {
+                break;
+            };
+            length += word.chars().count();
+            if length > qlen + max_dist {
+                break;
+            }
+            if length + max_dist < qlen {
+                continue;
+            }
+            let mut phrase = Vec::with_capacity(length);
+            for part in &words[start..start + count] {
+                phrase.extend(part.chars());
+            }
+            let distance = osa_distance(&q.compact_chars, &phrase);
+            if distance > max_dist {
+                continue;
+            }
+            let similarity = 1.0 - (distance as f64 / qlen as f64);
+            if similarity >= 0.72 {
+                best = Some(best.map_or(similarity, |current: f64| current.max(similarity)));
+            }
+        }
+    }
+    best
+}
+
+/// Every query word must match a title/alt word, allowing a small edit.
+fn token_fuzzy_score(doc: &SearchDoc, q: &SearchQuery) -> Option<f64> {
+    if q.tokens.len() < 2 {
+        return None;
+    }
+    let mut total = 0.0;
+    for token in &q.tokens {
+        let token_chars: Vec<char> = token.chars().collect();
+        let len = token_chars.len();
+        let max_dist = max_fuzzy_distance(len);
+        let mut best = 0.0;
+        for word in doc
+            .title_norm
+            .split_whitespace()
+            .chain(doc.alt_norm.split_whitespace())
+        {
+            if word.starts_with(token.as_str()) {
+                best = 1.0;
+                break;
+            }
+            if max_dist == 0 {
+                continue;
+            }
+            let word_chars: Vec<char> = word.chars().collect();
+            if word_chars.len().abs_diff(len) > max_dist {
+                continue;
+            }
+            let distance = osa_distance(&token_chars, &word_chars);
+            if distance <= max_dist {
+                let similarity = 1.0 - (distance as f64 / len as f64);
+                if similarity > best {
+                    best = similarity;
+                }
+            }
+        }
+        if best < 0.72 {
+            return None;
+        }
+        total += best;
+    }
+    Some(total / q.tokens.len() as f64)
+}
+
+fn fuzzy_search_score(doc: &SearchDoc, q: &SearchQuery) -> Option<f64> {
+    let qlen = q.compact_chars.len();
+    let max_dist = max_fuzzy_distance(qlen);
+    if max_dist == 0 {
+        return None;
+    }
+    let mut best: Option<(f64, f64)> = None;
+    if !doc.title_norm.is_empty() {
+        if let Some(similarity) = phrase_fuzzy_score(&doc.title_norm, q, qlen, max_dist) {
+            best = Some((similarity, 0.0));
+        }
+    }
+    if !doc.alt_norm.is_empty() {
+        if let Some(similarity) = phrase_fuzzy_score(&doc.alt_norm, q, qlen, max_dist) {
+            let candidate = (similarity, 18.0);
+            if best.map_or(true, |current| candidate.0 - candidate.1 > current.0 - current.1) {
+                best = Some(candidate);
+            }
+        }
+    }
+    if let Some(similarity) = token_fuzzy_score(doc, q) {
+        let candidate = (similarity, 8.0);
+        if best.map_or(true, |current| candidate.0 - candidate.1 > current.0 - current.1) {
+            best = Some(candidate);
+        }
+    }
+    best.map(|(similarity, penalty)| {
+        // Prefer the closest title length; two typos should surface "Naruto"
+        // before "Naruto: Konoha's Story" instead of relying on dates alone.
+        let extra = (doc.title_compact.chars().count() as f64 - qlen as f64)
+            .abs()
+            .min(30.0);
+        690.0 + similarity * 90.0 - penalty - extra * 0.3
+    })
+}
+
+/// Rank one catalog row against the query. Lower tiers return early so an
+/// exact title never loses to a fuzzy hit.
+fn score_search_doc(doc: &SearchDoc, q: &SearchQuery) -> Option<f64> {
+    if doc.title_compact == q.compact || (!doc.alt_compact.is_empty() && doc.alt_compact == q.compact) {
+        return Some(1000.0);
+    }
+    if doc.title_norm.starts_with(&q.norm) || doc.title_compact.starts_with(&q.compact) {
+        let extra = doc.title_compact.chars().count().saturating_sub(q.compact.chars().count());
+        return Some(920.0 - (extra as f64 * 0.2).min(40.0));
+    }
+    if !doc.alt_compact.is_empty() && doc.alt_compact.starts_with(&q.compact) {
+        return Some(880.0);
+    }
+    if q.tokens.len() > 1 {
+        let all_title_tokens = q.tokens.iter().all(|token| {
+            doc.title_norm
+                .split_whitespace()
+                .any(|word| word.starts_with(token.as_str()))
+        });
+        if all_title_tokens {
+            return Some(860.0);
+        }
+        let all_alt_tokens = !doc.alt_norm.is_empty()
+            && q.tokens.iter().all(|token| {
+                doc.alt_norm
+                    .split_whitespace()
+                    .any(|word| word.starts_with(token.as_str()))
+            });
+        if all_alt_tokens {
+            return Some(830.0);
+        }
+    }
+    if let Some(pos) = doc.title_compact.find(&q.compact) {
+        let longer = doc
+            .title_compact
+            .chars()
+            .count()
+            .saturating_sub(q.compact.chars().count());
+        return Some(800.0 - (pos.min(20) as f64) * 0.5 - (longer as f64 * 0.1).min(20.0));
+    }
+    if !doc.alt_compact.is_empty() {
+        if let Some(pos) = doc.alt_compact.find(&q.compact) {
+            return Some(760.0 - (pos.min(20) as f64) * 0.5);
+        }
+    }
+    if q.compact.chars().count() >= 3 {
+        if let Some(pos) = doc.slug_compact.find(&q.compact) {
+            return Some(700.0 - (pos.min(20) as f64) * 0.5);
+        }
+    }
+    if let Some(score) = fuzzy_search_score(doc, q) {
+        return Some(score);
+    }
+    None
+}
+
+fn rank_search_docs(docs: &[SearchDoc], query: &str) -> Vec<usize> {
+    let Some(q) = SearchQuery::new(query) else {
+        return Vec::new();
+    };
+    let mut scored: Vec<(usize, f64)> = docs
+        .iter()
+        .enumerate()
+        .filter_map(|(index, doc)| score_search_doc(doc, &q).map(|score| (index, score)))
+        .collect();
+    scored.sort_by(|a, b| {
+        b.1.partial_cmp(&a.1)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| docs[b.0].latest.cmp(&docs[a.0].latest))
+            .then_with(|| docs[b.0].slug.cmp(&docs[a.0].slug))
+    });
+    scored.into_iter().map(|(index, _)| index).collect()
+}
+
+fn fetch_search_rows(conn: &Connection, slugs: &[String]) -> Result<Vec<PustakaRow>, String> {
+    if slugs.is_empty() {
         return Ok(Vec::new());
     }
-    let prefix = format!("{needle}%");
-    let contains = format!("%{needle}%");
-    let conn = open().map_err(|err| err.to_string())?;
+    let placeholders = (1..=slugs.len())
+        .map(|index| format!("?{index}"))
+        .collect::<Vec<_>>()
+        .join(", ");
     let sql = format!(
         "SELECT slug, title, cover, desc, genres, chapters, metadata \
-         FROM web_manga_detail \
-         WHERE instr(lower(title), ?1) > 0 \
-            OR instr(lower(slug), ?1) > 0 \
-            OR instr(lower(COALESCE(json_extract(metadata, '$.Judul Alternatif:'), '')), ?1) > 0 \
-         ORDER BY CASE \
-            WHEN lower(title) = ?1 THEN 0 \
-            WHEN lower(title) LIKE ?2 THEN 1 \
-            WHEN lower(title) LIKE ?3 THEN 2 \
-            ELSE 3 END, \
-            {LATEST_DATE_EXPR} DESC, slug DESC \
-         LIMIT ?4 OFFSET ?5"
+         FROM web_manga_detail WHERE slug IN ({placeholders})"
     );
     let mut stmt = conn.prepare(&sql).map_err(|err| err.to_string())?;
     let rows = stmt
-        .query_map(
-            params![needle, prefix, contains, limit, offset],
-            pustaka_row,
-        )
+        .query_map(rusqlite::params_from_iter(slugs.iter()), pustaka_row)
         .map_err(|err| err.to_string())?;
-    rows.collect::<rusqlite::Result<Vec<_>>>()
-        .map_err(|err| err.to_string())
+    let mut by_slug: HashMap<String, PustakaRow> = HashMap::new();
+    for row in rows {
+        let row = row.map_err(|err| err.to_string())?;
+        by_slug.insert(row.slug.clone(), row);
+    }
+    Ok(slugs
+        .iter()
+        .filter_map(|slug| by_slug.remove(slug))
+        .collect())
+}
+
+/// Search the local catalog with tolerant matching. Titles are compared after
+/// case, punctuation, accent, and spacing normalization, then ranked from exact
+/// match down through prefix, token coverage, substring, and finally a small
+/// edit-distance tolerance for typos.
+pub fn search(query: &str, limit: i64, offset: i64) -> Result<Vec<PustakaRow>, String> {
+    if limit <= 0 || offset < 0 {
+        return Ok(Vec::new());
+    }
+    if SearchQuery::new(query).is_none() {
+        return Ok(Vec::new());
+    }
+    let docs = search_docs()?;
+    let ranked = rank_search_docs(&docs, query);
+    let start = offset as usize;
+    if start >= ranked.len() {
+        return Ok(Vec::new());
+    }
+    let end = start.saturating_add(limit as usize).min(ranked.len());
+    let slugs: Vec<String> = ranked[start..end]
+        .iter()
+        .map(|&index| docs[index].slug.clone())
+        .collect();
+    let conn = open().map_err(|err| err.to_string())?;
+    fetch_search_rows(&conn, &slugs)
 }
 
 /// Count genres from the catalog index so `/api/genres` never needs the live
@@ -1710,6 +2146,98 @@ mod tests {
         let last = changed_tail.len() - 1;
         changed_tail[last] = 9;
         assert_ne!(fingerprint, catalog_fingerprint(&changed_tail));
+    }
+
+    fn search_slugs(docs: &[SearchDoc], query: &str) -> Vec<String> {
+        rank_search_docs(docs, query)
+            .into_iter()
+            .map(|index| docs[index].slug.clone())
+            .collect()
+    }
+
+    fn search_fixture() -> Vec<SearchDoc> {
+        vec![
+            make_search_doc("one-piece", "One Piece", "", "2026-12-01"),
+            make_search_doc("one-punch-man", "One Punch Man", "", "2026-12-02"),
+            make_search_doc("rezero", "Re:Zero kara Hajimeru Isekai Seikatsu", "Re:Zero", "2026-12-03"),
+            make_search_doc("bleach", "Bleach", "", "2026-12-04"),
+            make_search_doc("naruto", "Naruto", "", "2026-12-05"),
+            make_search_doc("pokemon", "Pokémon Adventures", "", "2026-12-06"),
+            make_search_doc("kemono", "Mono no Kemonogurashi", "", "2026-12-07"),
+            make_search_doc("invincible", "The Invincible Ancestor in Modern World", "", "2026-12-08"),
+            make_search_doc("aot", "Attack on Titan", "", "2026-12-09"),
+            make_search_doc("op-gakuen", "One Piece Gakuen", "", "2026-12-10"),
+            make_search_doc("boruto-id", "boruto id", "Boruto: Putra Naruto", "2026-12-20"),
+        ]
+    }
+
+    #[test]
+    fn search_matches_compact_titles_and_small_typos() {
+        let docs = search_fixture();
+        assert_eq!(search_slugs(&docs, "onepiece")[0], "one-piece");
+        assert_eq!(search_slugs(&docs, "ONEPIECE")[0], "one-piece");
+
+        let typos = search_slugs(&docs, "onepice");
+        assert!(typos.contains(&"one-piece".to_string()));
+        assert!(typos.contains(&"op-gakuen".to_string()));
+        assert!(!typos.contains(&"kemono".to_string()));
+        assert!(search_slugs(&docs, "onepiecee").contains(&"one-piece".to_string()));
+        assert!(search_slugs(&docs, "one peice").contains(&"one-piece".to_string()));
+
+        assert_eq!(search_slugs(&docs, "bleahc")[0], "bleach");
+        assert_eq!(search_slugs(&docs, "bleac")[0], "bleach");
+        let naruto = search_slugs(&docs, "narutoo");
+        assert_eq!(naruto[0], "naruto");
+        assert!(naruto.contains(&"boruto-id".to_string()));
+        assert_eq!(search_slugs(&docs, "rezero")[0], "rezero");
+        assert_eq!(search_slugs(&docs, "pokemon")[0], "pokemon");
+        assert_eq!(search_slugs(&docs, "atack on titan")[0], "aot");
+    }
+
+    #[test]
+    fn search_fuzzy_matches_stay_on_word_boundaries() {
+        let docs = search_fixture();
+        let pokemon = search_slugs(&docs, "pokemon");
+        assert!(!pokemon.contains(&"kemono".to_string()));
+        let bleach = search_slugs(&docs, "bleahc");
+        assert!(!bleach.contains(&"invincible".to_string()));
+    }
+
+    #[test]
+    fn search_ranks_exact_before_prefix_before_contains() {
+        let docs = vec![
+            make_search_doc("a", "Gakuen One Piece", "", "2026-12-03"),
+            make_search_doc("b", "One Piece Gakuen", "", "2026-12-02"),
+            make_search_doc("c", "One Piece", "", "2026-12-01"),
+        ];
+        let slugs = search_slugs(&docs, "onepiece");
+        assert_eq!(slugs[0], "c");
+        assert_eq!(slugs[1], "b");
+        assert_eq!(slugs[2], "a");
+
+        let pieces = search_slugs(&docs, "piece");
+        assert_eq!(pieces[0], "c");
+    }
+
+    #[test]
+    fn search_matches_tokens_in_any_order_and_filters_noise() {
+        let docs = vec![
+            make_search_doc("luffy", "One Piece: Luffy", "", "2026-12-01"),
+            make_search_doc("naruto", "Naruto", "", "2026-12-02"),
+        ];
+        assert_eq!(search_slugs(&docs, "luffy one")[0], "luffy");
+        assert!(search_slugs(&docs, "zzzzzz").is_empty());
+        assert!(search_slugs(&docs, "!!!").is_empty());
+        assert_eq!(search_slugs(&docs, "bleach"), Vec::<String>::new());
+    }
+
+    #[test]
+    fn search_breaks_ties_by_latest_date_then_slug() {
+        let docs = vec![
+            make_search_doc("lama", "One Piece", "", "2026-12-01"),
+            make_search_doc("baru", "One Piece", "", "2026-12-05"),
+        ];
+        assert_eq!(search_slugs(&docs, "one piece")[0], "baru");
     }
 
     #[test]

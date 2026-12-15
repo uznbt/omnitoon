@@ -3369,6 +3369,7 @@ pub fn start_background_tasks() {
     // A cold start must not wait for the genre taxonomy; warm the SQLite-backed
     // index and refresh the network copy quietly.
     tokio::task::spawn_blocking(filters::warm_db_genres);
+    tokio::task::spawn_blocking(db::warm_search_index);
     tokio::spawn(async {
         let _ = filters::genre_counts().await;
     });
