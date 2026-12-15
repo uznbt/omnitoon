@@ -776,13 +776,14 @@ jobs:
 
           Perbaikan:
           - Halaman masuk dan daftar di ponsel ditata ulang tanpa kartu: bilah
-            atas dengan tombol kembali dan wordmark, judul besar rata kiri,
-            kolom isian 16 px supaya tidak memicu zoom otomatis, label yang
-            naik ke garis atas kolom saat diisi, dan tautan lanjut tanpa akun.
+            atas dengan tombol kembali dan wordmark yang menyambung dengan
+            tanda O, judul besar rata kiri, kolom isian 16 px supaya tidak
+            memicu zoom otomatis, label yang naik ke garis atas kolom saat
+            diisi, dan tautan lanjut tanpa akun.
           - Halaman Pengaturan dirapikan: bagian akun, pembaruan, tautan, dan
             traktir kopi tidak lagi memakai kartu terpisah, label bagian lebih
-            rapat, sakelar dibuat persegi, catatan rilis dilipat, dan kode
-            QRIS diperkecil.
+            rapat, judul halaman yang berulang dihapus, sakelar kembali bulat,
+            catatan rilis dilipat, dan kode QRIS diperkecil.
           - Notifikasi desktop di Linux memakai ikon Omnitoon, bukan ikon
             berkas kosong.
           - Daftar unduhan, ruang penyimpanan, dan berkas offline hanya bisa
