@@ -12,6 +12,8 @@ gradlePlugin {
 }
 
 repositories {
+    // Hindari 429 Maven Central di runner CI bersama.
+    maven("https://maven-central.storage-download.googleapis.com/maven2/")
     google()
     mavenCentral()
 }

@@ -1,5 +1,7 @@
 buildscript {
     repositories {
+        // Runner CI berbagi IP dan Maven Central sering membalas 429.
+        maven("https://maven-central.storage-download.googleapis.com/maven2/")
         google()
         mavenCentral()
     }
@@ -12,6 +14,7 @@ buildscript {
 
 allprojects {
     repositories {
+        maven("https://maven-central.storage-download.googleapis.com/maven2/")
         google()
         mavenCentral()
     }
