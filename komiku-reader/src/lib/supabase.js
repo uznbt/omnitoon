@@ -7,7 +7,13 @@ const rawKey =
   import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
   || import.meta.env.VITE_SUPABASE_ANON_KEY;
 
-const url = typeof rawUrl === 'string' ? rawUrl.trim().replace(/\/+$/, '') : '';
+// Terima Project URL apa adanya, termasuk kalau ada yang menempelkan endpoint
+// REST/Auth dari dashboard. supabase-js butuh origin project saja.
+const url = typeof rawUrl === 'string'
+  ? rawUrl.trim()
+    .replace(/\/+$/, '')
+    .replace(/\/(rest|auth)\/v1$/i, '')
+  : '';
 const key = typeof rawKey === 'string' ? rawKey.trim() : '';
 
 function jwtRole(value) {
