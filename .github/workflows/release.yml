@@ -795,6 +795,11 @@ jobs:
           - Tanda akun di Pengaturan, halaman Akun, dan bilah atas kini
             berbentuk belah ketupat seperti ikon di rel samping, bukan
             lingkaran.
+          - Di tampilan tablet, tautan Pustaka, Manga, Manhwa, dan Manhua di
+            bilah atas kini berupa lambang berlian yang sama dengan rel
+            samping, bukan teks.
+          - Ikon Koleksi di bilah atas disembunyikan di laptop karena sudah
+            tersedia di rel samping; di tablet ikon itu tetap ada.
           - Halaman Unduhan memakai tata letak datar yang sama: satu kolom,
             garis pemisah tipis, antrean dan rak tersimpan tanpa kartu, label
             bagian lebih rapat, dan ruang bawah untuk tab bar ponsel.
