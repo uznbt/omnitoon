@@ -229,8 +229,8 @@ function DownloadsContent() {
           )}
         </div>
         <p className="downloads-sub">
-          Chapter yang disimpan tetap bisa dibaca tanpa koneksi. Unduhan tersimpan di perangkat ini.
-          Proses simpan bisa memakan waktu; biarkan aplikasi tetap terbuka sampai selesai.
+          Chapter yang disimpan bisa dibaca tanpa internet. Biarkan aplikasi
+          tetap terbuka sampai proses simpan selesai.
         </p>
         {storage && formatBytes(storage.available) && formatBytes(storage.total) && (
           <p className="downloads-storage">
@@ -250,7 +250,7 @@ function DownloadsContent() {
         <section className="downloads-queue" aria-labelledby="downloads-queue-heading">
           <div className="downloads-queue-head">
             <div>
-              <p className="kicker">Antrean</p>
+              <p className="settings-label">Antrean</p>
               <h2 id="downloads-queue-heading">{queueHeading}</h2>
               <p className="downloads-queue-sub">
                 {queue.paused
@@ -393,86 +393,89 @@ function DownloadsContent() {
           </Link>
         </div>
       ) : (
-        <ul className="downloads-groups">
-          {groups.map((group) => {
-            const detailPath = group.slug ? `/manga/${encodeURIComponent(group.slug)}` : '';
-            const totalPages = group.chapters.reduce(
-              (sum, chapter) => sum + (Number(chapter.page_count) || 0),
-              0,
-            );
-            const cover = group.cover ? (
-              <img
-                src={group.cover}
-                alt=""
-                width="48"
-                height="62"
-                loading="lazy"
-                referrerPolicy="no-referrer"
-              />
-            ) : (
-              <span aria-hidden="true">{group.title.slice(0, 1)}</span>
-            );
-            return (
-              <li key={group.key} className="downloads-group">
-                <div className="downloads-group-head">
-                  {detailPath ? (
-                    <Link
-                      to={detailPath}
-                      className="downloads-cover"
-                      aria-label={`Buka ${group.title}`}
-                    >
-                      {cover}
-                    </Link>
-                  ) : (
-                    <span className="downloads-cover" aria-hidden="true">{cover}</span>
-                  )}
-                  <div className="downloads-group-meta">
+        <>
+          <h2 className="settings-label downloads-groups-label">Tersimpan</h2>
+          <ul className="downloads-groups">
+            {groups.map((group) => {
+              const detailPath = group.slug ? `/manga/${encodeURIComponent(group.slug)}` : '';
+              const totalPages = group.chapters.reduce(
+                (sum, chapter) => sum + (Number(chapter.page_count) || 0),
+                0,
+              );
+              const cover = group.cover ? (
+                <img
+                  src={group.cover}
+                  alt=""
+                  width="48"
+                  height="62"
+                  loading="lazy"
+                  referrerPolicy="no-referrer"
+                />
+              ) : (
+                <span aria-hidden="true">{group.title.slice(0, 1)}</span>
+              );
+              return (
+                <li key={group.key} className="downloads-group">
+                  <div className="downloads-group-head">
                     {detailPath ? (
-                      <Link to={detailPath} className="downloads-group-title">
-                        {group.title}
+                      <Link
+                        to={detailPath}
+                        className="downloads-cover"
+                        aria-label={`Buka ${group.title}`}
+                      >
+                        {cover}
                       </Link>
                     ) : (
-                      <span className="downloads-group-title">{group.title}</span>
+                      <span className="downloads-cover" aria-hidden="true">{cover}</span>
                     )}
-                    <p className="downloads-info">
-                      {group.chapters.length} chapter
-                      {totalPages > 0 ? ` · ${totalPages} halaman` : ''}
-                    </p>
+                    <div className="downloads-group-meta">
+                      {detailPath ? (
+                        <Link to={detailPath} className="downloads-group-title">
+                          {group.title}
+                        </Link>
+                      ) : (
+                        <span className="downloads-group-title">{group.title}</span>
+                      )}
+                      <p className="downloads-info">
+                        {group.chapters.length} chapter
+                        {totalPages > 0 ? ` · ${totalPages} halaman` : ''}
+                      </p>
+                    </div>
                   </div>
-                </div>
-                <ul className="downloads-chapters">
-                  {group.chapters.map((item) => {
-                    const chapterPath = `/read/${encodeURIComponent(item.manga_slug)}/${encodeURIComponent(item.chapter_url)}`;
-                    return (
-                      <li key={item.chapter_url} className="downloads-chapter-row">
-                        <div className="downloads-chapter-meta">
-                          <p className="downloads-chapter-name">{item.chapter_title}</p>
-                          <p className="downloads-info">
-                            {item.page_count} halaman
-                            {formatDate(item.created_at) ? ` · ${formatDate(item.created_at)}` : ''}
-                          </p>
-                        </div>
-                        <div className="downloads-chapter-actions">
-                          <Link to={chapterPath} className="btn-secondary">
-                            Baca
-                          </Link>
-                          <button
-                            type="button"
-                            className="icon-btn"
-                            onClick={() => remove(item)}
-                            aria-label={`Hapus unduhan ${item.chapter_title}`}
-                          >
-                            <Trash2 aria-hidden="true" />
-                          </button>
-                        </div>
-                      </li>
-                    );
-                  })}
+                  <ul className="downloads-chapters">
+                    {group.chapters.map((item) => {
+                      const chapterPath = `/read/${encodeURIComponent(item.manga_slug)}/${encodeURIComponent(item.chapter_url)}`;
+                      return (
+                        <li key={item.chapter_url} className="downloads-chapter-row">
+                          <div className="downloads-chapter-meta">
+                            <p className="downloads-chapter-name">{item.chapter_title}</p>
+                            <p className="downloads-info">
+                              {item.page_count} halaman
+                              {formatDate(item.created_at) ? ` · ${formatDate(item.created_at)}` : ''}
+                            </p>
+                          </div>
+                          <div className="downloads-chapter-actions">
+                            <Link to={chapterPath} className="btn-secondary">
+                              Baca
+                            </Link>
+                            <button
+                              type="button"
+                              className="icon-btn"
+                              onClick={() => remove(item)}
+                              aria-label={`Hapus unduhan ${item.chapter_title}`}
+                            >
+                              <Trash2 aria-hidden="true" />
+                            </button>
+                          </div>
+                        </li>
+                      );
+                    })}
                 </ul>
               </li>
             );
-          })}
-        </ul>
+            })}
+          </ul>
+        </>
       )}
     </main>
   );
