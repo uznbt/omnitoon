@@ -75,13 +75,7 @@ function BookmarkDesktop() {
     : tab === 'lanjut'
       ? continueList
       : [...bookmarks].sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
-  const count = list.length;
   const heading = tab === 'bookmark' ? 'Koleksi' : tab === 'histori' ? 'Riwayat Membaca' : 'Lanjutkan Membaca';
-  const lede = tab === 'bookmark'
-    ? 'Judul yang kamu simpan tersimpan di perangkat ini. Buka lagi kapan saja tanpa perlu mencari ulang.'
-    : tab === 'histori'
-      ? 'Semua komik yang pernah kamu buka, terbaru di atas. Pilih salah satu untuk melanjutkan.'
-      : 'Lanjutkan dari chapter terakhir yang belum selesai kamu baca.';
 
   const targetFor = (item) => {
     const slugPart = encodeURIComponent(item.slug);
@@ -94,14 +88,7 @@ function BookmarkDesktop() {
 
   return (
     <main className="bookmark-main">
-      <header className="bookmark-head">
-        <p className="kicker">Rak simpanan</p>
-        <div className="bookmark-head-row">
-          <h1 className="page-title">{heading}</h1>
-          <span className="section-count">{count} judul</span>
-        </div>
-        <p className="page-lede">{lede}</p>
-      </header>
+      <h1 className="sr-only">{heading}</h1>
 
       <div className="mb-6">
         <div className="segmented" role="group" aria-label="Filter koleksi">
