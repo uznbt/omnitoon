@@ -593,20 +593,11 @@ html.light .account-alert.is-success {
 }
 
 .account-avatar {
-  display: grid;
-  place-items: center;
   width: 2.6rem;
   height: 2.6rem;
-  flex: 0 0 auto;
-  border: 1px solid var(--ui-line);
-  border-radius: 50%;
-  background: var(--ui-accent-soft);
-  color: var(--ui-accent);
-  font-family: var(--font-display);
-  font-size: 1rem;
-  font-weight: 800;
-  line-height: 1;
 }
+
+.account-avatar .avatar-diamond-body { font-size: 1rem; }
 
 .account-identity {
   min-width: 0;
@@ -919,20 +910,13 @@ html.light .account-alert.is-success {
 }
 
 .settings-account-avatar {
-  display: grid;
-  place-items: center;
   width: 2.25rem;
   height: 2.25rem;
-  flex: 0 0 auto;
-  border: 1px solid var(--ui-line);
-  border-radius: 50%;
-  background: var(--ui-accent-soft);
-  color: var(--ui-accent);
-  font-size: 0.9rem;
-  font-weight: 800;
 }
 
-.settings-account-avatar svg {
+.settings-account-avatar .avatar-diamond-body { font-size: 0.9rem; }
+
+.settings-account-avatar .avatar-diamond-body svg {
   width: 1.05rem;
   height: 1.05rem;
 }
@@ -961,18 +945,63 @@ html.light .account-alert.is-success {
   color: var(--ui-muted);
 }
 
-/* ---------- Navbar avatar ---------- */
-.nav-avatar {
+/* ---------- Diamond avatars ---------- */
+/* Account marks follow the side rail's diamond instead of a circular chip. */
+.avatar-diamond {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  line-height: 1;
+  isolation: isolate;
+}
+
+.avatar-diamond-shape {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 108%;
+  height: 108%;
+  overflow: visible;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.avatar-diamond-shape path {
+  fill: var(--ui-accent-soft);
+  stroke: var(--ui-line);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.avatar-diamond-body {
+  position: relative;
+  z-index: 1;
   display: grid;
   place-items: center;
-  width: 1.6rem;
-  height: 1.6rem;
-  border-radius: 50%;
-  background: var(--ui-accent);
-  color: var(--ui-accent-ink);
-  font-size: 0.68rem;
+  color: var(--ui-accent);
+  font-family: var(--font-display);
+  font-size: 1rem;
   font-weight: 800;
   line-height: 1;
+}
+
+.avatar-diamond.is-solid .avatar-diamond-shape path {
+  fill: var(--ui-accent);
+  stroke: transparent;
+}
+
+.avatar-diamond.is-solid .avatar-diamond-body { color: var(--ui-accent-ink); }
+
+/* ---------- Navbar avatar ---------- */
+.nav-avatar {
+  width: 1.6rem;
+  height: 1.6rem;
+}
+
+.nav-avatar .avatar-diamond-body {
+  font-family: inherit;
+  font-size: 0.68rem;
 }
 
 /* ---------- Motion ---------- */

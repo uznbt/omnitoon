@@ -10,6 +10,7 @@ import {
 import { useAuth } from '../lib/auth';
 import { useSync } from '../lib/SyncProvider';
 import { SetupNotice } from '../components/auth/AuthFields';
+import DiamondAvatar from '../components/DiamondAvatar';
 
 const PHASE_LABEL = {
   idle: 'Siap',
@@ -192,7 +193,7 @@ export default function Account() {
         <h2 className="settings-label">Profil</h2>
         <div className="account-group-body">
           <div className="account-profile">
-            <span className="account-avatar" aria-hidden="true">{initial}</span>
+            <DiamondAvatar className="account-avatar">{initial}</DiamondAvatar>
             <div className="account-identity">
               <h3 id="account-profile-name">{displayName}</h3>
               <p className="account-email">@{username}</p>

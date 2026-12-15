@@ -2,6 +2,7 @@ import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useState, useEffect, useRef } from 'react';
 import { ArrowRight, Bookmark, PanelLeftClose, PanelLeftOpen, Search, Settings, Moon, Sun, UserRound, X } from 'lucide-react';
 import BrandMark from './BrandMark';
+import DiamondAvatar from './DiamondAvatar';
 import { useAuth } from '../lib/auth';
 import { isTunnelCommand, tunnelPassphrase, tunnelPlatform, tunnelResultNote, unlockTunnel } from '../lib/tunnel';
 
@@ -285,7 +286,7 @@ export default function Navbar({ railCollapsed = false, onToggleRail }) {
             title={user ? 'Akun' : 'Masuk'}
           >
             {user
-              ? <span className="nav-avatar" aria-hidden="true">{initial}</span>
+              ? <DiamondAvatar className="nav-avatar" tone="solid">{initial}</DiamondAvatar>
               : <UserRound className="h-4 w-4" />}
           </Link>
 

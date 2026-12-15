@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { useSync } from '../lib/SyncProvider';
+import DiamondAvatar from './DiamondAvatar';
 import { isNativeShell, isLocalServer, supportsOfflineDownloads } from '../lib/mobileApp';
 import { readNotifyPrefs, writeNotifyPrefs } from '../lib/notifyPrefs';
 import { notifyTest } from '../lib/systemNotify';
@@ -671,9 +672,9 @@ export default function SettingsMobile() {
         <h2 id="settings-akun" className="settings-label">Akun</h2>
         <Link to="/akun" className="settings-account-row">
           <span className="settings-account-main">
-            <span className="settings-account-avatar" aria-hidden="true">
+            <DiamondAvatar className="settings-account-avatar">
               {user ? initial : <UserRound />}
-            </span>
+            </DiamondAvatar>
             <span>
               <strong>{user ? displayName : 'Masuk atau daftar'}</strong>
               <small>
