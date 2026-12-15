@@ -3235,7 +3235,7 @@ async fn security_headers(request: Request, next: Next) -> Response {
              style-src 'self' 'unsafe-inline'; \
              img-src 'self' data: blob: https:; \
              font-src 'self' data:; \
-             connect-src 'self' https://cloudflareinsights.com; \
+             connect-src 'self' https://cloudflareinsights.com https://*.supabase.co wss://*.supabase.co; \
              frame-src 'self'; \
              frame-ancestors 'self'; \
              object-src 'none'; \
