@@ -2,6 +2,7 @@ const API_URL = "/api/releases";
 const GITHUB_RELEASES = "https://github.com/uznbt/omnitoon/releases/latest";
 
 const platformList = document.querySelector("[data-platform-list]");
+const platformFilter = platformList?.dataset.platformFilter?.trim() || "";
 const jumpRow = document.querySelector("[data-jump-row]");
 const statusEl = document.querySelector("[data-status]");
 const releaseMeta = document.querySelector("[data-release-meta]");
@@ -98,8 +99,15 @@ function createPlatform(platform) {
   section.setAttribute("aria-labelledby", `${section.id}-title`);
 
   const head = createEl("div", "platform-head");
-  const title = createEl("h3", null, platform.name);
+  const title = createEl("h3");
   title.id = `${section.id}-title`;
+  if (platformFilter) {
+    title.textContent = platform.name;
+  } else {
+    const titleLink = createEl("a", null, platform.name);
+    titleLink.href = `/${platform.id}`;
+    title.append(titleLink);
+  }
   const note = createEl("p", "platform-note", platform.note);
   head.append(title, note);
 
@@ -144,7 +152,7 @@ function renderJumpRow(platforms) {
 function updatePrimaryDownload(platforms) {
   if (!primaryDownload || !primaryLabel) return;
 
-  const platformId = detectPlatform();
+  const platformId = platformFilter || detectPlatform();
   const platform = platforms.find((item) => item.id === platformId);
   const file =
     platform?.files.find((item) => item.primary) || platform?.files[0];
@@ -238,7 +246,7 @@ function renderError(message) {
 function renderRelease(data) {
   if (!platformList) return;
 
-  const platforms = (Array.isArray(data.platforms) ? data.platforms : [])
+  const allPlatforms = (Array.isArray(data.platforms) ? data.platforms : [])
     .filter((platform) => Array.isArray(platform.files))
     .map((platform) => ({
       ...platform,
@@ -246,8 +254,16 @@ function renderRelease(data) {
     }))
     .filter((platform) => platform.files.length > 0);
 
+  const platforms = platformFilter
+    ? allPlatforms.filter((platform) => platform.id === platformFilter)
+    : allPlatforms;
+
   if (platforms.length === 0) {
-    renderError("Rilis terbaru tidak memuat paket yang dikenali.");
+    renderError(
+      platformFilter
+        ? `Rilis terbaru belum memuat paket untuk ${PLATFORM_NAMES[platformFilter] || platformFilter}.`
+        : "Rilis terbaru tidak memuat paket yang dikenali."
+    );
     return;
   }
 
@@ -356,6 +372,19 @@ function setupThemeToggle() {
     syncThemeUi();
   });
 }
+
+function openDetailsFromHash() {
+  const id = location.hash.slice(1);
+  if (!id) return;
+
+  const target = document.getElementById(id);
+  if (target && target.tagName === "DETAILS") {
+    target.open = true;
+  }
+}
+
+window.addEventListener("hashchange", openDetailsFromHash);
+openDetailsFromHash();
 
 setupThemeToggle();
 loadRelease();

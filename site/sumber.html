@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="id" data-theme="paper">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rilis, Kode Sumber, dan Checksum Omnitoon</title>
+  <meta name="description" content="Kode sumber Omnitoon, rilis GitHub, checksum SHA-256, dan lisensi GPL-3.0. Verifikasi paket sebelum memasang.">
+  <meta name="theme-color" content="#f2ece1">
+  <meta name="color-scheme" content="light dark">
+  <link rel="canonical" href="https://download.omnitoon.my.id/sumber">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="id_ID">
+  <meta property="og:site_name" content="Omnitoon">
+  <meta property="og:url" content="https://download.omnitoon.my.id/sumber">
+  <meta property="og:title" content="Rilis, Kode Sumber, dan Checksum Omnitoon">
+  <meta property="og:description" content="Kode sumber Omnitoon, rilis GitHub, checksum SHA-256, dan lisensi GPL-3.0. Verifikasi paket sebelum memasang.">
+  <meta property="og:image" content="https://download.omnitoon.my.id/assets/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Omnitoon: baca manga di layar yang kamu punya. Tersedia untuk Android, Windows, macOS, dan Linux.">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" href="/assets/icons/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="/assets/icons/apple-touch-180.png">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": "https://download.omnitoon.my.id/#organization",
+      "name": "Omnitoon",
+      "url": "https://download.omnitoon.my.id/",
+      "logo": {
+        "@type": "ImageObject",
+        "url": "https://download.omnitoon.my.id/assets/icons/icon-512.png",
+        "width": 512,
+        "height": 512
+      },
+      "sameAs": [
+        "https://github.com/uznbt/omnitoon",
+        "https://github.com/uznbt/omnitoon/releases"
+      ]
+    },
+    {
+      "@type": "WebSite",
+      "@id": "https://download.omnitoon.my.id/#website",
+      "url": "https://download.omnitoon.my.id/",
+      "name": "Omnitoon",
+      "alternateName": [
+        "Omnitoon Download",
+        "Unduh Omnitoon"
+      ],
+      "inLanguage": "id-ID",
+      "publisher": {
+        "@id": "https://download.omnitoon.my.id/#organization"
+      }
+    },
+    {
+      "@type": "WebPage",
+      "@id": "https://download.omnitoon.my.id/sumber#webpage",
+      "url": "https://download.omnitoon.my.id/sumber",
+      "name": "Rilis, Kode Sumber, dan Checksum Omnitoon",
+      "description": "Kode sumber Omnitoon, rilis GitHub, checksum SHA-256, dan lisensi GPL-3.0. Verifikasi paket sebelum memasang.",
+      "isPartOf": {
+        "@id": "https://download.omnitoon.my.id/#website"
+      },
+      "inLanguage": "id-ID",
+      "publisher": {
+        "@id": "https://download.omnitoon.my.id/#organization"
+      }
+    },
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://download.omnitoon.my.id/#app",
+      "name": "Omnitoon",
+      "applicationCategory": "EntertainmentApplication",
+      "operatingSystem": "Android, Windows, macOS, Linux",
+      "url": "https://download.omnitoon.my.id/",
+      "downloadUrl": "https://github.com/uznbt/omnitoon/releases/latest",
+      "softwareHelp": "https://download.omnitoon.my.id/pasang",
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "IDR"
+      },
+      "publisher": {
+        "@id": "https://download.omnitoon.my.id/#organization"
+      },
+      "inLanguage": "id-ID"
+    },
+    {
+      "@type": "BreadcrumbList",
+      "@id": "https://download.omnitoon.my.id/sumber#breadcrumb",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Beranda",
+          "item": "https://download.omnitoon.my.id/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Sumber",
+          "item": "https://download.omnitoon.my.id/sumber"
+        }
+      ]
+    }
+  ]
+}
+  </script>
+  <link rel="preload" href="/assets/fonts/BricolageGrotesque-Bold.woff2" as="font" type="font/woff2" crossorigin>
+  <script>
+    (() => {
+      const theme = (() => {
+        try {
+          const saved = localStorage.getItem('omnitoon-site-theme');
+          if (saved === 'ink' || saved === 'paper') return saved;
+        } catch (error) {
+          // Penyimpanan diblokir; ikuti tema sistem.
+        }
+        return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'ink' : 'paper';
+      })();
+      document.documentElement.dataset.theme = theme;
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.content = theme === 'ink' ? '#0f0d0a' : '#f2ece1';
+    })();
+  </script>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#konten">Langsung ke konten</a>
+
+  <header class="site-header">
+    <div class="header-inner wrap">
+      <a class="brand" href="/" aria-label="Omnitoon">
+        <img class="brand-ink" src="/assets/brand/wordmark-ink-header.png" width="480" height="89" alt="Omnitoon">
+        <img class="brand-light" src="/assets/brand/wordmark-light-header.png" width="480" height="89" alt="" aria-hidden="true">
+      </a>
+
+      <nav class="site-nav" aria-label="Navigasi utama">
+        <a href="/#unduh" data-nav-download>Unduh</a>
+        <a href="/pasang" data-nav-secondary>Cara pasang</a>
+        <a href="/faq" data-nav-secondary>Pertanyaan</a>
+        <a href="https://github.com/uznbt/omnitoon">GitHub</a>
+      </nav>
+
+      <button class="theme-toggle" type="button" data-theme-toggle aria-label="Ganti ke mode gelap">
+        <span data-theme-label>Mode gelap</span>
+      </button>
+    </div>
+  </header>
+
+  <main id="konten" tabindex="-1">
+    <section class="section page-intro" aria-labelledby="page-title">
+      <div class="section-inner wrap">
+        <div class="section-label">
+          <nav class="breadcrumb" aria-label="Breadcrumb">
+            <a href="/">Beranda</a>
+            <span aria-hidden="true">/</span>
+            <span aria-current="page">Sumber</span>
+          </nav>
+        </div>
+        <div class="section-body">
+          <div class="section-heading">
+            <h1 class="page-title" id="page-title">Rilis, kode, dan checksum.</h1>
+            <p>Omnitoon adalah perangkat lunak bebas. Kode sumber, catatan rilis, dan checksum tersedia di GitHub.</p>
+          </div>
+          <div class="hero-actions">
+            <a class="button button-primary" href="https://github.com/uznbt/omnitoon/releases/latest">Buka rilis terbaru</a>
+            <a class="quiet-link" href="/pasang">Cara pasang</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="tautan" aria-labelledby="source-title">
+      <div class="section-inner wrap">
+        <div class="section-label">Tautan</div>
+        <div class="section-body">
+          <div class="section-heading">
+            <h2 id="source-title">Rilis dan kode.</h2>
+            <p>Semua paket di halaman ini berasal dari rilis GitHub resmi. Checksum dipublikasikan bersama setiap rilis.</p>
+          </div>
+
+          <ul class="source-list">
+            <li>
+              <a href="https://github.com/uznbt/omnitoon/releases/latest">
+                <span>Rilis terbaru</span>
+                <span class="source-type">GitHub</span>
+              </a>
+            </li>
+            <li>
+              <a href="https://github.com/uznbt/omnitoon">
+                <span>Kode sumber</span>
+                <span class="source-type">GitHub</span>
+              </a>
+            </li>
+            <li>
+              <a href="https://github.com/uznbt/omnitoon/issues">
+                <span>Laporkan masalah</span>
+                <span class="source-type">Issues</span>
+              </a>
+            </li>
+            <li>
+              <a href="https://github.com/uznbt/omnitoon/blob/main/LICENSE">
+                <span>Lisensi</span>
+                <span class="source-type">GPL-3.0</span>
+              </a>
+            </li>
+            <li>
+              <a href="https://github.com/uznbt/omnitoon/releases/latest/download/SHA256SUMS.txt">
+                <span>Checksum paket desktop</span>
+                <span class="source-type">SHA256SUMS.txt</span>
+              </a>
+            </li>
+            <li>
+              <a href="https://github.com/uznbt/omnitoon/releases/latest/download/SHA256SUMS-apk.txt">
+                <span>Checksum paket Android</span>
+                <span class="source-type">SHA256SUMS-apk.txt</span>
+              </a>
+            </li>
+            <li>
+              <a href="/api/releases">
+                <span>Data rilis untuk halaman ini</span>
+                <span class="source-type">JSON</span>
+              </a>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-band" id="verifikasi" aria-labelledby="verify-title">
+      <div class="section-inner wrap">
+        <div class="section-label">Verifikasi</div>
+        <div class="section-body">
+          <div class="section-heading">
+            <h2 id="verify-title">Cocokkan checksum.</h2>
+            <p>Bandingkan hasil hash file yang kamu unduh dengan isi SHA256SUMS.txt atau SHA256SUMS-apk.txt. Kalau berbeda, jangan jalankan file itu.</p>
+          </div>
+
+          <div class="details-list">
+            <details open>
+              <summary>Windows PowerShell</summary>
+              <div class="details-body">
+                <pre><code>Get-FileHash .\Omnitoon_*.exe -Algorithm SHA256</code></pre>
+                <p>Salin nilai hash, lalu bandingkan dengan baris nama file yang sesuai di SHA256SUMS.txt.</p>
+              </div>
+            </details>
+            <details>
+              <summary>Linux dan macOS</summary>
+              <div class="details-body">
+                <pre><code>sha256sum Omnitoon_*.AppImage
+shasum -a 256 Omnitoon_*.dmg</code></pre>
+                <p>Di macOS, <code>shasum -a 256</code> tersedia secara bawaan. Di Linux, gunakan <code>sha256sum</code>.</p>
+              </div>
+            </details>
+            <details>
+              <summary>Android</summary>
+              <div class="details-body">
+                <p>Gunakan aplikasi pemeriksa hash dari file manager atau komputer. Bandingkan hasilnya dengan SHA256SUMS-apk.txt sebelum memasang APK.</p>
+              </div>
+            </details>
+          </div>
+
+          <p class="fine-print">Halaman ini tidak memakai analytics atau cookie pelacak. Pilihan tema disimpan di browser kamu.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-wordmark wrap" aria-hidden="true">
+      <img class="footer-ink" src="/assets/brand/wordmark-all-ink.png" width="1472" height="274" alt="" loading="lazy" decoding="async">
+      <img class="footer-light" src="/assets/brand/wordmark-paper.png" width="1472" height="274" alt="" loading="lazy" decoding="async">
+    </div>
+    <div class="footer-row wrap">
+      <p>Omnitoon. Rak baca manga untuk Android dan desktop.</p>
+      <nav aria-label="Tautan footer">
+        <a href="/android">Android</a>
+        <a href="/windows">Windows</a>
+        <a href="/macos">macOS</a>
+        <a href="/linux">Linux</a>
+        <a href="/pasang">Cara pasang</a>
+        <a href="/faq">FAQ</a>
+        <a href="/sumber">Sumber</a>
+        <a href="https://github.com/uznbt/omnitoon">GitHub</a>
+        <a href="https://github.com/uznbt/omnitoon/releases">Rilis</a>
+        <a href="https://github.com/uznbt/omnitoon/blob/main/LICENSE">Lisensi</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

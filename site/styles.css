@@ -402,6 +402,16 @@ html[data-theme="ink"] .brand-light {
   background: var(--surface);
 }
 
+.page-intro {
+  border-top: 0;
+}
+
+.page-title {
+  max-width: 18ch;
+  font-size: clamp(2.3rem, 4.6vw, 3.6rem);
+  line-height: 1.02;
+}
+
 .section-inner {
   display: grid;
   grid-template-columns: 148px minmax(0, 1fr);
@@ -417,6 +427,24 @@ html[data-theme="ink"] .brand-light {
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
+}
+
+.breadcrumb {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.breadcrumb a {
+  transition: color 170ms ease;
+}
+
+.breadcrumb a:hover {
+  color: var(--text);
+}
+
+.breadcrumb [aria-current="page"] {
+  color: var(--accent);
 }
 
 .section-body {
@@ -498,6 +526,14 @@ html[data-theme="ink"] .brand-light {
 .platform-head h3 {
   font-size: 1.45rem;
   letter-spacing: -0.02em;
+}
+
+.platform-head h3 a {
+  transition: color 170ms ease;
+}
+
+.platform-head h3 a:hover {
+  color: var(--accent);
 }
 
 .platform-note {
@@ -870,8 +906,7 @@ html[data-theme="ink"] .footer-light {
     height: 44px;
   }
 
-  .site-nav a[href="#pasang"],
-  .site-nav a[href="#tanya"] {
+  .site-nav a[data-nav-secondary] {
     display: none;
   }
 
@@ -919,7 +954,7 @@ html[data-theme="ink"] .footer-light {
     padding: 0;
   }
 
-  .site-nav a[href="#unduh"] {
+  .site-nav a[data-nav-download] {
     display: none;
   }
 

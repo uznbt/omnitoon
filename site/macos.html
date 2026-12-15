@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="id" data-theme="paper">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Omnitoon untuk macOS — DMG Universal, Apple Silicon, dan Intel</title>
+  <meta name="description" content="Unduh Omnitoon untuk macOS. Pilih DMG universal, Apple Silicon, atau Intel, lalu ikuti panduan pemasangan.">
+  <meta name="theme-color" content="#f2ece1">
+  <meta name="color-scheme" content="light dark">
+  <link rel="canonical" href="https://download.omnitoon.my.id/macos">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="id_ID">
+  <meta property="og:site_name" content="Omnitoon">
+  <meta property="og:url" content="https://download.omnitoon.my.id/macos">
+  <meta property="og:title" content="Omnitoon untuk macOS — DMG Universal, Apple Silicon, dan Intel">
+  <meta property="og:description" content="Unduh Omnitoon untuk macOS. Pilih DMG universal, Apple Silicon, atau Intel, lalu ikuti panduan pemasangan.">
+  <meta property="og:image" content="https://download.omnitoon.my.id/assets/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Omnitoon: baca manga di layar yang kamu punya. Tersedia untuk Android, Windows, macOS, dan Linux.">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" href="/assets/icons/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="/assets/icons/apple-touch-180.png">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": "https://download.omnitoon.my.id/#organization",
+      "name": "Omnitoon",
+      "url": "https://download.omnitoon.my.id/",
+      "logo": {
+        "@type": "ImageObject",
+        "url": "https://download.omnitoon.my.id/assets/icons/icon-512.png",
+        "width": 512,
+        "height": 512
+      },
+      "sameAs": [
+        "https://github.com/uznbt/omnitoon",
+        "https://github.com/uznbt/omnitoon/releases"
+      ]
+    },
+    {
+      "@type": "WebSite",
+      "@id": "https://download.omnitoon.my.id/#website",
+      "url": "https://download.omnitoon.my.id/",
+      "name": "Omnitoon",
+      "alternateName": [
+        "Omnitoon Download",
+        "Unduh Omnitoon"
+      ],
+      "inLanguage": "id-ID",
+      "publisher": {
+        "@id": "https://download.omnitoon.my.id/#organization"
+      }
+    },
+    {
+      "@type": "WebPage",
+      "@id": "https://download.omnitoon.my.id/macos#webpage",
+      "url": "https://download.omnitoon.my.id/macos",
+      "name": "Omnitoon untuk macOS — DMG Universal, Apple Silicon, dan Intel",
+      "description": "Unduh Omnitoon untuk macOS. Pilih DMG universal, Apple Silicon, atau Intel, lalu ikuti panduan pemasangan.",
+      "isPartOf": {
+        "@id": "https://download.omnitoon.my.id/#website"
+      },
+      "inLanguage": "id-ID",
+      "publisher": {
+        "@id": "https://download.omnitoon.my.id/#organization"
+      }
+    },
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://download.omnitoon.my.id/#app",
+      "name": "Omnitoon",
+      "applicationCategory": "EntertainmentApplication",
+      "operatingSystem": "macOS",
+      "url": "https://download.omnitoon.my.id/",
+      "downloadUrl": "https://github.com/uznbt/omnitoon/releases/latest",
+      "softwareHelp": "https://download.omnitoon.my.id/pasang",
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "IDR"
+      },
+      "publisher": {
+        "@id": "https://download.omnitoon.my.id/#organization"
+      },
+      "inLanguage": "id-ID"
+    },
+    {
+      "@type": "BreadcrumbList",
+      "@id": "https://download.omnitoon.my.id/macos#breadcrumb",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Beranda",
+          "item": "https://download.omnitoon.my.id/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "macOS",
+          "item": "https://download.omnitoon.my.id/macos"
+        }
+      ]
+    }
+  ]
+}
+  </script>
+  <link rel="preload" href="/assets/fonts/BricolageGrotesque-Bold.woff2" as="font" type="font/woff2" crossorigin>
+  <script>
+    (() => {
+      const theme = (() => {
+        try {
+          const saved = localStorage.getItem('omnitoon-site-theme');
+          if (saved === 'ink' || saved === 'paper') return saved;
+        } catch (error) {
+          // Penyimpanan diblokir; ikuti tema sistem.
+        }
+        return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'ink' : 'paper';
+      })();
+      document.documentElement.dataset.theme = theme;
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.content = theme === 'ink' ? '#0f0d0a' : '#f2ece1';
+    })();
+  </script>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#konten">Langsung ke konten</a>
+
+  <header class="site-header">
+    <div class="header-inner wrap">
+      <a class="brand" href="/" aria-label="Omnitoon">
+        <img class="brand-ink" src="/assets/brand/wordmark-ink-header.png" width="480" height="89" alt="Omnitoon">
+        <img class="brand-light" src="/assets/brand/wordmark-light-header.png" width="480" height="89" alt="" aria-hidden="true">
+      </a>
+
+      <nav class="site-nav" aria-label="Navigasi utama">
+        <a href="/#unduh" data-nav-download>Unduh</a>
+        <a href="/pasang" data-nav-secondary>Cara pasang</a>
+        <a href="/faq" data-nav-secondary>Pertanyaan</a>
+        <a href="https://github.com/uznbt/omnitoon">GitHub</a>
+      </nav>
+
+      <button class="theme-toggle" type="button" data-theme-toggle aria-label="Ganti ke mode gelap">
+        <span data-theme-label>Mode gelap</span>
+      </button>
+    </div>
+  </header>
+
+  <main id="konten" tabindex="-1">
+    <section class="section page-intro" aria-labelledby="page-title">
+      <div class="section-inner wrap">
+        <div class="section-label">
+          <nav class="breadcrumb" aria-label="Breadcrumb">
+            <a href="/">Beranda</a>
+            <span aria-hidden="true">/</span>
+            <span aria-current="page">macOS</span>
+          </nav>
+        </div>
+        <div class="section-body">
+          <div class="section-heading">
+            <h1 class="page-title" id="page-title">Omnitoon untuk macOS.</h1>
+            <p>Jalankan Omnitoon native di Mac Intel atau Apple Silicon, tanpa perlu aplikasi tambahan.</p>
+          </div>
+          <div class="hero-actions">
+            <a class="button button-primary" href="#unduh" data-primary-download><span data-primary-label>Lihat paket macOS</span></a>
+            <a class="quiet-link" href="/pasang#macos">Cara pasang</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-band" id="unduh" aria-labelledby="download-title">
+      <div class="section-inner wrap">
+        <div class="section-label">Unduh</div>
+        <div class="section-body">
+          <div class="section-heading">
+            <h2 id="download-title">Pilih paket macOS.</h2>
+            <p>DMG universal bisa jalan di Intel dan Apple Silicon. Pilih DMG terpisah kalau ingin file yang lebih kecil.</p>
+          </div>
+
+          <div class="platform-list" data-platform-list data-platform-filter="macos" aria-busy="true">
+            <p class="state-copy">Memuat daftar rilis dari GitHub. Kalau lambat, <a class="quiet-link" href="https://github.com/uznbt/omnitoon/releases/latest">buka halaman rilis</a>.</p>
+          </div>
+          <p class="sr-only" role="status" data-status></p>
+
+          <noscript>
+            <style>[data-platform-list]{display:none}.theme-toggle{display:none}</style>
+            <div class="state state-error">
+              <p><strong>JavaScript nonaktif.</strong> Daftar unduhan tidak bisa dimuat otomatis. Buka halaman rilis di GitHub untuk mengambil paket macOS terbaru.</p>
+              <p><a class="quiet-link" href="https://github.com/uznbt/omnitoon/releases/latest">Buka rilis di GitHub</a></p>
+            </div>
+          </noscript>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="pasang" aria-labelledby="install-title">
+      <div class="section-inner wrap">
+        <div class="section-label">Pasang</div>
+        <div class="section-body">
+          <div class="section-heading">
+            <h2 id="install-title">Memasang di macOS.</h2>
+            <p>Pilih DMG universal kalau tidak yakin, atau DMG yang sesuai dengan chip Mac. Gatekeeper akan memperingatkan karena paket belum ditandatangani.</p>
+          </div>
+
+          <div class="details-list">
+            <details open>
+              <summary>Langkah pemasangan</summary>
+              <div class="details-body">
+                <p>Cek chip lewat menu Apple → <strong>About This Mac</strong>. Pilih DMG universal kalau kamu tidak yakin; DMG Apple Silicon dan Intel lebih kecil dan hanya jalan di arsitektur yang sesuai.</p>
+<p>Buka DMG, seret Omnitoon ke folder Applications, lalu keluarkan DMG. Saat pertama dibuka, klik kanan Omnitoon di Finder, pilih <strong>Open</strong>, lalu <strong>Open</strong> sekali lagi. Kalau peringatan muncul lagi, buka System Settings → Privacy &amp; Security, lalu pilih <strong>Open Anyway</strong>.</p>
+<p>Untuk paket zip, ekstrak dulu, pindahkan <code>.app</code> ke Applications, lalu ikuti langkah pertama tadi. Kalau macOS bilang aplikasi rusak padahal checksum cocok, hapus tanda karantina:</p>
+<pre><code>xattr -dr com.apple.quarantine \
+  /Applications/Omnitoon.app</code></pre>
+              </div>
+            </details>
+          </div>
+
+          <p class="fine-print">Cocokkan SHA-256 file dengan <a class="text-link" href="https://github.com/uznbt/omnitoon/releases/latest/download/SHA256SUMS.txt">checksum desktop</a> sebelum memasang. Halaman ini tidak memakai analytics atau cookie pelacak.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-faq" id="tanya" aria-labelledby="faq-title">
+      <div class="section-inner wrap">
+        <div class="section-label">Pertanyaan</div>
+        <div class="section-body">
+          <div class="section-heading">
+            <h2 id="faq-title">Pertanyaan macOS.</h2>
+            <p>Hal yang sering ditanyakan sebelum memasang Omnitoon di macOS.</p>
+          </div>
+
+          <div class="details-list">
+            <details>
+              <summary>DMG universal atau dua DMG terpisah?</summary>
+              <div class="details-body">
+                <p>DMG universal berisi biner Intel dan Apple Silicon dalam satu paket. DMG terpisah lebih kecil dan hanya jalan di arsitektur yang sesuai.</p>
+              </div>
+            </details>
+            <details>
+              <summary>Kenapa macOS memblokir aplikasi?</summary>
+              <div class="details-body">
+                <p>Paket belum ditandatangani dengan sertifikat Apple Developer, jadi Gatekeeper memperingatkan file yang belum dikenal. Buka lewat klik kanan → <strong>Open</strong>, atau izinkan di System Settings → Privacy &amp; Security.</p>
+              </div>
+            </details>
+            <details>
+              <summary>Apakah Apple Silicon didukung?</summary>
+              <div class="details-body">
+                <p>Ya. Gunakan DMG universal atau DMG Apple Silicon untuk Mac dengan chip M-series.</p>
+              </div>
+            </details>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="platform-lain" aria-labelledby="other-title">
+      <div class="section-inner wrap">
+        <div class="section-label">Platform</div>
+        <div class="section-body">
+          <div class="section-heading">
+            <h2 id="other-title">Platform lain.</h2>
+            <p>Omnitoon tersedia untuk Android, Windows, macOS, dan Linux. Pilih panduan lain atau buka semua paket di beranda.</p>
+          </div>
+
+          <ul class="source-list">
+            <li>
+              <a href="/android">
+                <span>Android</span>
+                <span class="source-type">Panduan</span>
+              </a>
+            </li>
+            <li>
+              <a href="/windows">
+                <span>Windows</span>
+                <span class="source-type">Panduan</span>
+              </a>
+            </li>
+            <li>
+              <a href="/linux">
+                <span>Linux</span>
+                <span class="source-type">Panduan</span>
+              </a>
+            </li>
+            <li>
+              <a href="/pasang">
+                <span>Cara pasang semua platform</span>
+                <span class="source-type">Panduan</span>
+              </a>
+            </li>
+            <li>
+              <a href="/faq">
+                <span>Pertanyaan umum</span>
+                <span class="source-type">FAQ</span>
+              </a>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-wordmark wrap" aria-hidden="true">
+      <img class="footer-ink" src="/assets/brand/wordmark-all-ink.png" width="1472" height="274" alt="" loading="lazy" decoding="async">
+      <img class="footer-light" src="/assets/brand/wordmark-paper.png" width="1472" height="274" alt="" loading="lazy" decoding="async">
+    </div>
+    <div class="footer-row wrap">
+      <p>Omnitoon. Rak baca manga untuk Android dan desktop.</p>
+      <nav aria-label="Tautan footer">
+        <a href="/android">Android</a>
+        <a href="/windows">Windows</a>
+        <a href="/macos">macOS</a>
+        <a href="/linux">Linux</a>
+        <a href="/pasang">Cara pasang</a>
+        <a href="/faq">FAQ</a>
+        <a href="/sumber">Sumber</a>
+        <a href="https://github.com/uznbt/omnitoon">GitHub</a>
+        <a href="https://github.com/uznbt/omnitoon/releases">Rilis</a>
+        <a href="https://github.com/uznbt/omnitoon/blob/main/LICENSE">Lisensi</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

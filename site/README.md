@@ -7,8 +7,17 @@ Halaman statis untuk mengunduh Omnitoon. Daftar paket diambil dari GitHub Releas
 ```
 site/
 ├── index.html
+├── android.html        # /android
+├── windows.html        # /windows
+├── macos.html          # /macos
+├── linux.html          # /linux
+├── pasang.html         # /pasang
+├── faq.html            # /faq
+├── sumber.html         # /sumber
 ├── styles.css
 ├── app.js
+├── sitemap.xml
+├── robots.txt
 ├── api/releases.js     # proxy GitHub Releases
 ├── assets/
 │   ├── brand/          # wordmark
@@ -17,6 +26,11 @@ site/
 │   └── shots/          # tangkapan layar
 └── vercel.json
 ```
+
+Vercel memakai `cleanUrls`, jadi `android.html` dilayani di `/android`.
+Semua canonical, `og:url`, dan entri `sitemap.xml` memakai URL tanpa
+trailing slash. Kalau menambah halaman baru, tambahkan juga ke
+`sitemap.xml` dan tautkan dari navigasi atau footer.
 
 ## Jalankan lokal
 
