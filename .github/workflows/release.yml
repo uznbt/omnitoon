@@ -792,6 +792,9 @@ jobs:
             kolom, garis pemisah tipis, tanpa kartu besar. Statistik
             sinkronisasi jadi baris angka, status akun menyatu dengan profil,
             dan tombol keluar tidak lagi berupa kotak lebar.
+          - Tanda akun di Pengaturan, halaman Akun, dan bilah atas kini
+            berbentuk belah ketupat seperti ikon di rel samping, bukan
+            lingkaran.
           - Halaman Unduhan memakai tata letak datar yang sama: satu kolom,
             garis pemisah tipis, antrean dan rak tersimpan tanpa kartu, label
             bagian lebih rapat, dan ruang bawah untuk tab bar ponsel.
