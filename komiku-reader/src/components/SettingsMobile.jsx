@@ -665,14 +665,7 @@ export default function SettingsMobile() {
 
   return (
     <div className="settings-page animate-fade-in">
-      <header className="mb-2">
-        <p className="kicker">Preferensi</p>
-        <h1 className="page-title mt-2">Pengaturan</h1>
-        <p className="page-lede mt-3">
-          Tema, notifikasi, filter konten, dan penyimpanan. Perubahan berlaku
-          setelah kamu menekan Terapkan.
-        </p>
-      </header>
+      <h1 className="sr-only">Pengaturan</h1>
 
       <section className="settings-group" aria-labelledby="settings-akun">
         <h2 id="settings-akun" className="settings-label">Akun</h2>

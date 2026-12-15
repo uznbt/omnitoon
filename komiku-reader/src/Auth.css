@@ -41,8 +41,7 @@
   text-decoration: none;
 }
 
-.auth-brand .brand-o,
-.auth-mobile-brand .brand-o {
+.auth-brand .brand-o {
   width: 1.7rem;
   height: 1.7rem;
 }
@@ -1026,11 +1025,7 @@ html.light .account-badge.is-ok {
   .auth-mobile-brand {
     display: inline-flex;
     margin: 0;
-  }
-
-  .auth-mobile-brand .brand-o {
-    width: 1.45rem;
-    height: 1.45rem;
+    white-space: nowrap;
   }
 
   .auth-mobile-brand span {

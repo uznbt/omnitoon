@@ -59,8 +59,7 @@ export default function AuthShell({ children }) {
               <span>Kembali</span>
             </Link>
             <Link to="/" className="auth-mobile-brand" aria-label="Omnitoon, ke beranda">
-              <BrandMark className="brand-o" />
-              <span>mni<em>toon</em></span>
+              <span><BrandMark className="brand-o" />mni<em>toon</em></span>
             </Link>
           </div>
           <div className="auth-content">{children}</div>

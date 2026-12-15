@@ -1132,6 +1132,7 @@ img { max-width: 100%; }
 /* ---------- Settings ---------- */
 .settings-page { width: min(760px, 100%); margin: 0 auto; padding: 1.5rem 1rem 7rem; }
 .settings-group { margin-top: 2rem; }
+.settings-page > .settings-group:first-of-type { margin-top: 1.25rem; }
 .settings-group--tight { margin-top: 1.25rem; }
 .settings-group--tight + .settings-group--tight { margin-top: 0.5rem; }
 .settings-label {
@@ -1464,7 +1465,7 @@ img { max-width: 100%; }
   align-items: center;
   padding: var(--settings-switch-pad);
   border: 1px solid var(--ui-line);
-  border-radius: 6px;
+  border-radius: 999px;
   background: transparent;
   transition: background-color 0.15s ease, border-color 0.15s ease;
 }
@@ -1473,7 +1474,7 @@ img { max-width: 100%; }
   display: block;
   width: var(--settings-switch-thumb);
   height: var(--settings-switch-thumb);
-  border-radius: 3px;
+  border-radius: 50%;
   background: var(--ui-muted);
   transition: transform 0.15s ease, background-color 0.15s ease;
 }
