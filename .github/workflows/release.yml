@@ -783,6 +783,8 @@ jobs:
           - Di desktop, wordmark juga menyambung dengan tanda O dan label
             kolom masuk/daftar duduk di dalam kolom, lalu naik ke garis atas
             saat kolom diisi.
+          - Halaman masuk dan daftar punya skeleton sendiri saat dimuat,
+            tidak lagi memakai skeleton beranda.
           - Halaman Pengaturan dirapikan: bagian akun, pembaruan, tautan, dan
             traktir kopi tidak lagi memakai kartu terpisah, label bagian lebih
             rapat, judul halaman yang berulang dihapus, sakelar kembali bulat,
