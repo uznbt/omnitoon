@@ -6,8 +6,6 @@ import {
   KeyRound,
   LogOut,
   RefreshCw,
-  ShieldCheck,
-  UserRound,
 } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { useSync } from '../lib/SyncProvider';
@@ -171,15 +169,11 @@ export default function Account() {
   return (
     <main className="account-page">
       <header className="account-head">
-        <div>
-          <p className="kicker">Akun</p>
-          <h1 className="page-title">Profil & sinkronisasi</h1>
-          <p className="page-lede">
-            Atur akun, pantau sinkronisasi, dan ubah kata sandi. Katalog manga
-            tetap disimpan di perangkat ini.
-          </p>
-        </div>
-        <Link to="/bookmark" className="btn-secondary">Buka koleksi</Link>
+        <p className="kicker">Akun</p>
+        <h1 className="page-title">Profil &amp; sinkronisasi</h1>
+        <p className="page-lede">
+          Atur akun dan pantau data yang ikut pindah perangkat.
+        </p>
       </header>
 
       {notice ? (
@@ -194,12 +188,20 @@ export default function Account() {
         </div>
       ) : null}
 
-      <div className="account-grid">
-        <aside className="account-card account-profile">
-          <div className="account-avatar" aria-hidden="true">{initial}</div>
-          <h2>{displayName}</h2>
-          <p className="account-email">@{username}</p>
-          <span className="account-badge is-ok">Akun aktif</span>
+      <section className="account-group" aria-labelledby="account-profile-name">
+        <h2 className="settings-label">Profil</h2>
+        <div className="account-group-body">
+          <div className="account-profile">
+            <span className="account-avatar" aria-hidden="true">{initial}</span>
+            <div className="account-identity">
+              <h3 id="account-profile-name">{displayName}</h3>
+              <p className="account-email">@{username}</p>
+            </div>
+            <span className="account-state">
+              <span className="account-dot" aria-hidden="true" />
+              Akun aktif
+            </span>
+          </div>
 
           <dl className="account-facts">
             <div>
@@ -214,81 +216,75 @@ export default function Account() {
 
           <button
             type="button"
-            className="btn-secondary account-wide"
+            className="account-logout"
             onClick={handleLogout}
             disabled={busy === 'logout'}
           >
             <LogOut aria-hidden="true" />
-            {busy === 'logout' ? 'Menyimpan…' : 'Keluar'}
+            {busy === 'logout' ? 'Menyimpan…' : 'Keluar dari perangkat ini'}
           </button>
           <p className="account-fine">
             Hanya perangkat ini yang keluar. Sesi di HP lain tetap aktif dan data
             lokal tidak dihapus.
           </p>
-        </aside>
+        </div>
+      </section>
 
-        <div className="account-column">
-          <section className="account-card" aria-labelledby="account-sync">
-            <header className="account-card-head">
-              <div>
-                <p className="kicker">Sinkronisasi</p>
-                <h2 id="account-sync">Data akun</h2>
-              </div>
-              <span className={`account-status is-${sync.phase}`}>
-                <span className="account-dot" aria-hidden="true" />
-                {PHASE_LABEL[sync.phase] || 'Siap'}
-              </span>
-            </header>
-
-            <div className="account-stats">
-              <div>
-                <strong>{sync.summary.bookmarks}</strong>
-                <span>Bookmark</span>
-              </div>
-              <div>
-                <strong>{sync.summary.history}</strong>
-                <span>Riwayat</span>
-              </div>
-              <div>
-                <strong>{sync.summary.chapters}</strong>
-                <span>Chapter terbaca</span>
-              </div>
+      <section className="account-group" aria-labelledby="account-sync">
+        <div className="account-group-head">
+          <h2 id="account-sync" className="settings-label">Sinkronisasi</h2>
+          <span className={`account-status is-${sync.phase}`}>
+            <span className="account-dot" aria-hidden="true" />
+            {PHASE_LABEL[sync.phase] || 'Siap'}
+          </span>
+        </div>
+        <div className="account-group-body">
+          <div className="account-stats">
+            <div>
+              <strong>{sync.summary.bookmarks}</strong>
+              <span>Bookmark</span>
             </div>
-
-            <div className="account-sync-meta">
-              <p>
-                <Cloud aria-hidden="true" />
-                Terakhir sync: <strong>{formatRelative(sync.lastSyncAt)}</strong>
-              </p>
-              {sync.pending > 0 ? (
-                <p className="is-pending">{sync.pending} perubahan menunggu dikirim</p>
-              ) : (
-                <p>Semua perubahan lokal sudah terkirim.</p>
-              )}
-              {sync.error ? <p className="is-error">{sync.error}</p> : null}
+            <div>
+              <strong>{sync.summary.history}</strong>
+              <span>Riwayat</span>
             </div>
+            <div>
+              <strong>{sync.summary.chapters}</strong>
+              <span>Chapter terbaca</span>
+            </div>
+          </div>
 
-            <button
-              type="button"
-              className="btn-primary"
-              onClick={handleSync}
-              disabled={syncing}
-            >
-              <RefreshCw className={syncing ? 'auth-spin' : undefined} aria-hidden="true" />
-              {syncing ? 'Menyinkronkan…' : 'Sinkronkan sekarang'}
-            </button>
-          </section>
+          <div className="account-sync-meta">
+            <p>
+              <Cloud aria-hidden="true" />
+              Terakhir sync: <strong>{formatRelative(sync.lastSyncAt)}</strong>
+            </p>
+            {sync.pending > 0 ? (
+              <p className="is-pending">{sync.pending} perubahan menunggu dikirim</p>
+            ) : (
+              <p>Semua perubahan lokal sudah terkirim.</p>
+            )}
+            {sync.error ? <p className="is-error">{sync.error}</p> : null}
+          </div>
 
-          <section className="account-card" aria-labelledby="account-security">
-            <header className="account-card-head">
-              <div>
-                <p className="kicker">Keamanan</p>
-                <h2 id="account-security">Kata sandi</h2>
-              </div>
-              <span className="account-card-icon" aria-hidden="true"><ShieldCheck /></span>
-            </header>
+          <button
+            type="button"
+            className="btn-primary"
+            onClick={handleSync}
+            disabled={syncing}
+          >
+            <RefreshCw className={syncing ? 'auth-spin' : undefined} aria-hidden="true" />
+            {syncing ? 'Menyinkronkan…' : 'Sinkronkan sekarang'}
+          </button>
+        </div>
+      </section>
 
-            {passwordOpen ? (
+      <section className="account-group" aria-labelledby="account-security">
+        <h2 id="account-security" className="settings-label">Keamanan</h2>
+        <div className="account-group-body">
+          <h3 className="account-section-title">Kata sandi</h3>
+
+          {passwordOpen ? (
               <form className="account-form" onSubmit={handlePassword} noValidate>
                 <label className="account-label" htmlFor="account-password">
                   Kata sandi baru
@@ -351,28 +347,24 @@ export default function Account() {
                 </button>
               </>
             )}
-          </section>
-
-          <section className="account-card" aria-labelledby="account-device">
-            <header className="account-card-head">
-              <div>
-                <p className="kicker">Perangkat</p>
-                <h2 id="account-device">Data lokal</h2>
-              </div>
-              <span className="account-card-icon" aria-hidden="true"><UserRound /></span>
-            </header>
-            <p className="account-muted">
-              Bookmark dan riwayat tetap bisa dibaca tanpa internet. Perubahan
-              disimpan lokal dulu, lalu dikirim ke akun saat online. File
-              chapter offline tidak ikut disinkronkan.
-            </p>
-            <p className="account-fine">
-              {sync.summary.settings} pengaturan ikut disinkronkan. Cache gambar,
-              unduhan chapter, dan verifikasi umur tetap di perangkat ini.
-            </p>
-          </section>
         </div>
-      </div>
+      </section>
+
+      <section className="account-group" aria-labelledby="account-device">
+        <h2 id="account-device" className="settings-label">Perangkat</h2>
+        <div className="account-group-body">
+          <h3 className="account-section-title">Data lokal</h3>
+          <p className="account-muted">
+            Bookmark dan riwayat tetap bisa dibaca tanpa internet. Perubahan
+            disimpan lokal dulu, lalu dikirim ke akun saat online. File
+            chapter offline tidak ikut disinkronkan.
+          </p>
+          <p className="account-fine">
+            {sync.summary.settings} pengaturan ikut disinkronkan. Cache gambar,
+            unduhan chapter, dan verifikasi umur tetap di perangkat ini.
+          </p>
+        </div>
+      </section>
     </main>
   );
 }
