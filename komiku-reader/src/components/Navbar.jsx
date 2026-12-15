@@ -13,7 +13,7 @@ export default function Navbar({ railCollapsed = false, onToggleRail }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { user, initial } = useAuth();
-  const activeType = new URLSearchParams(location.search).get('tipe');
+  const mobileView = new URLSearchParams(location.search).get('mobile_view');
   const [searchQuery, setSearchQuery] = useState('');
   const [showRules, setShowRules] = useState(false);
   const [isLightMode, setIsLightMode] = useState(false);
@@ -163,6 +163,11 @@ export default function Navbar({ railCollapsed = false, onToggleRail }) {
     window.location.reload();
   };
 
+  const pustakaActive = location.pathname === '/pustaka';
+  const cariActive = location.pathname === '/cari';
+  const bookmarkActive = location.pathname === '/bookmark' || mobileView === 'bookmark' || mobileView === 'history';
+  const settingsActive = location.pathname === '/' && mobileView === 'settings';
+
   if (location.pathname.startsWith('/read') || location.pathname.startsWith('/local')) {
     return null;
   }
@@ -216,10 +221,10 @@ export default function Navbar({ railCollapsed = false, onToggleRail }) {
           <div className="nav-links flex items-center gap-1">
             <Link
               to="/pustaka"
-              aria-current={location.pathname === '/pustaka' && !activeType ? 'page' : undefined}
+              aria-current={pustakaActive ? 'page' : undefined}
               aria-label="Pustaka"
               title="Pustaka"
-              className={`nav-mark-btn ${location.pathname === '/pustaka' && !activeType ? 'is-active' : ''}`}
+              className={`nav-mark-btn ${pustakaActive ? 'is-active' : ''}`}
             >
               <span className="nav-mark" aria-hidden="true">
                 <RailDiamond />
@@ -228,12 +233,30 @@ export default function Navbar({ railCollapsed = false, onToggleRail }) {
             </Link>
           </div>
 
-          <Link to="/cari" className="icon-btn nav-search-tablet" aria-label="Cari komik" title="Cari">
-            <Search className="h-4 w-4" />
+          <Link
+            to="/cari"
+            className={`nav-mark-btn nav-search-tablet ${cariActive ? 'is-active' : ''}`}
+            aria-current={cariActive ? 'page' : undefined}
+            aria-label="Cari komik"
+            title="Cari"
+          >
+            <span className="nav-mark" aria-hidden="true">
+              <RailDiamond />
+              <Search />
+            </span>
           </Link>
 
-          <Link to="/bookmark" className="icon-btn nav-bookmark" aria-label="Bookmark" title="Bookmark">
-            <Bookmark className="h-4 w-4" />
+          <Link
+            to="/bookmark"
+            className={`nav-mark-btn nav-bookmark ${bookmarkActive ? 'is-active' : ''}`}
+            aria-current={bookmarkActive ? 'page' : undefined}
+            aria-label="Bookmark"
+            title="Bookmark"
+          >
+            <span className="nav-mark" aria-hidden="true">
+              <RailDiamond />
+              <Bookmark />
+            </span>
           </Link>
 
           <Link
@@ -247,12 +270,40 @@ export default function Navbar({ railCollapsed = false, onToggleRail }) {
               : <UserRound className="h-4 w-4" />}
           </Link>
 
-          <button onClick={toggleTheme} className="icon-btn" title="Ganti tema" aria-label="Ganti tema">
+          <button
+            type="button"
+            onClick={toggleTheme}
+            className="nav-mark-btn nav-theme-tablet"
+            title="Ganti tema"
+            aria-label="Ganti tema"
+          >
+            <span className="nav-mark" aria-hidden="true">
+              <RailDiamond />
+              {isLightMode ? <Sun /> : <Moon />}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleTheme}
+            className="icon-btn nav-theme-desktop"
+            title="Ganti tema"
+            aria-label="Ganti tema"
+          >
             {isLightMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </button>
 
-          <Link to="/?mobile_view=settings" className="icon-btn nav-settings-tablet" aria-label="Pengaturan" title="Pengaturan">
-            <Settings className="h-4 w-4" />
+          <Link
+            to="/?mobile_view=settings"
+            className={`nav-mark-btn nav-settings-tablet ${settingsActive ? 'is-active' : ''}`}
+            aria-current={settingsActive ? 'page' : undefined}
+            aria-label="Pengaturan"
+            title="Pengaturan"
+          >
+            <span className="nav-mark" aria-hidden="true">
+              <RailDiamond />
+              <Settings />
+            </span>
           </Link>
 
           <div className="nav-settings-desktop" ref={menuRef}>

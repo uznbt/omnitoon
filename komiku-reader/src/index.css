@@ -375,6 +375,7 @@ img { max-width: 100%; }
   overflow: visible;
   pointer-events: none;
   transform: translate(-50%, -50%);
+  transition: width 0.15s ease, height 0.15s ease;
 }
 
 .nav-mark > .rail-diamond path {
@@ -396,6 +397,11 @@ img { max-width: 100%; }
 
 .nav-mark-btn:hover .nav-mark > .rail-diamond path {
   fill: var(--ui-accent-soft);
+}
+
+.nav-mark-btn.is-active .nav-mark > .rail-diamond {
+  width: 2.65rem;
+  height: 2.65rem;
 }
 
 .nav-mark-btn.is-active .nav-mark > .rail-diamond path {
@@ -480,7 +486,8 @@ img { max-width: 100%; }
 
 /* Tablet uses page routes for search and settings instead of floating boxes. */
 .nav-search-tablet,
-.nav-settings-tablet { display: none; }
+.nav-settings-tablet,
+.nav-theme-tablet { display: none; }
 
 .nav-settings-desktop {
   position: relative;
@@ -490,8 +497,10 @@ img { max-width: 100%; }
 
 @media (min-width: 768px) and (max-width: 1023px) {
   .nav-search-tablet,
-  .nav-settings-tablet { display: inline-flex; }
+  .nav-settings-tablet,
+  .nav-theme-tablet { display: inline-flex; }
   .nav-settings-desktop,
+  .nav-theme-desktop,
   .nav-account { display: none; }
 }
 
