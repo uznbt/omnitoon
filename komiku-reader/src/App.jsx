@@ -22,6 +22,9 @@ const Bookmark = lazy(() => import('./pages/Bookmark'));
 const SearchMobile = lazy(() => import('./pages/SearchMobile'));
 const Downloads = lazy(() => import('./pages/Downloads'));
 const DownloadApp = lazy(() => import('./pages/DownloadApp'));
+const Login = lazy(() => import('./pages/Login'));
+const Signup = lazy(() => import('./pages/Signup'));
+const Account = lazy(() => import('./pages/Account'));
 
 const PageLoader = () => (
   <main className="page-skeleton" aria-busy="true">
@@ -97,6 +100,7 @@ function SiteFooter() {
             <Link to="/cari">Cari</Link>
             <Link to="/bookmark">Koleksi</Link>
             {!native && local && <Link to="/download">Aplikasi Android</Link>}
+            <Link to="/akun">Akun</Link>
             <Link to="/?mobile_view=settings">Pengaturan</Link>
           </nav>
         </div>
@@ -197,7 +201,8 @@ export default function App() {
   const location = useLocation();
   const isReaderPage = location.pathname.startsWith('/read/');
   const isDownloadPage = location.pathname === '/download';
-  const isBarePage = isReaderPage || isDownloadPage;
+  const isAuthPage = location.pathname === '/masuk' || location.pathname === '/daftar';
+  const isBarePage = isReaderPage || isDownloadPage || isAuthPage;
   const readerSlug = isReaderPage
     ? decodeURIComponent(location.pathname.split('/')[2] || '')
     : '';
@@ -209,7 +214,7 @@ export default function App() {
     <MangaCacheContext.Provider value={{ homeCache, setHomeCache, detailCache, setDetailCache }}>
       <div className={`app ${isBarePage ? 'p-0' : 'desktop-shell pt-[61px] md:pt-[65px] pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0'}`}>
         <WindowControls />
-        {!isDownloadPage && <AgeGate />}
+        {!isDownloadPage && !isAuthPage && <AgeGate />}
         <ScrollToTop />
         <DeepLinkBridge />
         <GlobalShortcuts />
@@ -219,6 +224,9 @@ export default function App() {
             <Route path="/" element={<Home />} />
             <Route path="/pustaka" element={<Pustaka />} />
             <Route path="/bookmark" element={<Bookmark />} />
+            <Route path="/masuk" element={<Login />} />
+            <Route path="/daftar" element={<Signup />} />
+            <Route path="/akun" element={<Account />} />
             <Route path="/cari" element={<SearchMobile />} />
             <Route path="/unduhan" element={<Downloads />} />
             <Route path="/download" element={<DownloadApp />} />

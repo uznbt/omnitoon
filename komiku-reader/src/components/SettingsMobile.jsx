@@ -1,17 +1,22 @@
 import { useState, useEffect, useRef } from 'react';
+import { Link } from 'react-router-dom';
 import {
   AlertCircle,
   Bell,
   Check,
   CheckCircle2,
   ChevronDown,
+  ChevronRight,
   Copy,
   Download,
   ExternalLink,
   Loader2,
   RefreshCw,
   Trash2,
+  UserRound,
 } from 'lucide-react';
+import { useAuth } from '../lib/auth';
+import { useSync } from '../lib/SyncProvider';
 import { isNativeShell, isLocalServer, supportsOfflineDownloads } from '../lib/mobileApp';
 import { readNotifyPrefs, writeNotifyPrefs } from '../lib/notifyPrefs';
 import { notifyTest } from '../lib/systemNotify';
@@ -94,6 +99,8 @@ const DEFAULT_OTHER_GENRES = ['action', 'adventure', 'comedy', 'drama', 'fantasy
 
 export default function SettingsMobile() {
   const offlineDownloads = supportsOfflineDownloads();
+  const { user, displayName, initial, configured: authConfigured } = useAuth();
+  const sync = useSync();
   const [sensitiveGenres, setSensitiveGenres] = useState(DEFAULT_SENSITIVE_GENRES);
   const [otherGenres, setOtherGenres] = useState(DEFAULT_OTHER_GENRES);
   
@@ -665,6 +672,28 @@ export default function SettingsMobile() {
           Atur tema, filter konten, rekomendasi, dan penyimpanan. Perubahan diterapkan setelah kamu menekan tombol di bawah.
         </p>
       </header>
+
+      <section className="settings-group" aria-labelledby="settings-akun">
+        <h2 id="settings-akun" className="settings-label">Akun</h2>
+        <Link to="/akun" className="settings-account-row">
+          <span className="settings-account-main">
+            <span className="settings-account-avatar" aria-hidden="true">
+              {user ? initial : <UserRound />}
+            </span>
+            <span>
+              <strong>{user ? displayName : 'Masuk atau daftar'}</strong>
+              <small>
+                {!authConfigured
+                  ? 'Login belum dikonfigurasi pada build ini'
+                  : user
+                    ? `${user.email} · ${sync.phase === 'synced' ? 'tersinkron' : 'kelola akun'}`
+                    : 'Sinkronkan bookmark & riwayat antar perangkat'}
+              </small>
+            </span>
+          </span>
+          <ChevronRight aria-hidden="true" />
+        </Link>
+      </section>
 
       {updateSupported && (
         <section className="settings-group" aria-labelledby="settings-pembaruan">

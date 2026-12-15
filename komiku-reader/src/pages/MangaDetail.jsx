@@ -301,6 +301,39 @@ export default function MangaDetail() {
     setReadChapters(readChapterSet(slug));
   }, [slug]);
 
+  // Sinkronisasi bisa mengubah bookmark/riwayat/chapter terbaca saat halaman
+  // detail sedang terbuka. Segarkan penanda tanpa perlu reload.
+  useEffect(() => {
+    const refreshBookmark = () => {
+      try {
+        const saved = JSON.parse(localStorage.getItem('komiku_bookmarks') || '[]');
+        setIsBookmarked(Array.isArray(saved) && saved.some((entry) => entry.slug === slug));
+      } catch {
+        /* biarkan nilai sebelumnya */
+      }
+    };
+    const refreshHistory = () => {
+      try {
+        const history = JSON.parse(localStorage.getItem('komiku_history') || '[]');
+        setHistoryItem(Array.isArray(history)
+          ? history.find((entry) => entry.slug === slug) || null
+          : null);
+      } catch {
+        /* biarkan nilai sebelumnya */
+      }
+    };
+    const refreshRead = () => setReadChapters(readChapterSet(slug));
+
+    window.addEventListener('omnitoon:bookmarks', refreshBookmark);
+    window.addEventListener('omnitoon:history', refreshHistory);
+    window.addEventListener('omnitoon:read-chapters', refreshRead);
+    return () => {
+      window.removeEventListener('omnitoon:bookmarks', refreshBookmark);
+      window.removeEventListener('omnitoon:history', refreshHistory);
+      window.removeEventListener('omnitoon:read-chapters', refreshRead);
+    };
+  }, [slug]);
+
   const toggleBookmark = () => {
     if (!manga) return;
     const savedBookmarks = JSON.parse(localStorage.getItem('komiku_bookmarks') || '[]');

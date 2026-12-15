@@ -1,7 +1,8 @@
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useState, useEffect, useRef } from 'react';
-import { ArrowRight, Bookmark, PanelLeftClose, PanelLeftOpen, Search, Settings, Moon, Sun, X } from 'lucide-react';
+import { ArrowRight, Bookmark, PanelLeftClose, PanelLeftOpen, Search, Settings, Moon, Sun, UserRound, X } from 'lucide-react';
 import BrandMark from './BrandMark';
+import { useAuth } from '../lib/auth';
 import { isTunnelCommand, tunnelPassphrase, tunnelPlatform, tunnelResultNote, unlockTunnel } from '../lib/tunnel';
 
 const DEFAULT_INACTIVE = ['harem', 'ecchi', 'adult', 'smut', 'doujinshi', 'gore', 'yaoi', 'yuri', 'hentai', 'mature'];
@@ -16,6 +17,7 @@ const NAV_LINKS = [
 export default function Navbar({ railCollapsed = false, onToggleRail }) {
   const navigate = useNavigate();
   const location = useLocation();
+  const { user, initial } = useAuth();
   const activeType = new URLSearchParams(location.search).get('tipe');
   const [searchQuery, setSearchQuery] = useState('');
   const [showRules, setShowRules] = useState(false);
@@ -86,11 +88,30 @@ export default function Navbar({ railCollapsed = false, onToggleRail }) {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  // Preferensi bisa berubah dari halaman akun atau sinkronisasi latar.
+  // Segarkan kontrol di navbar tanpa perlu reload.
+  useEffect(() => {
+    const refreshPreferences = () => {
+      setIsLightMode(localStorage.getItem('komiku-theme') === 'light');
+      try {
+        const stored = JSON.parse(localStorage.getItem('hidden_genres') || '[]');
+        if (Array.isArray(stored)) setInactiveGenres(stored);
+      } catch {
+        /* biarkan nilai sebelumnya */
+      }
+      const savedAge = parseInt(localStorage.getItem('komiku_user_age') || '18', 10);
+      if (!Number.isNaN(savedAge)) setAge(savedAge);
+    };
+    window.addEventListener('omnitoon:settings', refreshPreferences);
+    return () => window.removeEventListener('omnitoon:settings', refreshPreferences);
+  }, []);
+
   const toggleTheme = () => {
     setIsLightMode(prev => {
       const next = !prev;
       document.documentElement.classList.toggle('light', next);
       localStorage.setItem('komiku-theme', next ? 'light' : 'dark');
+      window.dispatchEvent(new Event('omnitoon:settings'));
       document.documentElement.style.colorScheme = next ? 'light' : 'dark';
       const meta = document.querySelector('meta[name="theme-color"]');
       if (meta) meta.setAttribute('content', next ? '#ffffff' : '#0d0d0f');
@@ -255,6 +276,17 @@ export default function Navbar({ railCollapsed = false, onToggleRail }) {
 
           <Link to="/bookmark" className="icon-btn" aria-label="Bookmark" title="Bookmark">
             <Bookmark className="h-4 w-4" />
+          </Link>
+
+          <Link
+            to={user ? '/akun' : '/masuk'}
+            className="icon-btn"
+            aria-label={user ? 'Akun' : 'Masuk'}
+            title={user ? 'Akun' : 'Masuk'}
+          >
+            {user
+              ? <span className="nav-avatar" aria-hidden="true">{initial}</span>
+              : <UserRound className="h-4 w-4" />}
           </Link>
 
           <button onClick={toggleTheme} className="icon-btn" title="Ganti tema" aria-label="Ganti tema">

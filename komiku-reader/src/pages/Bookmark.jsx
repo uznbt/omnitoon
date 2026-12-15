@@ -18,11 +18,17 @@ function BookmarkDesktop() {
   const [tab, setTab] = useState('bookmark');
 
   useEffect(() => {
-    const savedBookmarks = JSON.parse(localStorage.getItem('komiku_bookmarks') || '[]');
-    setBookmarks(savedBookmarks.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0)));
+    const refreshLists = () => {
+      const savedBookmarks = JSON.parse(localStorage.getItem('komiku_bookmarks') || '[]');
+      setBookmarks(savedBookmarks.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0)));
 
-    const savedHistory = JSON.parse(localStorage.getItem('komiku_history') || '[]');
-    setHistory(savedHistory);
+      const savedHistory = JSON.parse(localStorage.getItem('komiku_history') || '[]');
+      setHistory(Array.isArray(savedHistory) ? savedHistory : []);
+    };
+
+    refreshLists();
+    window.addEventListener('omnitoon:bookmarks', refreshLists);
+    window.addEventListener('omnitoon:history', refreshLists);
 
     const cachedRecs = readRecommendationCache();
     if (cachedRecs?.data?.list?.length) {
@@ -55,6 +61,11 @@ function BookmarkDesktop() {
           .catch(err => console.error(err));
       }
     }
+
+    return () => {
+      window.removeEventListener('omnitoon:bookmarks', refreshLists);
+      window.removeEventListener('omnitoon:history', refreshLists);
+    };
   }, []);
 
   const orderedHistory = [...history].sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));

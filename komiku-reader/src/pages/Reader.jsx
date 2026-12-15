@@ -408,18 +408,31 @@ export default function Reader() {
     setIsAutoScrolling(prev => !prev);
   }, []);
 
+  // Preferensi bisa datang dari sinkronisasi saat reader sedang terbuka.
+  // Ambil ulang kecepatan autoscroll tanpa memuat ulang halaman.
+  useEffect(() => {
+    const refreshSettings = () => {
+      const saved = parseInt(localStorage.getItem('komiku_autoscroll_speed') || '2', 10);
+      if (Number.isInteger(saved) && saved >= 0 && saved < AUTO_SCROLL_SPEEDS.length) {
+        setAutoScrollSpeedIndex(saved);
+      }
+    };
+    window.addEventListener('omnitoon:settings', refreshSettings);
+    return () => window.removeEventListener('omnitoon:settings', refreshSettings);
+  }, []);
+
   const selectAutoScrollSpeed = useCallback((index) => {
     setAutoScrollSpeedIndex(index);
     localStorage.setItem('komiku_autoscroll_speed', String(index));
+    window.dispatchEvent(new Event('omnitoon:settings'));
   }, []);
 
   const cycleAutoScrollSpeed = useCallback(() => {
-    setAutoScrollSpeedIndex(prev => {
-      const next = (prev + 1) % AUTO_SCROLL_SPEEDS.length;
-      localStorage.setItem('komiku_autoscroll_speed', String(next));
-      return next;
-    });
-  }, []);
+    const next = (autoScrollSpeedIndex + 1) % AUTO_SCROLL_SPEEDS.length;
+    setAutoScrollSpeedIndex(next);
+    localStorage.setItem('komiku_autoscroll_speed', String(next));
+    window.dispatchEvent(new Event('omnitoon:settings'));
+  }, [autoScrollSpeedIndex]);
 
   const toggleFullscreen = () => {
     // Android WebView does not implement the Fullscreen API. The native shell
@@ -941,6 +954,7 @@ export default function Reader() {
             history[idx].progress = newProgress;
             history[idx].timestamp = Date.now();
             localStorage.setItem('komiku_history', JSON.stringify(history));
+            window.dispatchEvent(new Event('omnitoon:history'));
           }
         }
 

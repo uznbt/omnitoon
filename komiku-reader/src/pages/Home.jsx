@@ -147,6 +147,27 @@ export default function Home() {
     else if (mobileView === 'history') setActiveLibraryTab('histori');
   }, [mobileView]);
 
+  // Sinkronisasi latar belakang menulis langsung ke localStorage. Muat ulang
+  // state rak saat data berubah supaya daftar tidak menampilkan versi basi.
+  useEffect(() => {
+    const readList = (key) => {
+      try {
+        const parsed = JSON.parse(localStorage.getItem(key) || '[]');
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    };
+    const refreshBookmarks = () => setBookmarks(readList('komiku_bookmarks'));
+    const refreshHistory = () => setHistory(readList('komiku_history'));
+    window.addEventListener('omnitoon:bookmarks', refreshBookmarks);
+    window.addEventListener('omnitoon:history', refreshHistory);
+    return () => {
+      window.removeEventListener('omnitoon:bookmarks', refreshBookmarks);
+      window.removeEventListener('omnitoon:history', refreshHistory);
+    };
+  }, []);
+
   const closeGenreModal = useCallback(() => {
     setGenreModalOpen(false);
     window.requestAnimationFrame(() => genreTriggerRef.current?.focus());
