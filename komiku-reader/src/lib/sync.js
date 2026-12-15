@@ -538,9 +538,11 @@ async function pushDirty(snapshot, userId = activeUserId) {
     for (const [key, kind] of Object.entries(state.dirty[collection] || {})) {
       const payload = snapshot[collection]?.[key];
       if (kind === 'delete' || !payload) {
-        if (collection !== 'bookmarks') {
-          // Riwayat dan chapter terbaca dipangkas di perangkat, bukan dihapus
-          // pengguna. Jangan kirim tombstone; bersihkan antrean saja.
+        const userDeleted = collection === 'bookmarks'
+          || (collection === 'history' && kind === 'delete');
+        if (!userDeleted) {
+          // Riwayat yang dipangkas di perangkat dan chapter terbaca bukan
+          // penghapusan pengguna. Jangan kirim tombstone; bersihkan antrean saja.
           delete state.dirty[collection]?.[key];
           continue;
         }
@@ -607,6 +609,17 @@ async function initialSync(userId) {
   const local = localSnapshot();
   const merged = mergeSnapshots(local, remote, { localSettingsWin: false });
 
+  // Penghapusan manual yang belum terkirim (misalnya dilakukan saat sync
+  // pertama masih berjalan) harus tetap menang atas data cloud.
+  const pendingDeletes = [];
+  for (const collection of SYNC_COLLECTIONS) {
+    for (const [key, kind] of Object.entries(state.dirty[collection] || {})) {
+      if (kind !== 'delete') continue;
+      pendingDeletes.push([collection, key]);
+      if (merged[collection]) delete merged[collection][key];
+    }
+  }
+
   // Tombstone hanya menang kalau bookmark lokal tidak lebih baru. Bookmark
   // yang disimpan lagi setelah dihapus di perangkat lain tidak boleh hilang
   // saat login pertama.
@@ -629,6 +642,7 @@ async function initialSync(userId) {
   applySnapshot(merged);
   state.baseline = hashSnapshot(merged);
   markAllDirty(merged);
+  for (const [collection, key] of pendingDeletes) markDirty(collection, key, 'delete');
   state.initialized = true;
   state.cursor = rows.reduce((cursor, row) => laterTimestamp(cursor, row.updated_at), null);
   saveState();
@@ -816,6 +830,14 @@ const onLocalChange = () => {
   if (applyingRemote) return;
   scheduleSync();
 };
+const onHistoryRemove = (event) => {
+  if (!activeUserId) return;
+  const slug = event?.detail?.slug;
+  if (typeof slug !== 'string' || !slug) return;
+  markDirty('history', slug, 'delete');
+  saveState();
+  scheduleSync();
+};
 const canReachNetwork = () => typeof navigator === 'undefined' || navigator.onLine !== false;
 const onVisibility = () => {
   if (document.visibilityState !== 'visible' || !canReachNetwork()) return;
@@ -843,6 +865,7 @@ export function startSync(userId) {
 
   window.addEventListener('omnitoon:bookmarks', onLocalChange);
   window.addEventListener('omnitoon:history', onLocalChange);
+  window.addEventListener('omnitoon:history-remove', onHistoryRemove);
   window.addEventListener('omnitoon:read-chapters', onLocalChange);
   window.addEventListener('omnitoon:settings', onLocalChange);
   window.addEventListener('omnitoon:notify-prefs', onLocalChange);
@@ -869,6 +892,7 @@ export function stopSync() {
 
   window.removeEventListener('omnitoon:bookmarks', onLocalChange);
   window.removeEventListener('omnitoon:history', onLocalChange);
+  window.removeEventListener('omnitoon:history-remove', onHistoryRemove);
   window.removeEventListener('omnitoon:read-chapters', onLocalChange);
   window.removeEventListener('omnitoon:settings', onLocalChange);
   window.removeEventListener('omnitoon:notify-prefs', onLocalChange);

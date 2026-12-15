@@ -4,8 +4,10 @@ import { Link, useSearchParams, useLocation } from 'react-router-dom';
 import { Loader2, X, ChevronRight } from 'lucide-react';
 import { MangaCacheContext } from '../App';
 import MangaCard, { CoverBadges } from '../components/MangaCard';
+import LibraryTile from '../components/LibraryTile';
 import SettingsMobile from '../components/SettingsMobile';
 import HomeMobileHero from '../components/HomeMobileHero';
+import { removeHistoryItem } from '../lib/history';
 import { cleanChapterLabel, cleanDescToGenreAndView, parseRankingMeta, sourceLabelFor } from '../lib/format';
 import { buildProfileSignature, readRecommendationCache, writeRecommendationCache } from '../lib/recommendations';
 import { coverFullSize, coverHeroSize } from '../lib/covers';
@@ -1299,13 +1301,19 @@ export default function Home() {
                     }
                   }
 
+                  const canRemove = libraryTab === 'histori' || libraryTab === 'lanjut';
+
                   return (
-                    <MangaCard
-                      key={`lib-${item.slug}-${idx}`}
+                    <LibraryTile
+                      key={`lib-${libraryTab}-${item.slug}-${idx}`}
                       manga={item}
                       to={targetUrl}
                       progress={item.chapterUrl ? item.progress || 0 : null}
                       description={item.latestChapterName && !item.chapterUrl ? `Buka: ${item.latestChapterName}` : undefined}
+                      onRemove={canRemove ? () => removeHistoryItem(item.slug) : undefined}
+                      removeLabel={libraryTab === 'lanjut'
+                        ? `Hapus ${item.title || 'judul ini'} dari Lanjutkan`
+                        : `Hapus ${item.title || 'judul ini'} dari Riwayat`}
                     />
                   );
                 })}

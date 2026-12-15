@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import MangaCard from '../components/MangaCard';
+import LibraryTile from '../components/LibraryTile';
+import { removeHistoryItem } from '../lib/history';
 import { readRecommendationCache } from '../lib/recommendations';
 import { readHomeCache } from '../lib/homeCache';
 
@@ -76,6 +78,7 @@ function BookmarkDesktop() {
       ? continueList
       : [...bookmarks].sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
   const heading = tab === 'bookmark' ? 'Koleksi' : tab === 'histori' ? 'Riwayat Membaca' : 'Lanjutkan Membaca';
+  const canRemove = tab === 'histori' || tab === 'lanjut';
 
   const targetFor = (item) => {
     const slugPart = encodeURIComponent(item.slug);
@@ -142,12 +145,16 @@ function BookmarkDesktop() {
       ) : (
         <div className="manga-grid">
           {list.map((item, idx) => (
-            <MangaCard
+            <LibraryTile
               key={`lib-${tab}-${item.slug}-${idx}`}
               manga={item}
               to={targetFor(item)}
               progress={item.chapterUrl ? item.progress || 0 : null}
               description={item.latestChapterName && !item.chapterUrl ? `Buka: ${item.latestChapterName}` : undefined}
+              onRemove={canRemove ? () => removeHistoryItem(item.slug) : undefined}
+              removeLabel={tab === 'lanjut'
+                ? `Hapus ${item.title || 'judul ini'} dari Lanjutkan`
+                : `Hapus ${item.title || 'judul ini'} dari Riwayat`}
             />
           ))}
         </div>

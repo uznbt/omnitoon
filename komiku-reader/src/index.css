@@ -2347,6 +2347,50 @@ h1, h2, h3, h4, .manga-title, .font-display, .hero-title, .brand-name, .feed-tit
 
 .manga-tile-progress span { display: block; height: 100%; background: var(--ui-accent); }
 
+.library-tile {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.library-tile > .manga-tile {
+  flex: 1;
+}
+
+.library-remove {
+  position: absolute;
+  top: 0.35rem;
+  right: 0.35rem;
+  z-index: 3;
+  display: inline-flex;
+  width: 2rem;
+  height: 2rem;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius-sm);
+  background: color-mix(in srgb, var(--ui-bg) 82%, transparent);
+  color: var(--ui-text);
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.library-remove svg {
+  width: 0.95rem;
+  height: 0.95rem;
+}
+
+.library-remove:hover {
+  border-color: var(--ui-danger);
+  background: var(--ui-surface-raised);
+  color: var(--ui-danger);
+}
+
+.library-remove:focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 2px;
+}
+
 @media (min-width: 768px) {
   .manga-tile-title { font-size: 0.78rem; }
   .manga-tile-desc { font-size: 0.62rem; }
