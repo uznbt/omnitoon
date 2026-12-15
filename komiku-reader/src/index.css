@@ -3635,25 +3635,25 @@ html.reader-zoomed .reader-stage {
   top: 0;
   bottom: 0;
   left: 0;
-  width: 55%;
+  width: 70%;
   border-radius: inherit;
   background: linear-gradient(
     90deg,
     transparent 0%,
-    rgba(255, 255, 255, 0.08) 20%,
-    rgba(255, 255, 255, 0.34) 50%,
-    rgba(255, 255, 255, 0.08) 80%,
+    rgba(255, 255, 255, 0.12) 18%,
+    rgba(255, 255, 255, 0.55) 50%,
+    rgba(255, 255, 255, 0.12) 82%,
     transparent 100%
   );
-  opacity: var(--gate-glint-opacity, 0.3);
+  opacity: var(--gate-glint-opacity, 0.45);
   filter: blur(1px);
-  animation: reader-gate-glint var(--gate-glint-duration, 2.2s) ease-in-out infinite;
+  animation: reader-gate-glint var(--gate-glint-duration, 2.2s) linear infinite;
   will-change: transform;
 }
 
 @keyframes reader-gate-glint {
-  0% { transform: translateX(-110%) skewX(-16deg); }
-  60%, 100% { transform: translateX(200%) skewX(-16deg); }
+  from { transform: translateX(-110%) skewX(-16deg); }
+  to { transform: translateX(200%) skewX(-16deg); }
 }
 
 .reader-end {
