@@ -800,7 +800,7 @@ fn parse_chapters(html: &str, document: &Html) -> Vec<Chapter> {
     chapters
 }
 
-fn parse_detail(html: &str, slug: &str) -> MangaDetail {
+pub(crate) fn parse_detail(html: &str, slug: &str) -> MangaDetail {
     let cover = RE_COVER
         .captures(html)
         .and_then(|captures| captures.get(1))

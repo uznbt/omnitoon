@@ -18,6 +18,8 @@ static RE_WURMZ_URL: Lazy<Regex> = Lazy::new(|| {
 });
 static RE_CGBUM_URL: Lazy<Regex> =
     Lazy::new(|| Regex::new(r"^https://cgbum\.com/komik/([^/?#]+)/?$").expect("regex CGBUM"));
+static RE_KOMIKU_URL: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"^https://komiku\.org/manga/([^/?#]+)/?$").expect("regex Komiku"));
 
 /// Satu baris katalog Wurmz/CGBUM siap disimpan ke `web_manga_detail`.
 #[derive(Clone, Debug, Default)]
@@ -510,9 +512,87 @@ pub fn parse_cgbum(url: &str, html: &str) -> Result<SyncRow, String> {
     })
 }
 
+/// Parse halaman detail Komiku memakai parser yang sama dengan jalur API,
+/// lalu bungkus sebagai baris sync supaya skrip bisa memperbarui katalog
+/// secara massal tanpa membuka server.
+pub fn parse_komiku(url: &str, html: &str) -> Result<SyncRow, String> {
+    let captures = RE_KOMIKU_URL
+        .captures(url)
+        .ok_or_else(|| format!("URL Komiku tidak dikenal: {url}"))?;
+    let slug = captures
+        .get(1)
+        .map(|value| value.as_str())
+        .unwrap_or("")
+        .to_string();
+    if slug.is_empty() {
+        return Err(format!("slug Komiku kosong: {url}"));
+    }
+
+    let mut detail = crate::komiku::parse_detail(html, &slug);
+    crate::freshness::stamp_fetched(&mut detail, crate::freshness::now());
+    detail
+        .metadata
+        .insert("_source".to_string(), "komiku".to_string());
+
+    Ok(SyncRow {
+        source: "komiku".to_string(),
+        slug,
+        title: detail.title,
+        cover: detail.cover,
+        desc: detail.desc,
+        genres: detail.genres,
+        chapters: detail.chapters,
+        metadata: detail.metadata,
+        external_url: String::new(),
+        is_adult: false,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parses_komiku_detail() {
+        let html = r#"
+        <html><body>
+          <h1><span>Komik <span>Judul Komiku</span></span></h1>
+          <ul class="genre"><li>Action</li><li>Fantasy</li></ul>
+          <table class="inftable">
+            <tr><td>Judul:</td><td>Judul Komiku</td></tr>
+            <tr><td>Status:</td><td>Ongoing</td></tr>
+          </table>
+          <table id="Daftar_Chapter">
+            <tr><th class="judulseries">Chapter</th><th class="tanggalseries">Tanggal</th></tr>
+            <tr>
+              <td class="judulseries"><a href="/judul-komiku-chapter-2/">Chapter 2</a></td>
+              <td class="tanggalseries">15/12/2026</td>
+            </tr>
+            <tr>
+              <td class="judulseries"><a href="/judul-komiku-chapter-1/">Chapter 1</a></td>
+              <td class="tanggalseries">14/12/2026</td>
+            </tr>
+          </table>
+        </body></html>
+        "#;
+        let row =
+            parse_komiku("https://komiku.org/manga/judul-komiku/", html).expect("komiku");
+        assert_eq!(row.source, "komiku");
+        assert_eq!(row.slug, "judul-komiku");
+        assert_eq!(row.title, "Judul Komiku");
+        assert_eq!(row.genres, vec!["Action", "Fantasy"]);
+        assert_eq!(row.chapters.len(), 2);
+        assert_eq!(row.chapters[0].num, 2.0);
+        assert_eq!(row.chapters[0].date, "15/12/2026");
+        assert_eq!(
+            row.metadata.get("_chapter_count").map(String::as_str),
+            Some("2")
+        );
+        assert_eq!(
+            row.metadata.get("_latest_chapter_date").map(String::as_str),
+            Some("15/12/2026")
+        );
+    }
 
     #[test]
     fn parses_wurmz_detail() {

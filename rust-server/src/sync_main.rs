@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -12,7 +12,7 @@ use omnitoon::util;
 use once_cell::sync::Lazy;
 use regex::Regex;
 use rusqlite::Connection;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 static RE_WURMZ_SITEMAP: Lazy<Regex> = Lazy::new(|| {
@@ -21,8 +21,22 @@ static RE_WURMZ_SITEMAP: Lazy<Regex> = Lazy::new(|| {
 static RE_CGBUM_SITEMAP: Lazy<Regex> = Lazy::new(|| {
     Regex::new(r"^https://cgbum\.com/komik/([^/?#]+)/?$").expect("regex sitemap CGBUM")
 });
+static RE_KOMIKU_SITEMAP: Lazy<Regex> = Lazy::new(|| {
+    Regex::new(r"^https://komiku\.org/manga/([^/?#]+)/?$").expect("regex sitemap Komiku")
+});
 static RE_LOC: Lazy<Regex> =
     Lazy::new(|| Regex::new(r"(?s)<loc>\s*(.*?)\s*</loc>").expect("regex loc"));
+static RE_URL_ENTRY: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"(?s)<url>(.*?)</url>").expect("regex url"));
+static RE_LASTMOD: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"(?s)<lastmod>\s*(.*?)\s*</lastmod>").expect("regex lastmod"));
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+struct SourceEntry {
+    url: String,
+    #[serde(default)]
+    lastmod: String,
+}
 
 struct Options {
     sources: Vec<String>,
@@ -32,6 +46,8 @@ struct Options {
     limit: Option<usize>,
     refresh_urls: bool,
     retry_failed: bool,
+    changed_only: bool,
+    refresh_all: bool,
 }
 
 #[derive(Clone, Copy, Default, Serialize)]
@@ -79,17 +95,20 @@ fn repo_root() -> PathBuf {
 
 fn usage() {
     println!(
-        "Omnitoon sync katalog Wurmz/CGBUM
+        "Omnitoon sync katalog Komiku/Wurmz/CGBUM
 
 Pemakaian:
-  omnitoon-sync --source wurmz [--source cgbum] [opsi]
+  omnitoon-sync --source komiku [--source wurmz] [--source cgbum] [opsi]
 
 Opsi:
-  --source <wurmz|cgbum>  sumber yang disinkronkan (boleh diulang)
+  --source <komiku|wurmz|cgbum>  sumber yang disinkronkan (boleh diulang)
   --db <path>             database tujuan (default: play.db)
   --workers <N>           jumlah request paralel (default: 4)
   --delay <detik>         jeda dasar antar request (default: 0.25)
   --limit <N>             batasi jumlah URL per sumber untuk uji coba
+  --changed               hanya ambil URL baru atau yang lastmod sitemap
+                          lebih baru dari cached_at di database
+  --refresh               ambil ulang semua URL, abaikan status selesai
   --refresh-urls          ambil ulang sitemap, abaikan cache daftar URL
   --retry-failed          coba lagi URL yang sebelumnya gagal
   -h, --help              tampilkan bantuan ini"
@@ -106,6 +125,8 @@ fn parse_args() -> Result<Option<Options>, String> {
         limit: None,
         refresh_urls: false,
         retry_failed: false,
+        changed_only: false,
+        refresh_all: false,
     };
     let mut index = 0;
     while index < args.len() {
@@ -125,7 +146,7 @@ fn parse_args() -> Result<Option<Options>, String> {
         match name {
             "--source" => {
                 let source = value("--source")?;
-                if source != "wurmz" && source != "cgbum" {
+                if source != "komiku" && source != "wurmz" && source != "cgbum" {
                     return Err(format!("sumber tidak dikenal: {source}"));
                 }
                 if !options.sources.iter().any(|item| item == &source) {
@@ -150,6 +171,8 @@ fn parse_args() -> Result<Option<Options>, String> {
                         .map_err(|err| format!("--limit tidak valid: {err}"))?,
                 );
             }
+            "--changed" => options.changed_only = true,
+            "--refresh" => options.refresh_all = true,
             "--refresh-urls" => options.refresh_urls = true,
             "--retry-failed" => options.retry_failed = true,
             "-h" | "--help" => {
@@ -165,6 +188,9 @@ fn parse_args() -> Result<Option<Options>, String> {
     }
     if !options.delay.is_finite() || options.delay < 0.0 {
         return Err("--delay tidak boleh negatif".to_string());
+    }
+    if options.changed_only && options.refresh_all {
+        return Err("--changed dan --refresh tidak bisa dipakai bersamaan".to_string());
     }
     Ok(Some(options))
 }
@@ -225,18 +251,122 @@ fn parse_locs(xml: &str) -> Vec<String> {
         .collect()
 }
 
-async fn enumerate_wurmz(client: &reqwest::Client) -> Result<Vec<String>, String> {
-    let xml = fetch_sitemap(client, &format!("{WURMZ_BASE}/sitemap.xml")).await?;
-    let mut urls = BTreeSet::new();
-    for url in parse_locs(&xml) {
-        if RE_WURMZ_SITEMAP.is_match(&url) {
-            urls.insert(url);
-        }
-    }
-    Ok(urls.into_iter().collect())
+fn parse_entries(xml: &str) -> Vec<SourceEntry> {
+    RE_URL_ENTRY
+        .captures_iter(xml)
+        .filter_map(|captures| {
+            let block = captures.get(1)?.as_str();
+            let loc = RE_LOC.captures(block)?.get(1)?.as_str().trim().to_string();
+            if loc.is_empty() {
+                return None;
+            }
+            let lastmod = RE_LASTMOD
+                .captures(block)
+                .and_then(|captures| captures.get(1))
+                .map(|value| value.as_str().trim().to_string())
+                .unwrap_or_default();
+            Some(SourceEntry {
+                url: decode_xml(&loc),
+                lastmod,
+            })
+        })
+        .collect()
 }
 
-async fn enumerate_cgbum(client: &reqwest::Client) -> Result<Vec<String>, String> {
+fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
+    let year = if month <= 2 { year - 1 } else { year };
+    let era = if year >= 0 { year } else { year - 399 } / 400;
+    let year_of_era = year - era * 400;
+    let shifted_month = (month + 9) % 12;
+    let day_of_year = (153 * shifted_month + 2) / 5 + day - 1;
+    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+    era * 146_097 + day_of_era - 719_468
+}
+
+/// Ubah `lastmod` sitemap menjadi detik epoch UTC. Tanggal tanpa jam dianggap
+/// akhir hari supaya update pada hari yang sama tidak terlewat.
+fn lastmod_epoch(raw: &str) -> Option<i64> {
+    let raw = raw.trim();
+    if raw.len() < 10 {
+        return None;
+    }
+    let year: i64 = raw.get(0..4)?.parse().ok()?;
+    let month: i64 = raw.get(5..7)?.parse().ok()?;
+    let day: i64 = raw.get(8..10)?.parse().ok()?;
+    if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+        return None;
+    }
+    let mut epoch = days_from_civil(year, month, day) * 86_400;
+    if raw.len() == 10 {
+        return Some(epoch + 86_399);
+    }
+    if raw.get(10..11)? != "T" {
+        return Some(epoch + 86_399);
+    }
+    let hour: i64 = raw.get(11..13)?.parse().ok()?;
+    let minute: i64 = raw.get(14..16)?.parse().ok()?;
+    let second: i64 = raw.get(17..19)?.parse().ok()?;
+    epoch += hour * 3_600 + minute * 60 + second;
+
+    let zone = raw.get(19..).unwrap_or("");
+    if zone.contains('Z') {
+        return Some(epoch);
+    }
+    if let Some(index) = zone.find(|character| character == '+' || character == '-') {
+        let sign = if zone.as_bytes().get(index) == Some(&b'-') {
+            -1
+        } else {
+            1
+        };
+        let rest = &zone[index + 1..];
+        let offset_hour: i64 = rest.get(0..2)?.parse().ok()?;
+        let offset_minute: i64 = rest.get(3..5).unwrap_or("00").parse().ok()?;
+        epoch -= sign * (offset_hour * 3_600 + offset_minute * 60);
+    }
+    Some(epoch)
+}
+
+fn max_lastmod(left: &str, right: &str) -> String {
+    match (lastmod_epoch(left), lastmod_epoch(right)) {
+        (Some(left_ts), Some(right_ts)) if right_ts > left_ts => right.to_string(),
+        (None, Some(_)) => right.to_string(),
+        _ => left.to_string(),
+    }
+}
+
+fn dedupe_entries(entries: Vec<SourceEntry>) -> Vec<SourceEntry> {
+    let mut by_url: BTreeMap<String, String> = BTreeMap::new();
+    for entry in entries {
+        by_url
+            .entry(entry.url)
+            .and_modify(|lastmod| *lastmod = max_lastmod(lastmod, &entry.lastmod))
+            .or_insert(entry.lastmod);
+    }
+    by_url
+        .into_iter()
+        .map(|(url, lastmod)| SourceEntry { url, lastmod })
+        .collect()
+}
+
+async fn enumerate_komiku(client: &reqwest::Client) -> Result<Vec<SourceEntry>, String> {
+    let xml = fetch_sitemap(client, "https://komiku.org/sitemapL5yutt5/series/").await?;
+    let entries = parse_entries(&xml)
+        .into_iter()
+        .filter(|entry| RE_KOMIKU_SITEMAP.is_match(&entry.url))
+        .collect();
+    Ok(dedupe_entries(entries))
+}
+
+async fn enumerate_wurmz(client: &reqwest::Client) -> Result<Vec<SourceEntry>, String> {
+    let xml = fetch_sitemap(client, &format!("{WURMZ_BASE}/sitemap.xml")).await?;
+    let entries = parse_entries(&xml)
+        .into_iter()
+        .filter(|entry| RE_WURMZ_SITEMAP.is_match(&entry.url))
+        .collect();
+    Ok(dedupe_entries(entries))
+}
+
+async fn enumerate_cgbum(client: &reqwest::Client) -> Result<Vec<SourceEntry>, String> {
     let index = fetch_sitemap(client, &format!("{CGBUM_BASE}/sitemap.xml")).await?;
     let mut parts: Vec<String> = parse_locs(&index)
         .into_iter()
@@ -247,41 +377,57 @@ async fn enumerate_cgbum(client: &reqwest::Client) -> Result<Vec<String>, String
             .map(|part| format!("{CGBUM_BASE}/sitemap.php?part={part}"))
             .collect();
     }
-    let mut urls = BTreeSet::new();
+    let mut entries = Vec::new();
     for part in parts {
         let xml = fetch_sitemap(client, &part).await?;
-        for url in parse_locs(&xml) {
-            if RE_CGBUM_SITEMAP.is_match(&url) {
-                urls.insert(url.trim_end_matches('/').to_string());
-            }
-        }
+        entries.extend(
+            parse_entries(&xml)
+                .into_iter()
+                .filter(|entry| RE_CGBUM_SITEMAP.is_match(&entry.url))
+                .map(|mut entry| {
+                    entry.url = entry.url.trim_end_matches('/').to_string();
+                    entry
+                }),
+        );
     }
-    Ok(urls.into_iter().collect())
+    Ok(dedupe_entries(entries))
 }
 
-async fn load_urls(source: &str, cache_dir: &Path, refresh: bool) -> Result<Vec<String>, String> {
+async fn load_urls(
+    source: &str,
+    cache_dir: &Path,
+    refresh: bool,
+) -> Result<Vec<SourceEntry>, String> {
     let cache_file = cache_dir.join(format!("{source}_urls.json"));
     if cache_file.exists() && !refresh {
         if let Ok(raw) = std::fs::read_to_string(&cache_file) {
             if let Ok(payload) = serde_json::from_str::<serde_json::Value>(&raw) {
-                let urls: Vec<String> = payload
-                    .get("urls")
-                    .and_then(serde_json::Value::as_array)
-                    .map(|items| {
-                        items
-                            .iter()
-                            .filter_map(serde_json::Value::as_str)
-                            .map(str::to_string)
-                            .collect()
+                let entries: Vec<SourceEntry> = payload
+                    .get("entries")
+                    .and_then(|value| serde_json::from_value(value.clone()).ok())
+                    .or_else(|| {
+                        payload
+                            .get("urls")
+                            .and_then(serde_json::Value::as_array)
+                            .map(|items| {
+                                items
+                                    .iter()
+                                    .filter_map(serde_json::Value::as_str)
+                                    .map(|url| SourceEntry {
+                                        url: url.to_string(),
+                                        lastmod: String::new(),
+                                    })
+                                    .collect()
+                            })
                     })
                     .unwrap_or_default();
-                if !urls.is_empty() {
+                if !entries.is_empty() {
                     println!(
                         "[urls] {source}: {} dari cache {}",
-                        urls.len(),
+                        entries.len(),
                         cache_file.display()
                     );
-                    return Ok(urls);
+                    return Ok(entries);
                 }
             }
         }
@@ -289,10 +435,10 @@ async fn load_urls(source: &str, cache_dir: &Path, refresh: bool) -> Result<Vec<
 
     println!("[urls] {source}: mengambil sitemap...");
     let client = state::state().client.clone();
-    let urls = if source == "wurmz" {
-        enumerate_wurmz(&client).await?
-    } else {
-        enumerate_cgbum(&client).await?
+    let entries = match source {
+        "komiku" => enumerate_komiku(&client).await?,
+        "wurmz" => enumerate_wurmz(&client).await?,
+        _ => enumerate_cgbum(&client).await?,
     };
     if let Some(parent) = cache_file.parent() {
         std::fs::create_dir_all(parent)
@@ -300,7 +446,7 @@ async fn load_urls(source: &str, cache_dir: &Path, refresh: bool) -> Result<Vec<
     }
     let payload = json!({
         "fetched_at": epoch_seconds(),
-        "urls": urls,
+        "entries": entries,
     });
     std::fs::write(
         &cache_file,
@@ -309,13 +455,24 @@ async fn load_urls(source: &str, cache_dir: &Path, refresh: bool) -> Result<Vec<
     .map_err(|err| format!("gagal menulis {}: {err}", cache_file.display()))?;
     println!(
         "[urls] {source}: {} URL disimpan ke {}",
-        urls.len(),
+        entries.len(),
         cache_file.display()
     );
-    Ok(urls)
+    Ok(entries)
 }
 
 fn parse_url(source: &str, url: &str) -> Result<(String, String), String> {
+    if source == "komiku" {
+        let captures = RE_KOMIKU_SITEMAP
+            .captures(url)
+            .ok_or_else(|| "URL Komiku tidak valid".to_string())?;
+        let slug = captures
+            .get(1)
+            .map(|value| value.as_str())
+            .unwrap_or("")
+            .to_string();
+        return Ok((slug, url.to_string()));
+    }
     if source == "wurmz" {
         let captures = RE_WURMZ_SITEMAP
             .captures(url)
@@ -441,7 +598,9 @@ async fn work(client: reqwest::Client, source: String, url: String, delay: f64) 
         };
     }
     let html = html.unwrap_or_default();
-    let row = if source == "wurmz" {
+    let row = if source == "komiku" {
+        catalog_sync::parse_komiku(&normalized_url, &html)
+    } else if source == "wurmz" {
         catalog_sync::parse_wurmz(&normalized_url, &html)
     } else {
         catalog_sync::parse_cgbum(&normalized_url, &html)
@@ -489,20 +648,63 @@ fn format_duration(seconds: f64) -> String {
     }
 }
 
+fn cached_at_map(
+    conn: &Connection,
+    source: &str,
+) -> Result<BTreeMap<String, i64>, String> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT slug, CAST(strftime('%s', cached_at) AS INTEGER)
+             FROM web_manga_detail WHERE source=?",
+        )
+        .map_err(|err| err.to_string())?;
+    let rows = stmt
+        .query_map([source], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, Option<i64>>(1)?))
+        })
+        .map_err(|err| err.to_string())?;
+    let mut cached = BTreeMap::new();
+    for row in rows {
+        let (slug, timestamp) = row.map_err(|err| err.to_string())?;
+        if let Some(timestamp) = timestamp {
+            cached.insert(slug, timestamp);
+        }
+    }
+    Ok(cached)
+}
+
 async fn run_source(
     conn: &mut Connection,
     source: &str,
-    urls: &[String],
+    urls: &[SourceEntry],
     options: &Options,
 ) -> Result<Outcome, String> {
     let done = db::sync_done(conn, source, options.retry_failed)
         .map_err(|err| format!("gagal membaca status sync: {err}"))?;
-    let mut pending: Vec<String> = urls
+    let cached = if options.changed_only {
+        Some(cached_at_map(conn, source)?)
+    } else {
+        None
+    };
+    let mut pending: Vec<SourceEntry> = urls
         .iter()
-        .filter(|url| {
-            parse_url(source, url)
-                .map(|(slug, _)| !done.contains(&slug))
-                .unwrap_or(true)
+        .filter(|entry| {
+            if options.refresh_all {
+                return true;
+            }
+            let slug = match parse_url(source, &entry.url) {
+                Ok((slug, _)) => slug,
+                Err(_) => return true,
+            };
+            if let Some(cached) = &cached {
+                let Some(cached_at) = cached.get(&slug) else {
+                    return true;
+                };
+                return lastmod_epoch(&entry.lastmod)
+                    .map(|lastmod| lastmod > *cached_at)
+                    .unwrap_or(true);
+            }
+            !done.contains(&slug)
         })
         .cloned()
         .collect();
@@ -541,10 +743,10 @@ async fn run_source(
             .await;
     }
 
-    let tasks = stream::iter(pending.into_iter().map(|url| {
+    let tasks = stream::iter(pending.into_iter().map(|entry| {
         let client = client.clone();
         let source = source.to_string();
-        async move { work(client, source, url, options.delay).await }
+        async move { work(client, source, entry.url, options.delay).await }
     }))
     .buffer_unordered(options.workers);
     tokio::pin!(tasks);
@@ -639,7 +841,7 @@ fn print_summary(conn: &Connection) -> Result<(), String> {
                             THEN json_array_length(chapters)
                             ELSE json_array_length(chapters, '$.c') END)
             FROM web_manga_detail
-            WHERE source IN ('wurmz', 'cgbum')
+            WHERE source IN ('komiku', 'wurmz', 'cgbum')
             GROUP BY source
             ORDER BY source
             "#,
@@ -663,7 +865,7 @@ fn print_summary(conn: &Connection) -> Result<(), String> {
     }
     let total: i64 = conn
         .query_row(
-            "SELECT COUNT(*) FROM web_manga_detail WHERE source IN ('wurmz', 'cgbum')",
+            "SELECT COUNT(*) FROM web_manga_detail WHERE source IN ('komiku', 'wurmz', 'cgbum')",
             [],
             |row| row.get(0),
         )
@@ -734,7 +936,12 @@ async fn run() -> Result<i32, String> {
     let mut all_stats: BTreeMap<String, Stats> = BTreeMap::new();
 
     for source in &options.sources {
-        let urls = load_urls(source, &cache_dir, options.refresh_urls).await?;
+        let urls = load_urls(
+            source,
+            &cache_dir,
+            options.refresh_urls || options.changed_only,
+        )
+        .await?;
         match run_source(&mut conn, source, &urls, &options).await? {
             Outcome::Interrupted => return Ok(130),
             Outcome::Done(stats) => {
@@ -767,5 +974,31 @@ async fn main() -> ExitCode {
             eprintln!("[omnitoon-sync] {err}");
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_sitemap_lastmod_with_offset() {
+        assert_eq!(
+            lastmod_epoch("2026-12-14T20:35:01+07:00"),
+            lastmod_epoch("2026-12-14T13:35:01Z")
+        );
+        assert_eq!(
+            lastmod_epoch("2026-12-15T02:27:11.844Z"),
+            lastmod_epoch("2026-12-15T02:27:11Z")
+        );
+    }
+
+    #[test]
+    fn date_only_lastmod_covers_the_whole_day() {
+        assert_eq!(
+            lastmod_epoch("2026-04-26"),
+            lastmod_epoch("2026-04-26T23:59:59Z")
+        );
+        assert!(lastmod_epoch("2026-04-26T23:00:00Z") < lastmod_epoch("2026-04-27"));
     }
 }
