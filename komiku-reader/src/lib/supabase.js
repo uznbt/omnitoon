@@ -39,7 +39,9 @@ export const isSupabaseConfigured = Boolean(
   && key
   && !looksLikeSecret
   && /^https?:\/\//i.test(url)
-  && !/YOUR_|example\.supabase\.co/i.test(`${url} ${key}`),
+  // Tolak placeholder dari .env.example supaya build yang belum diisi tidak
+  // terlihat aktif lalu gagal saat minta kode email.
+  && !/PROJECT_REF|YOUR_|example\.supabase\.co|x{8,}/i.test(`${url} ${key}`),
 );
 
 export const SUPABASE_TABLE = 'user_sync_items';
