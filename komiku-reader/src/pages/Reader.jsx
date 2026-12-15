@@ -1,6 +1,6 @@
 import { Fragment, useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Loader2, Maximize, Minimize, ChevronLeft, ChevronRight, ChevronUp, Download, CheckCircle2, Clock, TriangleAlert, MoreVertical, X, Play, Pause, ExternalLink, Share2, RotateCw } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Loader2, Maximize, Minimize, ChevronLeft, ChevronRight, Download, CheckCircle2, Clock, TriangleAlert, MoreVertical, X, Play, Pause, ExternalLink, Share2, RotateCw } from 'lucide-react';
 import { sourceFor } from '../lib/format';
 import { markChapterRead } from '../lib/readChapters';
 import {
@@ -368,13 +368,6 @@ export default function Reader() {
   const gateFollowingLabel = gateNextChapter
     ? gateNextChapter.title || gateNextChapter.label || `Chapter ${gateNextChapter.num ?? ''}`.trim()
     : '';
-  const gateStatusLabel = nextLoadError
-    ? 'Gagal memuat chapter berikutnya'
-    : loadingNext
-      ? `Membuka ${gateFollowingLabel || 'chapter berikutnya'}`
-      : gatePercent >= 100
-        ? `Lepas untuk membuka ${gateFollowingLabel || 'chapter berikutnya'}`
-        : `Tarik layar ke atas untuk membuka ${gateFollowingLabel || 'chapter berikutnya'}`;
 
   // Keep the next few chapters ready offline when the reader advances. The
   // queue dedupes by URL, so repeated renders never enqueue the same chapter.
@@ -2052,26 +2045,6 @@ export default function Reader() {
             >
               <span style={{ width: `${gatePercent}%` }} />
             </div>
-            <p
-              className={`reader-gate-status${nextLoadError ? ' is-error' : ''}`}
-              role="status"
-              aria-label={gateStatusLabel}
-            >
-              {nextLoadError ? (
-                <TriangleAlert aria-hidden="true" />
-              ) : loadingNext ? (
-                <Loader2 className="animate-spin" aria-hidden="true" />
-              ) : (
-                <ChevronUp aria-hidden="true" />
-              )}
-              <span aria-hidden="true">
-                {nextLoadError
-                  ? 'Gagal memuat'
-                  : gatePercent > 0
-                    ? `${gatePercent}%`
-                    : ''}
-              </span>
-            </p>
           </div>
         </section>
       )}

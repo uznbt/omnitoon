@@ -3600,7 +3600,6 @@ html.reader-zoomed .reader-stage {
   width: min(34rem, 100%);
   flex-direction: column;
   align-items: center;
-  gap: 0.45rem;
 }
 
 .reader-gate-meter {
@@ -3619,23 +3618,6 @@ html.reader-zoomed .reader-stage {
   transition: width 0.14s linear;
 }
 
-.reader-gate-status {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.4rem;
-  margin: 0;
-  color: var(--ui-muted);
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.reader-gate-status svg { width: 0.95rem; height: 0.95rem; }
-.reader-gate-status .lucide-chevron-up { animation: reader-gate-nudge 1.6s ease-in-out infinite; }
-.reader-gate-status.is-error { color: var(--ui-danger); }
-
 /* Tarikan sudah melewati ambang: tinggal dilepas. */
 .reader-gate.is-ready {
   border-top-color: color-mix(in srgb, var(--ui-accent) 55%, var(--ui-line));
@@ -3643,15 +3625,6 @@ html.reader-zoomed .reader-stage {
 
 .reader-gate.is-ready .reader-gate-meter span {
   box-shadow: 0 0 14px color-mix(in srgb, var(--ui-accent) 55%, transparent);
-}
-
-.reader-gate.is-ready .reader-gate-status {
-  color: var(--ui-accent);
-}
-
-@keyframes reader-gate-nudge {
-  0%, 100% { transform: translateY(2px); }
-  50% { transform: translateY(-2px); }
 }
 
 .reader-end {
@@ -3924,7 +3897,6 @@ html.reader-zoomed .reader-stage {
   .reader-end-actions .btn-primary,
   .reader-end-actions .btn-secondary { width: 100%; }
   .reader-gate { padding: 1.15rem 1rem max(1.2rem, env(safe-area-inset-bottom)); }
-  .reader-gate-inner { gap: 0.4rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -3934,7 +3906,6 @@ html.reader-zoomed .reader-stage {
   .reader-sheet,
   .reader-sheet-overlay { transition: none; }
   .reader-gate-meter span { transition: none; }
-  .reader-gate-status .lucide-chevron-up { animation: none; }
 }
 
 /* ── Desktop side rail ────────────────────────────────────────────── */
