@@ -16,9 +16,9 @@ const LAST_SYNC_PREFIX = 'omnitoon_sync_last_v1:';
 
 const PAGE_SIZE = 500;
 const PUSH_CHUNK = 200;
-// Realtime yang mengantar perubahan antarperangkat. Timer ini hanya jaring
-// pengaman kalau websocket diam-diam putus, jadi tidak perlu sering-sering.
-const SYNC_INTERVAL_MS = 5 * 60_000;
+// Jaring pengaman saat websocket Realtime putus. Selama Realtime tersambung,
+// tidak ada tarik data berkala.
+const SYNC_INTERVAL_MS = 60_000;
 const LOCAL_DEBOUNCE_MS = 2_500;
 // Hindari tarik data berulang saat pengguna bolak-balik tab dalam waktu dekat.
 const VISIBILITY_SYNC_COOLDOWN_MS = 15_000;
@@ -675,6 +675,8 @@ let running = false;
 let queued = false;
 let channel = null;
 let realtimeQueue = Promise.resolve();
+let realtimeConnected = false;
+let realtimeDropped = false;
 let applyingRemote = false;
 const listeners = new Set();
 
@@ -782,7 +784,7 @@ function handleRealtimeRow(payload) {
 
 function subscribeRealtime() {
   if (!supabase || !activeUserId) return;
-  channel = supabase
+  const nextChannel = supabase
     .channel(`omnitoon-sync-${activeUserId}`)
     .on(
       'postgres_changes',
@@ -793,8 +795,19 @@ function subscribeRealtime() {
         filter: `user_id=eq.${activeUserId}`,
       },
       handleRealtimeRow,
-    )
-    .subscribe();
+    );
+  channel = nextChannel;
+  nextChannel.subscribe((subscribeStatus) => {
+    // Abaikan status dari channel lama yang sedang dilepas, supaya
+    // penutupan channel sebelumnya tidak menandai koneksi baru sebagai putus.
+    if (!activeUserId || channel !== nextChannel) return;
+    const connected = subscribeStatus === 'SUBSCRIBED';
+    // Setelah sempat putus, tarik perubahan yang terlewat. Saat koneksi
+    // pertama kali, initial sync sudah menanganinya.
+    if (connected && realtimeDropped) syncNow();
+    realtimeDropped = !connected;
+    realtimeConnected = connected;
+  });
 }
 
 const onLocalChange = () => {
@@ -841,7 +854,9 @@ export function startSync(userId) {
   syncNow();
 
   timer = setInterval(() => {
-    if (document.visibilityState === 'visible' && canReachNetwork()) syncNow();
+    if (!realtimeConnected && document.visibilityState === 'visible' && canReachNetwork()) {
+      syncNow();
+    }
   }, SYNC_INTERVAL_MS);
 }
 
@@ -860,12 +875,15 @@ export function stopSync() {
   window.removeEventListener('online', onOnline);
   document.removeEventListener('visibilitychange', onVisibility);
 
+  activeUserId = null;
+  realtimeConnected = false;
+  realtimeDropped = false;
+
   if (channel && supabase) {
     supabase.removeChannel(channel);
     channel = null;
   }
 
-  activeUserId = null;
   state = freshState();
   status = { phase: 'idle', lastSyncAt: null, error: null, pending: 0 };
   emit();

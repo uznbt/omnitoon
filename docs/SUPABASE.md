@@ -105,7 +105,9 @@ menampilkan catatan "Login belum aktif di build ini".
 - Saat pengguna masuk, aplikasi menarik data akun, menggabungkannya dengan data
   lokal, lalu mengirim hasilnya. Data lokal pengguna lama tidak hilang.
 - Setelah itu sync berjalan saat aplikasi dibuka, saat kembali ke foreground,
-  saat online, setiap 30 detik selama terlihat, dan lewat Realtime bila aktif.
+  saat online, dan lewat Realtime. Tidak ada polling berkala selama websocket
+  Realtime tersambung; kalau putus, aplikasi menarik data tiap menit sampai
+  tersambung lagi.
 - Perubahan lokal dideteksi dengan membandingkan snapshot terhadap baseline
   hash. Hanya item yang berubah yang dikirim.
 - Bookmark yang dihapus mengirim tombstone (`deleted_at`) supaya tidak muncul
@@ -158,7 +160,7 @@ menampilkan catatan "Login belum aktif di build ini".
 | "Username tidak valid untuk akun" | Karakter/format username tidak sesuai aturan |
 | "Kata sandi terlalu pendek" | Minimal 8 karakter |
 | Login berhasil di web tetapi tidak di APK | URL/key build berbeda, atau sesi perangkat lama; cek variable build |
-| Data tidak muncul di perangkat lain | Realtime belum aktif; tunggu sync 30 detik, buka ulang aplikasi, atau tekan **Sinkronkan sekarang** di `/akun` |
+| Data tidak muncul di perangkat lain | Realtime belum aktif; tunggu beberapa detik, buka ulang aplikasi, atau tekan **Sinkronkan sekarang** di `/akun` |
 | Lupa kata sandi | Tidak ada reset lewat email; reset akun lewat dashboard Supabase |
 
 Untuk produksi, pasang SMTP kustom hanya kalau nanti ingin menambahkan fitur
