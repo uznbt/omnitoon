@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import {
+  CheckCircle2,
   Cloud,
   KeyRound,
   LogOut,
-  MailCheck,
   RefreshCw,
   ShieldCheck,
   UserRound,
@@ -43,6 +43,7 @@ export default function Account() {
     user,
     loading,
     configured,
+    username,
     displayName,
     initial,
     signOut,
@@ -183,7 +184,7 @@ export default function Account() {
 
       {notice ? (
         <div className="account-alert is-success" role="status">
-          <MailCheck aria-hidden="true" />
+          <CheckCircle2 aria-hidden="true" />
           <span>{notice}</span>
         </div>
       ) : null}
@@ -197,10 +198,8 @@ export default function Account() {
         <aside className="account-card account-profile">
           <div className="account-avatar" aria-hidden="true">{initial}</div>
           <h2>{displayName}</h2>
-          <p className="account-email">{user.email}</p>
-          <span className={`account-badge${user.email_confirmed_at ? ' is-ok' : ''}`}>
-            {user.email_confirmed_at ? 'Email terverifikasi' : 'Email belum diverifikasi'}
-          </span>
+          <p className="account-email">@{username}</p>
+          <span className="account-badge is-ok">Akun aktif</span>
 
           <dl className="account-facts">
             <div>
@@ -339,8 +338,8 @@ export default function Account() {
             ) : (
               <>
                 <p className="account-muted">
-                  Gunakan kata sandi yang kuat dan unik. Kalau akun ini dibuat
-                  lewat kode email, kamu bisa mengatur kata sandi di sini.
+                  Ganti kata sandi kapan saja. Akun ini tidak memakai email,
+                  jadi tidak ada pemulihan otomatis kalau kata sandi lupa.
                 </p>
                 <button
                   type="button"
@@ -348,7 +347,7 @@ export default function Account() {
                   onClick={() => setPasswordOpen(true)}
                 >
                   <KeyRound aria-hidden="true" />
-                  Ubah / atur kata sandi
+                  Ubah kata sandi
                 </button>
               </>
             )}

@@ -6,7 +6,13 @@ import {
   useMemo,
   useState,
 } from 'react';
-import { authRedirectUrl, isSupabaseConfigured, supabase } from './supabase';
+import {
+  isSupabaseConfigured,
+  isValidUsername,
+  normalizeUsername,
+  supabase,
+  usernameToEmail,
+} from './supabase';
 import { authErrorMessage } from './authErrors';
 
 const AuthContext = createContext(null);
@@ -16,6 +22,16 @@ function requireClient() {
     throw new Error('Login belum dikonfigurasi pada build ini.');
   }
   return supabase;
+}
+
+function cleanUsername(value) {
+  const username = normalizeUsername(value);
+  if (!isValidUsername(username)) {
+    throw new Error(
+      'Username harus 3–24 karakter: huruf, angka, titik, garis bawah, atau tanda hubung.',
+    );
+  }
+  return username;
 }
 
 export function AuthProvider({ children }) {
@@ -51,10 +67,11 @@ export function AuthProvider({ children }) {
     };
   }, []);
 
-  const signIn = useCallback(async (email, password) => {
+  const signIn = useCallback(async (username, password) => {
     const client = requireClient();
+    const clean = cleanUsername(username);
     const { data, error } = await client.auth.signInWithPassword({
-      email: String(email || '').trim(),
+      email: usernameToEmail(clean),
       password,
     });
     if (error) throw new Error(authErrorMessage(error));
@@ -62,14 +79,14 @@ export function AuthProvider({ children }) {
     return data;
   }, []);
 
-  const signUp = useCallback(async ({ email, password, username }) => {
+  const signUp = useCallback(async ({ username, password }) => {
     const client = requireClient();
+    const clean = cleanUsername(username);
     const { data, error } = await client.auth.signUp({
-      email: String(email || '').trim(),
+      email: usernameToEmail(clean),
       password,
       options: {
-        data: { username: String(username || '').trim() },
-        emailRedirectTo: authRedirectUrl('/akun'),
+        data: { username: clean, auth_mode: 'username' },
       },
     });
     if (error) throw new Error(authErrorMessage(error));
@@ -81,40 +98,6 @@ export function AuthProvider({ children }) {
       alreadyRegistered:
         Array.isArray(data.user?.identities) && data.user.identities.length === 0,
     };
-  }, []);
-
-  const sendOtp = useCallback(async (email) => {
-    const client = requireClient();
-    const { error } = await client.auth.signInWithOtp({
-      email: String(email || '').trim(),
-      options: {
-        shouldCreateUser: true,
-        emailRedirectTo: authRedirectUrl('/akun'),
-      },
-    });
-    if (error) throw new Error(authErrorMessage(error));
-  }, []);
-
-  const verifyOtp = useCallback(async (email, token) => {
-    const client = requireClient();
-    const { data, error } = await client.auth.verifyOtp({
-      email: String(email || '').trim(),
-      token: String(token || '').trim(),
-      type: 'email',
-    });
-    if (error) throw new Error(authErrorMessage(error));
-    if (data?.session) setSession(data.session);
-    return data;
-  }, []);
-
-  const resendConfirmation = useCallback(async (email) => {
-    const client = requireClient();
-    const { error } = await client.auth.resend({
-      type: 'signup',
-      email: String(email || '').trim(),
-      options: { emailRedirectTo: authRedirectUrl('/akun') },
-    });
-    if (error) throw new Error(authErrorMessage(error));
   }, []);
 
   const updatePassword = useCallback(async (password) => {
@@ -133,37 +116,39 @@ export function AuthProvider({ children }) {
   }, []);
 
   const user = session?.user || null;
-  const displayName = useMemo(() => {
-    const metaName = user?.user_metadata?.username;
-    if (typeof metaName === 'string' && metaName.trim()) return metaName.trim();
-    const email = user?.email || '';
-    return email ? email.split('@')[0] : 'Pembaca';
+
+  const username = useMemo(() => {
+    const metaName = normalizeUsername(user?.user_metadata?.username);
+    if (isValidUsername(metaName)) return metaName;
+
+    // Akun lama atau metadata yang diubah manual tetap ditampilkan dengan
+    // nama aman. Jangan percaya isi metadata mentah untuk teks UI.
+    const emailName = normalizeUsername((user?.email || '').split('@')[0]);
+    return isValidUsername(emailName) ? emailName : '';
   }, [user]);
+
+  const displayName = username || 'Pembaca';
 
   const value = useMemo(() => ({
     session,
     user,
     loading,
     configured: isSupabaseConfigured,
+    username,
     displayName,
     initial: Array.from(displayName)[0]?.toUpperCase() || 'O',
     signIn,
     signUp,
-    sendOtp,
-    verifyOtp,
-    resendConfirmation,
     updatePassword,
     signOut,
   }), [
     session,
     user,
     loading,
+    username,
     displayName,
     signIn,
     signUp,
-    sendOtp,
-    verifyOtp,
-    resendConfirmation,
     updatePassword,
     signOut,
   ]);

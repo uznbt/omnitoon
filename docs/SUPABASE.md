@@ -29,48 +29,51 @@ gambar, posisi baca per halaman, verifikasi umur perangkat, status tunnel, dan
 Jangan memakai `service_role`/secret key di aplikasi. Key itu melewati RLS dan
 tidak boleh masuk ke frontend, APK, atau repository.
 
-## 2. Atur autentikasi email
+## 2. Aktifkan login username
 
-Buka **Authentication → Providers → Email**. Aktifkan Email. Ada dua jalur
-masuk yang didukung aplikasi:
+Omnitoon tidak memakai email sungguhan. Supabase Auth tetap menjadi pengelola
+akun, jadi username dipetakan ke alamat internal:
 
-### Jalur A — kode email (disarankan untuk HP)
-
-Halaman `/masuk` tab **Kode email** meminta kode 6 digit. Supabase harus
-mengirim token, bukan hanya magic link. Buka **Authentication → Email
-Templates → Magic Link** dan pastikan isinya memuat `{{ .Token }}`, misalnya:
-
-```html
-<h2>Kode masuk Omnitoon</h2>
-<p>Masukkan kode ini di aplikasi:</p>
-<p style="font-size: 28px; letter-spacing: 6px;"><strong>{{ .Token }}</strong></p>
-<p>Kode ini berlaku sebentar. Abaikan email ini kalau kamu tidak meminta kode.</p>
+```text
+<username>@users.omnitoon.my.id
 ```
 
-Jalur ini tidak membutuhkan deep link atau redirect, sehingga cocok untuk
-Android WebView. Verifikasi OTP juga menandai email sebagai terkonfirmasi.
+Alamat itu tidak pernah ditampilkan ke pengguna dan tidak untuk dikirimi pesan.
+Password tetap di-hash oleh Supabase Auth (bcrypt dengan salt otomatis).
 
-### Jalur B — email + kata sandi
+Buka **Authentication → Sign In / Providers → Email**, lalu:
 
-Halaman `/daftar` membuat akun dengan kata sandi. Kalau **Confirm email**
-menyala, pengguna harus membuka tautan konfirmasi sebelum bisa masuk. Tautan
-konfirmasi membuka browser, bukan aplikasi Android, jadi ada dua pilihan:
+1. Aktifkan provider **Email**.
+2. Pastikan **Allow new users to sign up** menyala.
+3. **Matikan `Confirm email`.** Ini wajib untuk mode username. Kalau menyala,
+   akun baru tidak langsung aktif dan email konfirmasi dikirim ke alamat
+   internal yang tidak bisa dibuka.
+4. Template email dan URL redirect tidak diperlukan untuk login.
 
-- **Disarankan untuk build aplikasi:** matikan **Confirm email** selama masa
-  pengembangan, atau
-- biarkan menyala dan arahkan pengguna memakai tab **Kode email**; akun yang
-  dibuat lewat OTP langsung terkonfirmasi.
+Aturan username di aplikasi:
 
-Untuk pengembangan web, isi **Authentication → URL Configuration**:
+- 3–24 karakter.
+- Huruf, angka, titik, garis bawah, atau tanda hubung.
+- Tidak peka huruf besar/kecil: `Pembaca` dan `pembaca` dianggap sama.
+- Tidak boleh diawali/diakhiri titik atau tanda hubung.
 
-- Site URL: `http://localhost:5173`
-- Redirect URLs:
-  - `http://localhost:5173/akun`
-  - `http://127.0.0.1:47821/akun` (shell desktop/Android Omnitoon)
-  - URL produksi web, kalau ada
+Kalau `Confirm email` sempat menyala saat mendaftar, akun akan dibuat tetapi
+belum aktif. Buka **Authentication → Users**, hapus akun itu, matikan
+`Confirm email`, lalu daftar ulang. Bisa juga mengonfirmasi manual lewat SQL
+Editor:
 
-Tautan email tidak bisa membuka aplikasi Android secara langsung. Itu sebabnya
-OTP menjadi jalur utama di perangkat.
+```sql
+update auth.users
+set email_confirmed_at = now()
+where email = 'username@users.omnitoon.my.id';
+```
+
+### Batasan tanpa email
+
+Tidak ada pemulihan kata sandi otomatis lewat email. Kata sandi bisa diganti
+dari halaman `/akun` selama pengguna masih masuk. Kalau lupa, admin harus
+mereset akun lewat dashboard Supabase. Jangan menambahkan service key ke
+aplikasi untuk membuat fitur reset sendiri.
 
 ## 3. Isi kredensial saat build
 
@@ -119,12 +122,13 @@ menampilkan catatan "Login belum aktif di build ini".
 
 ## 5. Uji cepat
 
-1. Build dengan env terisi, buka `/masuk`, minta kode email, masukkan 6 digit.
-2. Simpan satu bookmark dan baca satu chapter.
-3. Buka `/akun`, pastikan status berubah menjadi **Tersinkron** dan jumlah data
+1. Build dengan env terisi, buka `/daftar`, buat akun dengan username dan kata
+   sandi dua kali.
+2. Buka `/akun`, pastikan status berubah menjadi **Tersinkron** dan jumlah data
    masuk akal.
-4. Masuk dengan akun yang sama di perangkat/browser lain. Bookmark dan riwayat
-   harus muncul.
+3. Simpan satu bookmark dan baca satu chapter.
+4. Masuk dengan username dan kata sandi yang sama di perangkat/browser lain.
+   Bookmark dan riwayat harus muncul.
 5. Matikan internet, tambah bookmark, lalu nyalakan lagi. Perubahan harus
    terkirim tanpa kehilangan data lokal.
 
@@ -135,8 +139,12 @@ menampilkan catatan "Login belum aktif di build ini".
   adalah JWT pengguna dan policy Postgres, bukan kerahasiaan key.
 - Jangan menambahkan policy `using (true)` pada `user_sync_items`.
 - Jangan pernah menaruh secret key di `.env` yang di-commit, APK, atau workflow.
+- Password di-hash oleh Supabase Auth memakai bcrypt. Bcrypt membuat salt acak
+  untuk setiap password; aplikasi tidak pernah menerima atau menyimpan hash.
 - Sesi disimpan di `localStorage` dengan kunci `omnitoon_auth_v1`. Logout hanya
   menghapus sesi perangkat ini; data lokal tetap ada.
+- Alamat internal `@users.omnitoon.my.id` hanya identitas Supabase Auth. Jangan
+  mengirim email ke alamat itu dan jangan menampilkannya sebagai kontak.
 
 ## 7. Troubleshooting
 
@@ -144,10 +152,14 @@ menampilkan catatan "Login belum aktif di build ini".
 | --- | --- |
 | "Tabel sync belum ada" | SQL migration belum dijalankan |
 | "Akses ditolak. Periksa policy RLS" | Policy/RPC tidak lengkap atau sesi kedaluwarsa |
-| Kode email tidak pernah datang | Template belum memuat `{{ .Token }}`, email masuk spam, atau rate limit Supabase |
-| "Terlalu banyak email dikirim" | Batas email bawaan Supabase; pasang SMTP sendiri di project settings |
-| Login berhasil di web tetapi tidak di APK | Redirect URL/origin `127.0.0.1:47821` belum diizinkan, atau email confirmation dipakai lewat tautan |
+| Layar "Konfirmasi email masih aktif" | `Confirm email` masih menyala di provider Email; matikan lalu hapus/konfirmasi akun yang tertahan |
+| "Akun belum aktif" saat masuk | Akun dibuat saat `Confirm email` masih menyala |
+| "Username sudah dipakai" | Username sudah terdaftar; masuk atau pilih username lain |
+| "Username tidak valid untuk akun" | Karakter/format username tidak sesuai aturan |
+| "Kata sandi terlalu pendek" | Minimal 8 karakter |
+| Login berhasil di web tetapi tidak di APK | URL/key build berbeda, atau sesi perangkat lama; cek variable build |
 | Data tidak muncul di perangkat lain | Realtime belum aktif; tunggu sync 30 detik, buka ulang aplikasi, atau tekan **Sinkronkan sekarang** di `/akun` |
+| Lupa kata sandi | Tidak ada reset lewat email; reset akun lewat dashboard Supabase |
 
-Untuk produksi, pasang SMTP kustom dan pertimbangkan CAPTCHA agar kuota email
-Supabase tidak cepat habis.
+Untuk produksi, pasang SMTP kustom hanya kalau nanti ingin menambahkan fitur
+email. Mode username saat ini tidak mengirim email.

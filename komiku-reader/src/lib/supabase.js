@@ -40,11 +40,30 @@ export const isSupabaseConfigured = Boolean(
   && !looksLikeSecret
   && /^https?:\/\//i.test(url)
   // Tolak placeholder dari .env.example supaya build yang belum diisi tidak
-  // terlihat aktif lalu gagal saat minta kode email.
+  // terlihat aktif lalu gagal saat pengguna mencoba masuk.
   && !/PROJECT_REF|YOUR_|example\.supabase\.co|x{8,}/i.test(`${url} ${key}`),
 );
 
 export const SUPABASE_TABLE = 'user_sync_items';
+
+// Akun Omnitoon tidak memakai email sungguhan. Supabase Auth tetap butuh
+// identitas berbentuk email, jadi username dipetakan ke alamat internal ini.
+// Alamat tersebut tidak pernah ditampilkan dan tidak untuk dikirimi pesan.
+export const USERNAME_EMAIL_DOMAIN = 'users.omnitoon.my.id';
+
+const USERNAME_PATTERN = /^[a-z0-9](?!.*\.\.)[a-z0-9._-]{1,22}[a-z0-9]$/;
+
+export function normalizeUsername(value) {
+  return String(value ?? '').trim().toLowerCase();
+}
+
+export function isValidUsername(value) {
+  return USERNAME_PATTERN.test(normalizeUsername(value));
+}
+
+export function usernameToEmail(value) {
+  return `${normalizeUsername(value)}@${USERNAME_EMAIL_DOMAIN}`;
+}
 
 export const supabase = isSupabaseConfigured
   ? createClient(url, key, {
@@ -57,8 +76,3 @@ export const supabase = isSupabaseConfigured
       },
     })
   : null;
-
-export function authRedirectUrl(path = '/akun') {
-  if (typeof window === 'undefined') return path;
-  return `${window.location.origin}${path}`;
-}

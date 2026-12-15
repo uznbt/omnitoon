@@ -686,8 +686,8 @@ export default function SettingsMobile() {
                 {!authConfigured
                   ? 'Login belum dikonfigurasi pada build ini'
                   : user
-                    ? `${user.email} · ${sync.phase === 'synced' ? 'tersinkron' : 'kelola akun'}`
-                    : 'Sinkronkan bookmark & riwayat antar perangkat'}
+                    ? `@${displayName} · ${sync.phase === 'synced' ? 'tersinkron' : 'kelola akun'}`
+                    : 'Masuk dengan username & kata sandi'}
               </small>
             </span>
           </span>

@@ -127,7 +127,7 @@ create trigger profiles_set_updated_at
   for each row execute function public.set_updated_at();
 
 -- ---------------------------------------------------------------------------
--- Profil otomatis untuk pengguna baru (termasuk login OTP)
+-- Profil otomatis untuk pengguna baru (login username)
 -- ---------------------------------------------------------------------------
 create or replace function public.handle_new_user()
 returns trigger
