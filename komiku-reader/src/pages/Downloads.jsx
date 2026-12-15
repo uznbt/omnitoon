@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
+  ArrowLeft,
   CheckCircle2,
+  ChevronRight,
   Download,
   HardDrive,
   Loader2,
@@ -101,6 +103,20 @@ const groupDownloads = (items) => {
   return groups;
 };
 
+const groupParam = (group) => encodeURIComponent(group.slug || group.key);
+
+function DownloadCover({ src, title, className }) {
+  return (
+    <span className={className} aria-hidden="true">
+      {src ? (
+        <img src={src} alt="" loading="lazy" referrerPolicy="no-referrer" />
+      ) : (
+        title.slice(0, 1)
+      )}
+    </span>
+  );
+}
+
 function DownloadsUnavailable() {
   return (
     <main className="downloads-main">
@@ -133,6 +149,7 @@ export default function Downloads() {
 
 function DownloadsContent() {
   const queue = useDownloadQueue();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [items, setItems] = useState([]);
   const [storage, setStorage] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -179,19 +196,47 @@ function DownloadsContent() {
     finishedRef.current = doneCount;
   }, [doneCount]);
 
+  const closeDetail = () => setSearchParams({}, { replace: true });
+
+  const deleteOne = async (item) => {
+    const res = await fetch(`/api/downloads?url=${encodeURIComponent(item.chapter_url)}`, {
+      method: 'DELETE',
+    });
+    if (!res.ok) throw new Error(`Server membalas ${res.status}.`);
+    setItems((prev) => prev.filter((entry) => entry.chapter_url !== item.chapter_url));
+    removeDownloadByUrl(item.chapter_url);
+  };
+
   const remove = async (item) => {
     if (!window.confirm(`Hapus unduhan "${item.manga_title}" (${item.chapter_title})?`)) return;
     setNotice('');
     try {
-      const res = await fetch(`/api/downloads?url=${encodeURIComponent(item.chapter_url)}`, {
-        method: 'DELETE',
-      });
-      if (!res.ok) throw new Error(`Server membalas ${res.status}.`);
-      setItems((prev) => prev.filter((entry) => entry.chapter_url !== item.chapter_url));
-      removeDownloadByUrl(item.chapter_url);
+      await deleteOne(item);
       setNotice(`"${item.chapter_title}" dihapus dari perangkat.`);
     } catch {
       setNotice('Unduhan gagal dihapus. Coba lagi.');
+    }
+  };
+
+  const removeGroup = async (group) => {
+    const count = group.chapters.length;
+    if (!window.confirm(`Hapus semua ${count} chapter "${group.title}" dari perangkat?`)) return;
+    setNotice('');
+    let deleted = 0;
+    try {
+      for (const item of group.chapters) {
+        await deleteOne(item);
+        deleted += 1;
+      }
+      setNotice(`${deleted} chapter "${group.title}" dihapus dari perangkat.`);
+    } catch {
+      setNotice(
+        deleted > 0
+          ? `${deleted} dari ${count} chapter "${group.title}" terhapus. Sisanya gagal dihapus.`
+          : `Chapter "${group.title}" gagal dihapus. Coba lagi.`,
+      );
+    } finally {
+      closeDetail();
     }
   };
 
@@ -206,6 +251,15 @@ function DownloadsContent() {
   const activePercent = itemPercent(activeItem);
   const activeElapsed = formatDuration(itemElapsedMs(activeItem));
   const groups = groupDownloads(items);
+  const openKey = searchParams.get('seri') || '';
+  const openGroup = openKey
+    ? groups.find((group) => (group.slug || group.key) === openKey) || null
+    : null;
+
+  useEffect(() => {
+    if (openKey) window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+  }, [openKey]);
+
   const queueHeading = activeItem
     ? queue.paused
       ? `Menyelesaikan chapter aktif · ${activePercent}%`
@@ -215,6 +269,80 @@ function DownloadsContent() {
       : errorCount > 0
         ? `${errorCount} unduhan gagal`
         : `${doneCount} chapter selesai`;
+
+  if (openGroup) {
+    const totalPages = openGroup.chapters.reduce(
+      (sum, chapter) => sum + (Number(chapter.page_count) || 0),
+      0,
+    );
+    return (
+      <main className="downloads-main downloads-detail">
+        <div className="downloads-detail-head">
+          <button
+            type="button"
+            className="icon-btn downloads-back"
+            onClick={closeDetail}
+            aria-label="Kembali ke daftar unduhan"
+          >
+            <ArrowLeft aria-hidden="true" />
+          </button>
+          <div className="downloads-detail-title">
+            <h1>{openGroup.title}</h1>
+            <p>
+              {openGroup.chapters.length} chapter
+              {totalPages > 0 ? ` · ${totalPages} halaman` : ''}
+            </p>
+          </div>
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={() => removeGroup(openGroup)}
+            aria-label={`Hapus semua unduhan ${openGroup.title}`}
+          >
+            <Trash2 aria-hidden="true" />
+          </button>
+        </div>
+
+        {notice && (
+          <p className="downloads-notice" role="status">
+            {notice}
+          </p>
+        )}
+
+        <ul className="downloads-episodes">
+          {openGroup.chapters.map((item) => {
+            const chapterPath = `/read/${encodeURIComponent(item.manga_slug)}/${encodeURIComponent(item.chapter_url)}`;
+            return (
+              <li key={item.chapter_url} className="downloads-episode-row">
+                <Link to={chapterPath} className="downloads-episode-link">
+                  <DownloadCover
+                    src={openGroup.cover}
+                    title={openGroup.title}
+                    className="downloads-episode-cover"
+                  />
+                  <span className="downloads-episode-meta">
+                    <span className="downloads-episode-name">{item.chapter_title}</span>
+                    <span className="downloads-episode-sub">
+                      {item.page_count} halaman
+                      {formatDate(item.created_at) ? ` · ${formatDate(item.created_at)}` : ''}
+                    </span>
+                  </span>
+                </Link>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={() => remove(item)}
+                  aria-label={`Hapus unduhan ${item.chapter_title}`}
+                >
+                  <Trash2 aria-hidden="true" />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </main>
+    );
+  }
 
   return (
     <main className="downloads-main">
@@ -395,84 +523,34 @@ function DownloadsContent() {
       ) : (
         <>
           <h2 className="settings-label downloads-groups-label">Tersimpan</h2>
-          <ul className="downloads-groups">
+          <ul className="downloads-saved">
             {groups.map((group) => {
-              const detailPath = group.slug ? `/manga/${encodeURIComponent(group.slug)}` : '';
               const totalPages = group.chapters.reduce(
                 (sum, chapter) => sum + (Number(chapter.page_count) || 0),
                 0,
               );
-              const cover = group.cover ? (
-                <img
-                  src={group.cover}
-                  alt=""
-                  width="48"
-                  height="62"
-                  loading="lazy"
-                  referrerPolicy="no-referrer"
-                />
-              ) : (
-                <span aria-hidden="true">{group.title.slice(0, 1)}</span>
-              );
               return (
-                <li key={group.key} className="downloads-group">
-                  <div className="downloads-group-head">
-                    {detailPath ? (
-                      <Link
-                        to={detailPath}
-                        className="downloads-cover"
-                        aria-label={`Buka ${group.title}`}
-                      >
-                        {cover}
-                      </Link>
-                    ) : (
-                      <span className="downloads-cover" aria-hidden="true">{cover}</span>
-                    )}
-                    <div className="downloads-group-meta">
-                      {detailPath ? (
-                        <Link to={detailPath} className="downloads-group-title">
-                          {group.title}
-                        </Link>
-                      ) : (
-                        <span className="downloads-group-title">{group.title}</span>
-                      )}
-                      <p className="downloads-info">
+                <li key={group.key}>
+                  <Link
+                    className="downloads-saved-row"
+                    to={`/unduhan?seri=${groupParam(group)}`}
+                  >
+                    <DownloadCover
+                      src={group.cover}
+                      title={group.title}
+                      className="downloads-saved-cover"
+                    />
+                    <span className="downloads-saved-meta">
+                      <span className="downloads-saved-title">{group.title}</span>
+                      <span className="downloads-saved-sub">
                         {group.chapters.length} chapter
                         {totalPages > 0 ? ` · ${totalPages} halaman` : ''}
-                      </p>
-                    </div>
-                  </div>
-                  <ul className="downloads-chapters">
-                    {group.chapters.map((item) => {
-                      const chapterPath = `/read/${encodeURIComponent(item.manga_slug)}/${encodeURIComponent(item.chapter_url)}`;
-                      return (
-                        <li key={item.chapter_url} className="downloads-chapter-row">
-                          <div className="downloads-chapter-meta">
-                            <p className="downloads-chapter-name">{item.chapter_title}</p>
-                            <p className="downloads-info">
-                              {item.page_count} halaman
-                              {formatDate(item.created_at) ? ` · ${formatDate(item.created_at)}` : ''}
-                            </p>
-                          </div>
-                          <div className="downloads-chapter-actions">
-                            <Link to={chapterPath} className="btn-secondary">
-                              Baca
-                            </Link>
-                            <button
-                              type="button"
-                              className="icon-btn"
-                              onClick={() => remove(item)}
-                              aria-label={`Hapus unduhan ${item.chapter_title}`}
-                            >
-                              <Trash2 aria-hidden="true" />
-                            </button>
-                          </div>
-                        </li>
-                      );
-                    })}
-                </ul>
-              </li>
-            );
+                      </span>
+                    </span>
+                    <ChevronRight className="downloads-saved-arrow" aria-hidden="true" />
+                  </Link>
+                </li>
+              );
             })}
           </ul>
         </>

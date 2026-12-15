@@ -4393,44 +4393,60 @@ html.rail-collapsed .rail-link:focus-visible::after {
   border-bottom: 1px solid var(--ui-line);
 }
 
-.downloads-groups {
+.downloads-saved {
   list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 1.75rem;
-  margin: 0.8rem 0 0;
+  margin: 0.55rem 0 0;
   padding: 0;
 }
 
-.downloads-group {
-  overflow: visible;
-  border: 0;
-  border-radius: 0;
-  background: none;
-}
-
-.downloads-group-head {
-  display: flex;
-  align-items: center;
-  gap: 0.8rem;
-  padding: 0 0 0.75rem;
+.downloads-saved > li {
   border-bottom: 1px solid var(--ui-line);
 }
 
-.downloads-group-head .downloads-cover {
-  width: 44px;
-  height: 58px;
+.downloads-saved-row {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  padding-right: 0.1rem;
+  color: inherit;
+  text-decoration: none;
 }
 
-.downloads-group-meta {
+.downloads-saved-row:hover .downloads-saved-title { color: var(--ui-accent); }
+
+.downloads-saved-cover {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 4.8rem;
+  height: 4.8rem;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-radius: 0;
+  background: var(--ui-skeleton);
+  color: var(--ui-muted);
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  font-weight: 800;
+}
+
+.downloads-saved-cover img,
+.downloads-episode-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.downloads-saved-meta {
+  display: flex;
   min-width: 0;
   flex: 1;
+  flex-direction: column;
+  gap: 0.15rem;
 }
 
-.downloads-group-title {
-  display: block;
+.downloads-saved-title {
   overflow: hidden;
-  color: var(--ui-text);
   font-family: var(--font-display);
   font-size: 1rem;
   font-weight: 800;
@@ -4438,85 +4454,125 @@ html.rail-collapsed .rail-link:focus-visible::after {
   line-height: 1.3;
   text-overflow: ellipsis;
   white-space: nowrap;
+  transition: color 0.15s ease;
 }
 
-.downloads-group-title:hover { color: var(--ui-accent); }
-
-.downloads-group-meta .downloads-info { margin-top: 0.2rem; }
-
-.downloads-chapters {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+.downloads-saved-sub {
+  color: var(--ui-muted);
+  font-size: 0.77rem;
+  font-variant-numeric: tabular-nums;
 }
 
-.downloads-chapter-row {
+.downloads-saved-arrow {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+  color: var(--ui-muted);
+}
+
+.downloads-detail-head {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
-  padding: 0.65rem 0;
+  gap: 0.55rem;
+  padding-bottom: 0.85rem;
+  border-bottom: 1px solid var(--ui-line);
 }
 
-.downloads-chapter-row + .downloads-chapter-row {
-  border-top: 1px solid var(--ui-line-soft);
-}
+.downloads-back { margin-left: -0.5rem; }
 
-.downloads-chapter-meta {
+.downloads-detail-title {
   min-width: 0;
   flex: 1;
 }
 
-.downloads-chapter-name {
+.downloads-detail-title h1 {
+  display: -webkit-box;
   margin: 0;
   overflow: hidden;
-  color: var(--ui-text);
-  font-size: 0.9rem;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-family: var(--font-display);
+  font-size: 1.18rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+
+.downloads-detail-title p {
+  margin: 0.15rem 0 0;
+  color: var(--ui-muted);
+  font-size: 0.76rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.downloads-episodes {
+  list-style: none;
+  margin: 0.25rem 0 0;
+  padding: 0;
+}
+
+.downloads-episode-row {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  border-bottom: 1px solid var(--ui-line-soft);
+}
+
+.downloads-episode-link {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: 0.8rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+.downloads-episode-link:hover .downloads-episode-name { color: var(--ui-accent); }
+
+.downloads-episode-cover {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 4rem;
+  height: 4rem;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-radius: 0;
+  background: var(--ui-skeleton);
+  color: var(--ui-muted);
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 800;
+}
+
+.downloads-episode-meta {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.6rem 0;
+}
+
+.downloads-episode-name {
+  overflow: hidden;
+  font-size: 0.92rem;
   font-weight: 650;
   line-height: 1.35;
   text-overflow: ellipsis;
   white-space: nowrap;
+  transition: color 0.15s ease;
 }
 
-.downloads-chapter-meta .downloads-info { margin-top: 0.15rem; }
-
-.downloads-chapter-actions {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  flex-shrink: 0;
-}
-
-.downloads-chapter-actions .btn-secondary {
-  min-height: 2.35rem;
-  padding: 0 0.8rem;
-  font-size: 0.8rem;
-}
-
-.downloads-chapter-actions .icon-btn {
-  width: 2.35rem;
-  height: 2.35rem;
-}
-
-.downloads-cover {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 58px;
-  flex-shrink: 0;
-  overflow: hidden;
-  border-radius: 4px;
-  background: var(--ui-skeleton);
+.downloads-episode-sub {
   color: var(--ui-muted);
-  font-family: var(--font-display);
-  font-size: 1.3rem;
-  font-weight: 800;
+  font-size: 0.76rem;
+  font-variant-numeric: tabular-nums;
 }
 
-.downloads-cover img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
+.downloads-episode-row .icon-btn {
+  width: 2.4rem;
+  height: 2.4rem;
 }
 
 .downloads-title {
@@ -4549,13 +4605,10 @@ html.rail-collapsed .rail-link:focus-visible::after {
 }
 
 @media (max-width: 560px) {
-  .downloads-group-head { padding-bottom: 0.65rem; gap: 0.7rem; }
-  .downloads-chapter-row { padding: 0.6rem 0; gap: 0.5rem; }
-  .downloads-chapter-actions .btn-secondary {
-    min-height: 2.2rem;
-    padding: 0 0.7rem;
-  }
-  .downloads-chapter-actions .icon-btn { width: 2.2rem; height: 2.2rem; }
+  .downloads-saved-row { gap: 0.75rem; }
+  .downloads-saved-cover { width: 4.5rem; height: 4.5rem; }
+  .downloads-episode-link { gap: 0.65rem; }
+  .downloads-episode-cover { width: 3.75rem; height: 3.75rem; }
 }
 
 .downloads-notice {
