@@ -58,6 +58,19 @@ class NodeService : Service() {
     if (active) reassertForeground()
   }
 
+  // MIUI/HyperOS and some other OEM notification cleaners remove the
+  // foreground notification after a task swipe while the service itself is
+  // still alive. Re-calling startForeground re-posts the same ongoing
+  // notification; the channel is silent and only-alert-once, so this does
+  // not make noise or bring the service to the front.
+  private val heartbeatTask = object : Runnable {
+    override fun run() {
+      if (!active) return
+      reassertForeground()
+      handler.postDelayed(this, HEARTBEAT_INTERVAL_MS)
+    }
+  }
+
   private val statusHandler = Handler(Looper.getMainLooper()) { message ->
     if (message.what == NodeProtocol.MSG_STATUS) handleHelperStatus(message)
     true
@@ -194,6 +207,8 @@ class NodeService : Service() {
 
     active = true
     running.set(true)
+    handler.removeCallbacks(heartbeatTask)
+    handler.postDelayed(heartbeatTask, HEARTBEAT_INTERVAL_MS)
     if (tunnel) {
       acquireWakeLock()
       bindHelper()
@@ -213,6 +228,7 @@ class NodeService : Service() {
     helperRunning = false
     handler.removeCallbacks(rebindTask)
     handler.removeCallbacks(reassertTask)
+    handler.removeCallbacks(heartbeatTask)
     unregisterPackageReceiver()
     unregisterScreenReceiver()
     unbindHelper()
@@ -233,7 +249,9 @@ class NodeService : Service() {
     reassertForeground()
     if (tunnelWanted) bindHelper()
     handler.removeCallbacks(reassertTask)
+    handler.postDelayed(reassertTask, 500L)
     handler.postDelayed(reassertTask, 1_500L)
+    handler.postDelayed(reassertTask, 3_000L)
   }
 
   private fun bindHelper() {
@@ -387,11 +405,17 @@ class NodeService : Service() {
     if (screenReceiver != null) return
     val receiver = object : BroadcastReceiver() {
       override fun onReceive(context: Context?, intent: Intent?) {
-        if (intent?.action == Intent.ACTION_SCREEN_ON && active) updateNotification()
+        val action = intent?.action
+        if (active && (action == Intent.ACTION_SCREEN_ON || action == Intent.ACTION_USER_PRESENT)) {
+          reassertForeground()
+        }
       }
     }
     screenReceiver = receiver
-    val filter = IntentFilter(Intent.ACTION_SCREEN_ON)
+    val filter = IntentFilter().apply {
+      addAction(Intent.ACTION_SCREEN_ON)
+      addAction(Intent.ACTION_USER_PRESENT)
+    }
     try {
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
@@ -557,6 +581,7 @@ class NodeService : Service() {
     private const val NOTIFICATION_GROUP = "omnitoon_background"
     private const val NOTIFICATION_ID = 47821
     private const val CORE_PORT = 8080
+    private const val HEARTBEAT_INTERVAL_MS = 1_000L
     const val ACTION_STOP = "com.omnitoon.reader.STOP_NODE"
     const val ACTION_TUNNEL_ON = "com.omnitoon.reader.TUNNEL_ON"
     const val ACTION_TUNNEL_OFF = "com.omnitoon.reader.TUNNEL_OFF"
@@ -601,6 +626,19 @@ class NodeService : Service() {
         if (channel != null && channel.importance == NotificationManager.IMPORTANCE_NONE) return true
       }
       return false
+    }
+
+    /** Reports whether the foreground notification is currently in the drawer. */
+    fun notificationVisible(context: Context): Boolean {
+      return try {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return true
+        manager.activeNotifications.any {
+          it.id == NOTIFICATION_ID && it.packageName == context.packageName
+        }
+      } catch (_: Throwable) {
+        // Do not raise a false alarm on ROMs that restrict activeNotifications.
+        true
+      }
     }
 
     fun start(context: Context) {

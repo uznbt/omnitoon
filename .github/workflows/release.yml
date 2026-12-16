@@ -685,11 +685,18 @@ jobs:
             saat aplikasi dibuka lagi. Pengaturan juga menandai bila
             notifikasi diblokir agar bisa diizinkan.
           - Notifikasi layanan dipulihkan otomatis setelah HP reboot, setelah
-            aplikasi diperbarui, dan bila Android menutupnya. Layanan kini
-            memakai tipe connectedDevice, tetap sticky saat Android menolak
-            foreground untuk sementara, dan memasang ulang notifikasi saat
-            tugas di-swipe atau layar dinyalakan. Tunnel tetap menunggu
-            aplikasi dibuka.
+            aplikasi diperbarui, dan bila Android menutupnya. Layanan memakai
+            tipe connectedDevice, tetap sticky saat Android menolak foreground
+            untuk sementara, dan memasang ulang notifikasi saat tugas di-swipe
+            atau layar dinyalakan. Notifikasi kini juga dipasang ulang berkala
+            selama layanan aktif agar tidak hilang bila pembersih notifikasi
+            OEM menutupnya. Tunnel tetap menunggu aplikasi dibuka.
+          - Pengaturan > Latar belakang kini mendeteksi merek HP dan
+            menyediakan tombol Autostart, tombol optimasi baterai, serta
+            peringatan bila notifikasi layanan hilang. Untuk MIUI/HyperOS dan
+            OEM lain yang agresif, aktifkan Autostart, pilih baterai tanpa
+            batasan, dan kunci kartu Omnitoon di Recent Apps; tanpa kunci itu
+            sistem dapat menghentikan paksa aplikasi saat di-swipe.
           - Kartu Recent Apps selalu tampil dan tidak bisa disembunyikan.
           - /api/apk hanya melayani loopback; request lewat domain publik
             mendapat 404 dan UI unduhan disembunyikan.

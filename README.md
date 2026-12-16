@@ -230,10 +230,15 @@ publik.
   lagi saat aplikasi Android dibuka, termasuk setelah HP reboot. Aplikasi
   Android memakai foreground service dengan notifikasi permanen agar tetap
   hidup setelah keluar atau di-swipe dari Recent Apps. Notifikasi layanan
-  dipulihkan otomatis setelah HP reboot, setelah aplikasi diperbarui, dan bila
-  Android menutupnya; tunnel sendiri tetap menunggu aplikasi dibuka. Mode ini
-  menyala otomatis sejak awal dan bisa dimatikan di **Pengaturan → Latar
-  belakang** (muncul setelah vault dibuka). Tombol "Matikan sementara" di
+  dipasang ulang berkala selama layanan aktif, dipulihkan otomatis setelah HP
+  reboot, setelah aplikasi diperbarui, dan bila Android menutupnya; tunnel
+  sendiri tetap menunggu aplikasi dibuka. Mode ini menyala otomatis sejak awal
+  dan bisa dimatikan di **Pengaturan → Latar belakang** (muncul setelah vault
+  dibuka). Pengaturan juga menyediakan tombol langsung ke Autostart serta
+  panduan untuk MIUI/HyperOS, ColorOS/realme UI, Funtouch OS, OxygenOS, dan
+  EMUI: aktifkan Autostart, pilih baterai tanpa batasan, lalu kunci kartu
+  Omnitoon di Recent Apps. Di MIUI/HyperOS, aplikasi yang kartunya tidak
+  dikunci akan dihentikan paksa saat di-swipe. Tombol "Matikan sementara" di
   notifikasi hanya menghentikan sesi itu; notifikasi kembali saat aplikasi
   dibuka lagi. Kartu Recent Apps selalu tampil.
   Aplikasi desktop mematikan tunnel saat ditutup, jadi nyalakan lagi setelah

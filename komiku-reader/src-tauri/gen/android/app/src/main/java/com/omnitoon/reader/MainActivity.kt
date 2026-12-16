@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.ActivityManager
 import android.app.DownloadManager
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -213,6 +214,123 @@ class MainActivity : TauriActivity() {
     return power.isIgnoringBatteryOptimizations(packageName)
   }
 
+  private fun oemTag(): String {
+    val brand = "${Build.MANUFACTURER} ${Build.BRAND}".lowercase()
+    return when {
+      brand.contains("xiaomi") || brand.contains("redmi") || brand.contains("poco") -> "xiaomi"
+      brand.contains("oneplus") -> "oneplus"
+      brand.contains("oppo") || brand.contains("realme") -> "oppo"
+      brand.contains("vivo") || brand.contains("iqoo") -> "vivo"
+      brand.contains("huawei") || brand.contains("honor") -> "huawei"
+      brand.contains("samsung") -> "samsung"
+      else -> "other"
+    }
+  }
+
+  private fun openAppDetails() {
+    try {
+      startActivity(
+        Intent(
+          Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+          Uri.parse("package:$packageName"),
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+      )
+    } catch (_: Throwable) {
+    }
+  }
+
+  private fun openOemAutostartSettings() {
+    val candidates = when (oemTag()) {
+      "xiaomi" -> listOf(
+        ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"),
+      )
+      "oppo" -> listOf(
+        ComponentName("com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity"),
+        ComponentName("com.coloros.safecenter", "com.coloros.safecenter.startupapp.StartupAppListActivity"),
+        ComponentName("com.oppo.safe", "com.oppo.safe.permission.startup.StartupAppListActivity"),
+      )
+      "vivo" -> listOf(
+        ComponentName("com.iqoo.secure", "com.iqoo.secure.safeguard.PurviewTabActivity"),
+        ComponentName("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"),
+        ComponentName("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity"),
+      )
+      "oneplus" -> listOf(
+        ComponentName("com.oneplus.security", "com.oneplus.security.chainlaunch.view.ChainLaunchAppListActivity"),
+      )
+      "huawei" -> listOf(
+        ComponentName("com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"),
+        ComponentName("com.huawei.systemmanager", "com.huawei.systemmanager.optimize.process.ProtectActivity"),
+      )
+      "samsung" -> listOf(
+        ComponentName("com.samsung.android.lool", "com.samsung.android.sm.ui.battery.BatteryActivity"),
+      )
+      else -> emptyList()
+    }
+    for (component in candidates) {
+      try {
+        startActivity(
+          Intent().setComponent(component).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+        return
+      } catch (_: Throwable) {
+        // Try the next known OEM screen, then fall back to App info.
+      }
+    }
+    if (oemTag() == "xiaomi") {
+      try {
+        startActivity(
+          Intent("miui.intent.action.APP_PERM_EDITOR")
+            .setClassName(
+              "com.miui.securitycenter",
+              "com.miui.permcenter.permissions.PermissionsEditorActivity",
+            )
+            .putExtra("extra_pkgname", packageName)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+        return
+      } catch (_: Throwable) {
+      }
+    }
+    openAppDetails()
+  }
+
+  private fun openOemBatterySettings(): Boolean {
+    val candidates = when (oemTag()) {
+      "xiaomi" -> listOf(
+        ComponentName("com.miui.powerkeeper", "com.miui.powerkeeper.ui.HiddenAppsConfigActivity"),
+        ComponentName("com.miui.securitycenter", "com.miui.powerkeeper.ui.HiddenAppsConfigActivity"),
+      )
+      "oppo" -> listOf(
+        ComponentName("com.coloros.oppoguardelf", "com.coloros.powermanager.fuelgaue.PowerUsageModelActivity"),
+        ComponentName("com.oplus.battery", "com.oplus.powermanager.fuelgaue.PowerConsumptionActivity"),
+      )
+      "vivo" -> listOf(
+        ComponentName("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.BgStartUpManager"),
+        ComponentName("com.vivo.abe", "com.vivo.applicationbehaviorengine.ui.ExcessivePowerManagerActivity"),
+      )
+      "oneplus" -> listOf(
+        ComponentName("com.oplus.battery", "com.oplus.powermanager.fuelgaue.PowerConsumptionActivity"),
+      )
+      "huawei" -> listOf(
+        ComponentName("com.huawei.systemmanager", "com.huawei.systemmanager.optimize.process.ProtectActivity"),
+      )
+      else -> emptyList()
+    }
+    for (component in candidates) {
+      try {
+        val intent = Intent().setComponent(component).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (oemTag() == "xiaomi") {
+          intent.putExtra("package_name", packageName)
+          intent.putExtra("package_label", applicationInfo.loadLabel(packageManager).toString())
+        }
+        startActivity(intent)
+        return true
+      } catch (_: Throwable) {
+      }
+    }
+    return false
+  }
+
   // Mobile-web visitors download the same APK that is installed here. The Rust
   // server streams this path from /api/apk; it never needs a copy on disk.
   private fun publishApkPath() {
@@ -416,6 +534,8 @@ class MainActivity : TauriActivity() {
           put("serviceActive", NodeService.isActive())
           put("batteryOptimized", !isIgnoringBatteryOptimizations())
           put("notificationsBlocked", NodeService.notificationBlocked(this@MainActivity))
+          put("notificationVisible", NodeService.notificationVisible(this@MainActivity))
+          put("oem", oemTag())
         }.toString()
 
         @JavascriptInterface
@@ -455,6 +575,7 @@ class MainActivity : TauriActivity() {
         fun openBatterySettings() {
           runOnUiThread {
             if (isIgnoringBatteryOptimizations()) {
+              if (openOemBatterySettings()) return@runOnUiThread
               try {
                 startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
               } catch (_: Exception) {
@@ -468,12 +589,18 @@ class MainActivity : TauriActivity() {
             try {
               startActivity(request)
             } catch (_: Exception) {
+              if (openOemBatterySettings()) return@runOnUiThread
               try {
                 startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
               } catch (_: Exception) {
               }
             }
           }
+        }
+
+        @JavascriptInterface
+        fun openAutostartSettings() {
+          runOnUiThread { openOemAutostartSettings() }
         }
 
         // The reader APK has no connector binary. After the passphrase opens

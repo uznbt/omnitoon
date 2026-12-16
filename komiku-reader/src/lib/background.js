@@ -23,6 +23,8 @@ const EMPTY_STATUS = {
   serviceActive: false,
   batteryOptimized: true,
   notificationsBlocked: false,
+  notificationVisible: true,
+  oem: 'other',
 };
 
 export function backgroundStatus() {
@@ -36,6 +38,8 @@ export function backgroundStatus() {
       serviceActive: Boolean(data.serviceActive),
       batteryOptimized: Boolean(data.batteryOptimized),
       notificationsBlocked: Boolean(data.notificationsBlocked),
+      notificationVisible: data.notificationVisible !== false,
+      oem: typeof data.oem === 'string' && data.oem ? data.oem : 'other',
     };
   } catch {
     return { ...EMPTY_STATUS, supported: true };
@@ -71,24 +75,60 @@ export function openNotificationSettings() {
   }
 }
 
+export function openAutostartSettings() {
+  try {
+    window.OmnitoonNative?.openAutostartSettings?.();
+  } catch {
+    /* Older shells ignore the call. */
+  }
+}
+
+const OEM_NAMES = {
+  xiaomi: 'MIUI/HyperOS',
+  oppo: 'ColorOS/realme UI',
+  vivo: 'Funtouch OS',
+  oneplus: 'OxygenOS',
+  huawei: 'EMUI/HarmonyOS',
+  samsung: 'One UI',
+};
+
+export function oemName(oem) {
+  return OEM_NAMES[oem] || '';
+}
+
+function detectOemFromUa() {
+  if (typeof navigator === 'undefined') return 'other';
+  const ua = navigator.userAgent || '';
+  if (/Xiaomi|Redmi|POCO/i.test(ua)) return 'xiaomi';
+  if (/OPPO|realme/i.test(ua)) return 'oppo';
+  if (/vivo|iQOO/i.test(ua)) return 'vivo';
+  if (/OnePlus/i.test(ua)) return 'oneplus';
+  if (/HUAWEI|Honor/i.test(ua)) return 'huawei';
+  if (/Samsung/i.test(ua)) return 'samsung';
+  return 'other';
+}
+
 /**
  * OEM task killers need an extra manual step even after the battery
- * optimisation dialog. Match the common Indonesian phone brands.
+ * optimisation dialog. Match the native brand tag first; fall back to the
+ * user agent on older shells that do not report it.
  */
-export function batteryHint() {
-  if (typeof navigator === 'undefined') return '';
-  const ua = navigator.userAgent || '';
-  if (/Xiaomi|Redmi|POCO/i.test(ua)) {
-    return 'Di MIUI/HyperOS, buka Recent Apps, tahan kartu Omnitoon, lalu pilih ikon kunci. Aktifkan juga Autostart di pengaturan aplikasi.';
+export function batteryHint(oem) {
+  const tag = oem && oem !== 'other' ? oem : detectOemFromUa();
+  switch (tag) {
+    case 'xiaomi':
+      return 'Di MIUI/HyperOS, aktifkan Autostart, pilih baterai Tanpa batasan, lalu kunci kartu Omnitoon di Recent Apps (tahan kartu, ketuk ikon kunci). Tanpa kunci itu, MIUI menghentikan paksa aplikasi saat di-swipe.';
+    case 'oppo':
+      return 'Di ColorOS/realme UI, aktifkan Autostart, pilih baterai Tanpa batasan, lalu kunci kartu Omnitoon di Recent Apps.';
+    case 'vivo':
+      return 'Di Funtouch OS, aktifkan Autostart, izinkan aktivitas latar belakang, lalu kunci kartu Omnitoon di Recent Apps.';
+    case 'oneplus':
+      return 'Di OxygenOS, pilih baterai Tanpa batasan dan kunci kartu Omnitoon di Recent Apps.';
+    case 'huawei':
+      return 'Di EMUI/HarmonyOS, aktifkan Kelola otomatis/Manual management untuk Omnitoon dan kunci kartunya di Recent Apps.';
+    case 'samsung':
+      return 'Di One UI, pilih baterai Tanpa batasan agar Omnitoon tidak dimatikan saat di-swipe dari Recent Apps.';
+    default:
+      return '';
   }
-  if (/OPPO|realme/i.test(ua)) {
-    return 'Di ColorOS/realme UI, aktifkan Autostart dan kunci kartu Omnitoon di Recent Apps.';
-  }
-  if (/vivo|iQOO/i.test(ua)) {
-    return 'Di Funtouch OS, aktifkan Autostart dan kunci kartu Omnitoon di Recent Apps.';
-  }
-  if (/OnePlus/i.test(ua)) {
-    return 'Di OxygenOS, kunci kartu Omnitoon di Recent Apps dan izinkan aktivitas latar belakang.';
-  }
-  return '';
 }

@@ -32,7 +32,9 @@ import {
   setKeepAliveEnabled,
   openBatterySettings,
   openNotificationSettings,
+  openAutostartSettings,
   batteryHint,
+  oemName,
 } from '../lib/background';
 
 const UPDATE_BUSY_STATES = new Set(['preparing', 'downloading', 'paused', 'verifying']);
@@ -186,6 +188,8 @@ export default function SettingsMobile() {
     serviceActive: false,
     batteryOptimized: true,
     notificationsBlocked: false,
+    notificationVisible: true,
+    oem: 'other',
   });
   const [backgroundNote, setBackgroundNote] = useState('');
   const [updateInfo, setUpdateInfo] = useState(null);
@@ -395,6 +399,8 @@ export default function SettingsMobile() {
           && current.serviceActive === next.serviceActive
           && current.batteryOptimized === next.batteryOptimized
           && current.notificationsBlocked === next.notificationsBlocked
+          && current.notificationVisible === next.notificationVisible
+          && current.oem === next.oem
           ? current
           : next
       ));
@@ -564,7 +570,31 @@ export default function SettingsMobile() {
 
   const openBattery = () => {
     openBatterySettings();
-    setBackgroundNote('Ikuti dialog sistem, lalu kembali ke Omnitoon.');
+    setBackgroundNote(
+      background.oem === 'xiaomi'
+        ? 'Pilih Tanpa batasan atau izinkan di dialog sistem, lalu kembali ke Omnitoon.'
+        : 'Ikuti dialog sistem, lalu kembali ke Omnitoon.',
+    );
+  };
+
+  const openAutostart = () => {
+    openAutostartSettings();
+    setBackgroundNote('Aktifkan Autostart untuk Omnitoon, lalu kembali ke aplikasi.');
+  };
+
+  const restoreBackground = async () => {
+    setBackgroundNote('');
+    const result = await setKeepAliveEnabled(true);
+    if (!result.ok) {
+      setBackgroundNote(`Gagal menyalakan layanan latar belakang: ${result.error}`);
+      return;
+    }
+    setBackground((current) => ({
+      ...current,
+      keepAlive: true,
+      serviceActive: true,
+    }));
+    setBackgroundNote('Layanan latar belakang dinyalakan ulang.');
   };
 
   const installNode = async () => {
@@ -811,6 +841,10 @@ export default function SettingsMobile() {
           : nodeUpdate
             ? 'Terbaru'
             : 'Periksa';
+
+  const oemLabel = oemName(background.oem);
+  const activeBackground = background.keepAlive || nodeStatus.running;
+  const oemHint = activeBackground ? batteryHint(background.oem) : '';
 
   return (
     <div className="settings-page animate-fade-in">
@@ -1190,6 +1224,47 @@ export default function SettingsMobile() {
                 label="Tetap berjalan di latar belakang"
               />
             </div>
+            {background.keepAlive && !background.serviceActive && (
+              <div className="settings-row" onClick={restoreBackground}>
+                <div>
+                  <p className="font-semibold text-amber-400">Layanan latar belakang belum aktif</p>
+                  <p className="mt-0.5 text-[11px] text-slate-500">
+                    Notifikasi permanen belum terpasang. Tekan Aktifkan untuk menyalakannya ulang.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="settings-links-btn"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    restoreBackground();
+                  }}
+                >
+                  Aktifkan
+                </button>
+              </div>
+            )}
+            {background.keepAlive && background.serviceActive
+              && !background.notificationsBlocked && !background.notificationVisible && (
+              <div className="settings-row" onClick={restoreBackground}>
+                <div>
+                  <p className="font-semibold text-amber-400">Notifikasi layanan hilang</p>
+                  <p className="mt-0.5 text-[11px] text-slate-500">
+                    Sistem menyembunyikan notifikasi permanen. Tekan Pasang ulang, lalu pastikan Autostart dan kunci Recent Apps aktif.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="settings-links-btn"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    restoreBackground();
+                  }}
+                >
+                  Pasang ulang
+                </button>
+              </div>
+            )}
             {background.notificationsBlocked && (
               <div className="settings-row" onClick={openNotificationSettings}>
                 <div>
@@ -1210,14 +1285,16 @@ export default function SettingsMobile() {
                 </button>
               </div>
             )}
-            {(background.keepAlive || nodeStatus.running) && (
+            {activeBackground && (
               <div className="settings-row" onClick={openBattery}>
                 <div>
                   <p className="font-semibold">Izinkan di latar belakang</p>
                   <p className="mt-0.5 text-[11px] text-slate-500">
                     {background.batteryOptimized
-                      ? 'Optimasi baterai masih aktif. Izinkan Omnitoon agar tidak dimatikan saat layar mati.'
-                      : 'Aktif — Omnitoon dikecualikan dari optimasi baterai.'}
+                      ? `Optimasi baterai masih aktif. Izinkan Omnitoon agar tidak dimatikan saat layar mati.${background.oem === 'xiaomi' ? ' Di MIUI/HyperOS pilih Tanpa batasan.' : ''}`
+                      : background.oem === 'xiaomi'
+                        ? 'Aktif — pastikan Battery saver untuk Omnitoon disetel Tanpa batasan.'
+                        : 'Aktif — Omnitoon dikecualikan dari optimasi baterai.'}
                   </p>
                 </div>
                 <button
@@ -1232,21 +1309,51 @@ export default function SettingsMobile() {
                 </button>
               </div>
             )}
+            {activeBackground && oemLabel && (
+              <div className="settings-row" onClick={openAutostart}>
+                <div>
+                  <p className="font-semibold">Autostart {oemLabel}</p>
+                  <p className="mt-0.5 text-[11px] text-slate-500">
+                    Aktifkan Autostart untuk Omnitoon agar layanan boleh hidup lagi setelah di-swipe.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="settings-links-btn"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    openAutostart();
+                  }}
+                >
+                  Buka
+                </button>
+              </div>
+            )}
+            {activeBackground && oemLabel && (
+              <div className="settings-row">
+                <div>
+                  <p className="font-semibold">Kunci kartu di Recent Apps</p>
+                  <p className="mt-0.5 text-[11px] text-slate-500">
+                    Buka Recent Apps, tahan kartu Omnitoon, lalu ketuk ikon kunci. {oemLabel} menghentikan paksa aplikasi yang kartunya tidak dikunci saat di-swipe.
+                  </p>
+                </div>
+              </div>
+            )}
           </div>
           {backgroundNote && (
             <p className="settings-links-hint mt-2 text-amber-400" role="status">{backgroundNote}</p>
           )}
           <p className="settings-links-hint mt-2">
-            Notifikasi permanen hanya hilang bila mode ini dimatikan di
-            Pengaturan. Tombol "Matikan sementara" di notifikasi hanya
-            menghentikan sesi itu dan notifikasi kembali saat aplikasi dibuka
-            lagi. Notifikasi juga dipasang ulang otomatis bila Android
-            menutupnya, setelah HP reboot, atau setelah aplikasi diperbarui.
-            Wake lock hanya dipakai saat tunnel aktif, jadi mode ini tidak
-            menguras baterai saat idle.
+            Notifikasi permanen dipasang ulang otomatis saat layanan aktif,
+            setelah HP reboot, atau setelah aplikasi diperbarui. Bila tetap
+            hilang setelah di-swipe, ikuti langkah Autostart, baterai, dan
+            kunci Recent Apps di atas. Tombol "Matikan sementara" di notifikasi
+            hanya menghentikan sesi itu dan notifikasi kembali saat aplikasi
+            dibuka lagi. Wake lock hanya dipakai saat tunnel aktif, jadi mode
+            ini tidak menguras baterai saat idle.
           </p>
-          {(background.keepAlive || nodeStatus.running) && batteryHint() && (
-            <p className="settings-links-hint mt-2">{batteryHint()}</p>
+          {oemHint && (
+            <p className="settings-links-hint mt-2">{oemHint}</p>
           )}
         </section>
       )}
