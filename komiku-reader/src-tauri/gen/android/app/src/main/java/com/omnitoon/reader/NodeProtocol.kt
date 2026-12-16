@@ -20,6 +20,10 @@ internal object NodeProtocol {
   // The reader keeps its process alive with a foreground service even when the
   // tunnel is off. The task card always stays in Recent Apps.
   const val PREF_KEEP_ALIVE = "keep_alive"
+  // Only the switch in Settings writes this marker. Builds before 1.0.46 also
+  // wrote keep_alive=false from the notification stop action, which must not
+  // disable the default-on keep-alive forever.
+  const val PREF_KEEP_ALIVE_EXPLICIT = "keep_alive_explicit"
 
   const val MSG_START = 1
   const val MSG_STOP = 2

@@ -187,7 +187,9 @@ class MainActivity : TauriActivity() {
    * the app or swiping it away. The switch in Settings can turn it off.
    */
   private fun maybeStartKeepAlive() {
-    if (!NodeService.keepAliveEnabled(this)) return
+    // start() is a no-op when both keep-alive and the mirror are off. Calling
+    // it on every resume also re-posts the notification if Android 14 let the
+    // user dismiss it while the service kept running.
     NodeService.start(this)
   }
 
@@ -413,6 +415,7 @@ class MainActivity : TauriActivity() {
           put("keepAlive", NodeService.keepAliveEnabled(this@MainActivity))
           put("serviceActive", NodeService.isActive())
           put("batteryOptimized", !isIgnoringBatteryOptimizations())
+          put("notificationsBlocked", NodeService.notificationBlocked(this@MainActivity))
         }.toString()
 
         @JavascriptInterface
@@ -422,6 +425,28 @@ class MainActivity : TauriActivity() {
             NodeService.setKeepAlive(this@MainActivity, enabled)
           }
           return JSONObject().put("ok", true).toString()
+        }
+
+        @JavascriptInterface
+        fun openNotificationSettings() {
+          runOnUiThread {
+            try {
+              startActivity(
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                  .putExtra(Settings.EXTRA_APP_PACKAGE, packageName),
+              )
+            } catch (_: Throwable) {
+              try {
+                startActivity(
+                  Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:$packageName"),
+                  ),
+                )
+              } catch (_: Throwable) {
+              }
+            }
+          }
         }
 
         // Battery optimisation is the remaining lever on OEM launchers that

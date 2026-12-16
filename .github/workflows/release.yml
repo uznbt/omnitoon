@@ -680,7 +680,10 @@ jobs:
           - Aplikasi memakai foreground service dengan notifikasi permanen,
             jadi tetap hidup setelah keluar atau di-swipe dari Recent Apps.
             Nyala otomatis secara default dan bisa dimatikan di
-            Pengaturan > Latar belakang.
+            Pengaturan > Latar belakang. Tombol "Matikan sementara" di
+            notifikasi kini hanya menghentikan sesi itu; notifikasi kembali
+            saat aplikasi dibuka lagi. Pengaturan juga menandai bila
+            notifikasi diblokir agar bisa diizinkan.
           - Kartu Recent Apps selalu tampil dan tidak bisa disembunyikan.
           - /api/apk hanya melayani loopback; request lewat domain publik
             mendapat 404 dan UI unduhan disembunyikan.

@@ -231,7 +231,9 @@ publik.
   Android memakai foreground service dengan notifikasi permanen agar tetap
   hidup setelah keluar atau di-swipe dari Recent Apps. Mode ini menyala
   otomatis sejak awal dan bisa dimatikan di **Pengaturan → Latar belakang**
-  (muncul setelah vault dibuka). Kartu Recent Apps selalu tampil.
+  (muncul setelah vault dibuka). Tombol "Matikan sementara" di notifikasi
+  hanya menghentikan sesi itu; notifikasi kembali saat aplikasi dibuka lagi.
+  Kartu Recent Apps selalu tampil.
   Aplikasi desktop mematikan tunnel saat ditutup, jadi nyalakan lagi setelah
   dibuka.
 - Ingress Cloudflare harus diarahkan ke `http://127.0.0.1:8080`.

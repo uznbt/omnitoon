@@ -22,6 +22,7 @@ const EMPTY_STATUS = {
   keepAlive: false,
   serviceActive: false,
   batteryOptimized: true,
+  notificationsBlocked: false,
 };
 
 export function backgroundStatus() {
@@ -34,6 +35,7 @@ export function backgroundStatus() {
       keepAlive: Boolean(data.keepAlive),
       serviceActive: Boolean(data.serviceActive),
       batteryOptimized: Boolean(data.batteryOptimized),
+      notificationsBlocked: Boolean(data.notificationsBlocked),
     };
   } catch {
     return { ...EMPTY_STATUS, supported: true };
@@ -58,6 +60,14 @@ export function openBatterySettings() {
     window.OmnitoonNative?.openBatterySettings?.();
   } catch {
     /* The settings button still works as a no-op on older builds. */
+  }
+}
+
+export function openNotificationSettings() {
+  try {
+    window.OmnitoonNative?.openNotificationSettings?.();
+  } catch {
+    /* Older shells ignore the call. */
   }
 }
 

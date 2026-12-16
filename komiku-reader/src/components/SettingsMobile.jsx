@@ -31,6 +31,7 @@ import {
   backgroundStatus as readBackgroundStatus,
   setKeepAliveEnabled,
   openBatterySettings,
+  openNotificationSettings,
   batteryHint,
 } from '../lib/background';
 
@@ -184,6 +185,7 @@ export default function SettingsMobile() {
     keepAlive: false,
     serviceActive: false,
     batteryOptimized: true,
+    notificationsBlocked: false,
   });
   const [backgroundNote, setBackgroundNote] = useState('');
   const [updateInfo, setUpdateInfo] = useState(null);
@@ -392,6 +394,7 @@ export default function SettingsMobile() {
           && current.keepAlive === next.keepAlive
           && current.serviceActive === next.serviceActive
           && current.batteryOptimized === next.batteryOptimized
+          && current.notificationsBlocked === next.notificationsBlocked
           ? current
           : next
       ));
@@ -1187,6 +1190,26 @@ export default function SettingsMobile() {
                 label="Tetap berjalan di latar belakang"
               />
             </div>
+            {background.notificationsBlocked && (
+              <div className="settings-row" onClick={openNotificationSettings}>
+                <div>
+                  <p className="font-semibold text-amber-400">Notifikasi diblokir</p>
+                  <p className="mt-0.5 text-[11px] text-slate-500">
+                    Izinkan notifikasi Omnitoon agar notifikasi layanan latar belakang tampil di panel atas.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="settings-links-btn"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    openNotificationSettings();
+                  }}
+                >
+                  Buka
+                </button>
+              </div>
+            )}
             {(background.keepAlive || nodeStatus.running) && (
               <div className="settings-row" onClick={openBattery}>
                 <div>
@@ -1214,9 +1237,11 @@ export default function SettingsMobile() {
             <p className="settings-links-hint mt-2 text-amber-400" role="status">{backgroundNote}</p>
           )}
           <p className="settings-links-hint mt-2">
-            Notifikasi permanen hilang saat mode ini dan tunnel dimatikan, atau
-            lewat tombol Hentikan di notifikasi. Wake lock hanya dipakai saat
-            tunnel aktif, jadi mode ini tidak menguras baterai saat idle.
+            Notifikasi permanen hanya hilang bila mode ini dimatikan di
+            Pengaturan. Tombol "Matikan sementara" di notifikasi hanya
+            menghentikan sesi itu dan notifikasi kembali saat aplikasi dibuka
+            lagi. Wake lock hanya dipakai saat tunnel aktif, jadi mode ini tidak
+            menguras baterai saat idle.
           </p>
           {(background.keepAlive || nodeStatus.running) && batteryHint() && (
             <p className="settings-links-hint mt-2">{batteryHint()}</p>

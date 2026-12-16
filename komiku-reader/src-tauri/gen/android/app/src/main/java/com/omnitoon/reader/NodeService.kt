@@ -118,11 +118,12 @@ class NodeService : Service() {
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     when (intent?.action) {
       ACTION_STOP -> {
-        // The notification action is an explicit stop. Do not let the saved
-        // "enabled" flags revive the process the next time the app opens.
+        // Stop this session only. Keep-alive is on by default, so writing
+        // keep_alive=false here left users without the notification on every
+        // later launch with no way to turn it back on while the vault stayed
+        // locked. A permanent opt-out is only the switch in Settings.
         getSharedPreferences(NodeProtocol.PREFS, Context.MODE_PRIVATE)
           .edit()
-          .putBoolean(NodeProtocol.PREF_KEEP_ALIVE, false)
           .putBoolean(NodeProtocol.PREF_NODE_ENABLED, false)
           .apply()
         stopSelf()
@@ -438,7 +439,7 @@ class NodeService : Service() {
       .setCategory(Notification.CATEGORY_SERVICE)
       .setPriority(NotificationCompat.PRIORITY_LOW)
       .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-      .addAction(0, "Hentikan", stop)
+      .addAction(0, "Matikan sementara", stop)
       .build()
   }
 
@@ -499,12 +500,27 @@ class NodeService : Service() {
 
     /**
      * The reader survives the task being swiped even when the mirror has
-     * never been configured, so keep-alive is on by default. An explicit
-     * value from Settings (or the notification stop action) turns it off.
+     * never been configured, so keep-alive is on by default. Only the switch
+     * in Settings can opt out. Older builds stored false from the notification
+     * stop action without this marker; ignore that stale value.
      */
     fun keepAliveEnabled(context: Context): Boolean {
       val prefs = context.getSharedPreferences(NodeProtocol.PREFS, Context.MODE_PRIVATE)
+      if (!prefs.getBoolean(NodeProtocol.PREF_KEEP_ALIVE_EXPLICIT, false)) return true
       return prefs.getBoolean(NodeProtocol.PREF_KEEP_ALIVE, true)
+    }
+
+    /** True when Android hides the service notification by permission or channel. */
+    fun notificationBlocked(context: Context): Boolean {
+      val manager = context.getSystemService(NotificationManager::class.java) ?: return false
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && !manager.areNotificationsEnabled()) {
+        return true
+      }
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        val channel = manager.getNotificationChannel(CHANNEL_ID)
+        if (channel != null && channel.importance == NotificationManager.IMPORTANCE_NONE) return true
+      }
+      return false
     }
 
     fun start(context: Context) {
@@ -520,7 +536,10 @@ class NodeService : Service() {
 
     fun setKeepAlive(context: Context, enabled: Boolean) {
       val prefs = context.getSharedPreferences(NodeProtocol.PREFS, Context.MODE_PRIVATE)
-      prefs.edit().putBoolean(NodeProtocol.PREF_KEEP_ALIVE, enabled).apply()
+      prefs.edit()
+        .putBoolean(NodeProtocol.PREF_KEEP_ALIVE, enabled)
+        .putBoolean(NodeProtocol.PREF_KEEP_ALIVE_EXPLICIT, true)
+        .apply()
       if (enabled) {
         start(context)
         return
