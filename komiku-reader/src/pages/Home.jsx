@@ -1676,7 +1676,7 @@ export default function Home() {
 
                   {genreModalOpen && dropdownGenres.length > 0 && createPortal(
                     <div
-                      className="fixed inset-x-0 top-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-[1000] flex items-end justify-center bg-black/60 p-0 pb-2 sm:inset-0 sm:items-center sm:p-6"
+                      className="native-sheet-overlay fixed inset-x-0 top-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-[1000] flex items-end justify-center bg-black/60 p-0 pb-2 sm:inset-0 sm:items-center sm:p-6"
                       onClick={closeGenreModal}
                     >
                       <div

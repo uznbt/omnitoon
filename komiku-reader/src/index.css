@@ -1651,6 +1651,9 @@ html.light .footer-wordmark .footer-light { display: none; }
   z-index: 40;
   padding: 0 1rem;
 }
+@media (max-width: 767px) {
+  html.native-shell .settings-apply { bottom: 4.5rem; }
+}
 @media (min-width: 768px) {
   .settings-apply { bottom: 1.5rem; }
 }
@@ -2044,6 +2047,8 @@ h1, h2, h3, h4, .manga-title, .font-display, .hero-title, .brand-name, .feed-tit
   padding-bottom: env(safe-area-inset-bottom);
   transition: transform 0.2s ease-out, translate 0.2s ease-out;
 }
+html.native-shell .mobile-reader-sheet { padding-bottom: 0; }
+html.reader-immersive .mobile-reader-sheet { padding-bottom: env(safe-area-inset-bottom); }
 .mobile-reader-sheet-head {
   position: sticky;
   top: 0;
@@ -3315,6 +3320,13 @@ html.light .nav-pop { box-shadow: 0 18px 40px rgba(23, 19, 15, 0.12); }
   padding: 0.3rem 0.35rem max(0.35rem, env(safe-area-inset-bottom));
 }
 
+/* The Android shell already insets the WebView above the system navigation
+   bar. Re-applying the safe area here leaves a wide empty band under the
+   labels, especially with three-button navigation. */
+html.native-shell .mobile-nav {
+  padding-bottom: 0.35rem;
+}
+
 /* Custom display rules load after Tailwind utilities, so hide explicitly. */
 @media (min-width: 768px) {
   .mobile-nav { display: none; }
@@ -4122,6 +4134,20 @@ html.reader-zoomed .reader-stage {
   .reader-end-actions .btn-primary,
   .reader-end-actions .btn-secondary { width: 100%; }
   .reader-gate { padding: 1.15rem 1rem max(1.2rem, env(safe-area-inset-bottom)); }
+  html.native-shell .reader-gate { padding-bottom: 1.2rem; }
+  html.reader-immersive .reader-gate { padding-bottom: max(1.2rem, env(safe-area-inset-bottom)); }
+}
+
+@media (max-width: 767px) {
+  html.native-shell .app.desktop-shell {
+    padding-bottom: 4.5rem;
+  }
+}
+
+@media (max-width: 639px) {
+  html.native-shell .native-sheet-overlay {
+    bottom: 4.5rem;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -5024,6 +5050,11 @@ html.rail-collapsed .rail-link:focus-visible::after {
   line-height: 1.5;
   animation: ui-fade-in-up 0.18s ease-out both;
 }
+
+html.native-shell .reader-toast,
+html.native-shell .tunnel-note { bottom: 1.25rem; }
+html.reader-immersive .reader-toast,
+html.reader-immersive .tunnel-note { bottom: calc(1.25rem + env(safe-area-inset-bottom)); }
 
 .reader-toast svg {
   flex: 0 0 auto;

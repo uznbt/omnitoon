@@ -1055,6 +1055,10 @@ html.light .account-alert.is-success {
     padding: 0 1.1rem calc(0.55rem + env(safe-area-inset-bottom));
   }
 
+  html.native-shell .auth-panel-inner {
+    padding-bottom: 0.55rem;
+  }
+
   .auth-content {
     display: flex;
     flex: 1 1 auto;
@@ -1443,6 +1447,10 @@ html.light .account-alert.is-success {
 @media (max-width: 480px) {
   .auth-panel-inner {
     padding: 0 1rem calc(0.5rem + env(safe-area-inset-bottom));
+  }
+
+  html.native-shell .auth-panel-inner {
+    padding-bottom: 0.5rem;
   }
 
   .auth-mobile-bar {
