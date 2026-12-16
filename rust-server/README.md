@@ -74,7 +74,9 @@ lewat endpoint proxy dan tidak disimpan ke disk.
 Environment yang didukung:
 
 - `PORT`, `OMNITOON_PORT`, atau `MANGATERMUX_PORT` — default `8080`
-- `OMNITOON_HOST` atau `MANGATERMUX_HOST` — default `0.0.0.0`
+- `OMNITOON_HOST` atau `MANGATERMUX_HOST` — default `127.0.0.1` (hanya perangkat
+  ini). Set `0.0.0.0` secara eksplisit hanya bila ingin membuka server ke LAN.
+  Tunnel Cloudflare/ngrok tetap bekerja lewat loopback.
 
 Untuk desktop, shell memakai `127.0.0.1` dan port tetap `47821` supaya origin
 WebView (localStorage bookmark, riwayat, tema) bertahan antar peluncuran. Port

@@ -10,7 +10,7 @@ async fn main() {
 
     let host = std::env::var("MANGATERMUX_HOST")
         .or_else(|_| std::env::var("OMNITOON_HOST"))
-        .unwrap_or_else(|_| "0.0.0.0".to_string());
+        .unwrap_or_else(|_| "127.0.0.1".to_string());
     let port = std::env::var("PORT")
         .or_else(|_| std::env::var("OMNITOON_PORT"))
         .or_else(|_| std::env::var("MANGATERMUX_PORT"))

@@ -263,7 +263,9 @@ publik.
 </p>
 
 Server lokal berjalan di `http://127.0.0.1:47821`. Aplikasi desktop juga
-membuka `127.0.0.1:8080` untuk cloudflared.
+membuka `127.0.0.1:8080` untuk cloudflared. Binary mandiri `omnitoon-server`
+dan server pengembangan Vite juga bind ke loopback secara default; buka ke LAN
+hanya secara sadar dengan `OMNITOON_HOST=0.0.0.0` atau `npm run dev -- --host 0.0.0.0`.
 
 ## Source code
 

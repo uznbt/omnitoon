@@ -59,6 +59,10 @@ if [ -f ".env" ]; then
     done < .env
 fi
 
+# The standalone server binds loopback by default. Only expose it to the LAN
+# when the user opts in explicitly; tunnels connect through localhost anyway.
+WEB_HOST="${OMNITOON_HOST:-${MANGATERMUX_HOST:-127.0.0.1}}"
+
 log_installed_pkg() {
     PKG_NAME=$1
     PM_USED=$2
@@ -809,7 +813,7 @@ if [ "$pilihan" == "2" ]; then
             if [ -z "$PUBLIC_URL" ]; then
                 if grep -qi "session" logs/ngrok.log || grep -qi "limit" logs/ngrok.log || grep -qi "active" logs/ngrok.log; then
                     echo -e "${YELLOW}[!] Konflik Ngrok Terdeteksi: Akun Ngrok Anda sedang aktif di perangkat lain (Laptop/PC).${RESET}"
-                    echo -e "${YELLOW}[*] Menjalankan tanpa Ngrok (Akses Lokal WiFi tetap aktif).${RESET}"
+                    echo -e "${YELLOW}[*] Menjalankan tanpa Ngrok (akses lokal tetap aktif).${RESET}"
                     TUNNEL_TYPE="none"
                 else
                     echo -e "${RED}[!] Gagal mendapatkan URL dari Ngrok. Log error:${RESET}"
@@ -826,7 +830,11 @@ if [ "$pilihan" == "2" ]; then
     if [ "$SERVICES_TYPE" == "web" ] || [ "$SERVICES_TYPE" == "both" ]; then
         echo -e "${BOLD}   AKSES WEB MANGA & API SEKARANG GABUNG DI SINI:${RESET}"
         echo -e "   Lokal Komputer : http://localhost:8080"
-        echo -e "   Lokal Jaringan : http://$LOCAL_IP:8080"
+        if [ "$WEB_HOST" == "0.0.0.0" ] || [ "$WEB_HOST" == "::" ]; then
+            echo -e "   Lokal Jaringan : http://$LOCAL_IP:8080"
+        else
+            echo -e "   Hanya perangkat ini (bind 127.0.0.1; set OMNITOON_HOST=0.0.0.0 untuk LAN)"
+        fi
         if [ -n "$PUBLIC_URL" ]; then
             echo -e "   ONLINE TUNNEL : ${GREEN}${BOLD}$PUBLIC_URL${RESET}"
         fi
@@ -856,7 +864,7 @@ else
             if [ -z "$PUBLIC_URL" ]; then
                 if grep -qi "session" logs/ngrok.log || grep -qi "limit" logs/ngrok.log || grep -qi "active" logs/ngrok.log; then
                     echo -e "${YELLOW}[!] Konflik Ngrok Terdeteksi: Akun Ngrok Anda sedang aktif di perangkat lain (Laptop/PC).${RESET}"
-                    echo -e "${YELLOW}[*] Menjalankan tanpa Ngrok (Akses Lokal WiFi tetap aktif).${RESET}"
+                    echo -e "${YELLOW}[*] Menjalankan tanpa Ngrok (akses lokal tetap aktif).${RESET}"
                     TUNNEL_TYPE="none"
                 else
                     echo -e "${RED}[!] Gagal mendapatkan URL dari Ngrok. Log error:${RESET}"
@@ -870,7 +878,11 @@ else
         echo -e "${CYAN}-------------------------------------------------------${RESET}"
         echo -e "${BOLD}   AKSES WEB MANGA & API SEKARANG GABUNG DI SINI:${RESET}"
         echo -e "   Lokal Komputer : http://localhost:8080"
-        echo -e "   Lokal Jaringan : http://$LOCAL_IP:8080"
+        if [ "$WEB_HOST" == "0.0.0.0" ] || [ "$WEB_HOST" == "::" ]; then
+            echo -e "   Lokal Jaringan : http://$LOCAL_IP:8080"
+        else
+            echo -e "   Hanya perangkat ini (bind 127.0.0.1; set OMNITOON_HOST=0.0.0.0 untuk LAN)"
+        fi
         if [ -n "$PUBLIC_URL" ]; then
             echo -e "   ONLINE TUNNEL : ${GREEN}${BOLD}$PUBLIC_URL${RESET}"
         fi

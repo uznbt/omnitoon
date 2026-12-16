@@ -187,6 +187,10 @@ if exist ".env" (
     type nul > .env
 )
 
+set "WEB_HOST=127.0.0.1"
+if defined MANGATERMUX_HOST set "WEB_HOST=!MANGATERMUX_HOST!"
+if defined OMNITOON_HOST set "WEB_HOST=!OMNITOON_HOST!"
+
 :: =====================================================
 :: 3. PARSE ARGUMEN PRELOADER
 :: =====================================================
@@ -538,7 +542,11 @@ echo.
 echo -------------------------------------------------------
 echo    AKSES WEB MANGA ^& API SEKARANG GABUNG DI SINI:
 echo    Lokal Komputer : http://localhost:8080
-echo    Lokal Jaringan : http://!LOCAL_IP!:8080
+if "!WEB_HOST!"=="0.0.0.0" (
+    echo    Lokal Jaringan : http://!LOCAL_IP!:8080
+) else (
+    echo    Hanya perangkat ini ^(bind 127.0.0.1; set OMNITOON_HOST=0.0.0.0 untuk LAN^)
+)
 if defined PUBLIC_URL (
     echo    ONLINE TUNNEL  : !PUBLIC_URL!
 )
