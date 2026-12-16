@@ -27,6 +27,13 @@ import {
   installTunnelSupport,
   tunnelNodeUpdate,
 } from '../lib/tunnel';
+import {
+  backgroundStatus as readBackgroundStatus,
+  setKeepAliveEnabled,
+  setHideRecentsEnabled,
+  openBatterySettings,
+  batteryHint,
+} from '../lib/background';
 
 const UPDATE_BUSY_STATES = new Set(['preparing', 'downloading', 'paused', 'verifying']);
 
@@ -173,6 +180,14 @@ export default function SettingsMobile() {
   const [nodeInstalling, setNodeInstalling] = useState(false);
   const [nodeUpdate, setNodeUpdate] = useState(null);
   const [nodeUpdateChecked, setNodeUpdateChecked] = useState(false);
+  const [background, setBackground] = useState({
+    supported: false,
+    keepAlive: false,
+    serviceActive: false,
+    hideRecents: false,
+    batteryOptimized: true,
+  });
+  const [backgroundNote, setBackgroundNote] = useState('');
   const [updateInfo, setUpdateInfo] = useState(null);
   const [updateChecking, setUpdateChecking] = useState(false);
   const [updateStatus, setUpdateStatus] = useState({ state: 'idle', progress: 0, message: '' });
@@ -369,6 +384,30 @@ export default function SettingsMobile() {
   }, []);
 
   useEffect(() => {
+    if (!isNativeShell()) return undefined;
+    let cancelled = false;
+    const readBackground = () => {
+      const next = readBackgroundStatus();
+      if (cancelled) return;
+      setBackground((current) => (
+        current.supported === next.supported
+          && current.keepAlive === next.keepAlive
+          && current.serviceActive === next.serviceActive
+          && current.hideRecents === next.hideRecents
+          && current.batteryOptimized === next.batteryOptimized
+          ? current
+          : next
+      ));
+    };
+    readBackground();
+    const timer = setInterval(readBackground, 5000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, []);
+
+  useEffect(() => {
     if (nodeStatus.platform !== 'android' || !nodeStatus.installed) {
       setNodeUpdate(null);
       setNodeUpdateChecked(false);
@@ -506,6 +545,37 @@ export default function SettingsMobile() {
       return;
     }
     setNodeStatus((current) => ({ ...current, running: next }));
+  };
+
+  const toggleKeepAlive = async () => {
+    const next = !background.keepAlive;
+    setBackgroundNote('');
+    const result = await setKeepAliveEnabled(next);
+    if (!result.ok) {
+      setBackgroundNote(`Gagal mengubah mode latar belakang: ${result.error}`);
+      return;
+    }
+    setBackground((current) => ({
+      ...current,
+      keepAlive: next,
+      serviceActive: next || current.serviceActive,
+    }));
+  };
+
+  const toggleHideRecents = async () => {
+    const next = !background.hideRecents;
+    setBackgroundNote('');
+    const result = await setHideRecentsEnabled(next);
+    if (!result.ok) {
+      setBackgroundNote(`Gagal mengubah tampilan Recent Apps: ${result.error}`);
+      return;
+    }
+    setBackground((current) => ({ ...current, hideRecents: next }));
+  };
+
+  const openBattery = () => {
+    openBatterySettings();
+    setBackgroundNote('Ikuti dialog sistem, lalu kembali ke Omnitoon.');
   };
 
   const installNode = async () => {
@@ -1102,10 +1172,84 @@ export default function SettingsMobile() {
             ini agar mirror menyala otomatis. Mirror memakai kuota internet.
           </p>
           <p className="settings-links-hint mt-2">
-            Saat mirror aktif, Omnitoon disembunyikan dari daftar aplikasi
-            terbaru supaya tunnel tidak ikut mati ketika daftar itu dibersihkan.
-            Buka lagi lewat ikon atau notifikasi mirror.
+            Saat mirror aktif, Omnitoon tetap berjalan di latar belakang dan
+            kartunya tetap muncul di Recent Apps. Kalau HP kamu mematikan
+            aplikasi saat kartu di-swipe, aktifkan Sembunyikan dari Recent Apps
+            di bagian Latar belakang.
           </p>
+        </section>
+      )}
+
+      {nodeStatus.platform === 'android' && nodeStatus.unlocked && background.supported && (
+        <section className="settings-group" aria-labelledby="settings-latar-belakang">
+          <h2 id="settings-latar-belakang" className="settings-label">Latar belakang</h2>
+          <div className="settings-list">
+            <div className="settings-row" onClick={toggleKeepAlive}>
+              <div>
+                <p className="font-semibold">Tetap berjalan seperti Termux</p>
+                <p className="mt-0.5 text-[11px] text-slate-500">
+                  {background.keepAlive
+                    ? 'Aktif — notifikasi permanen menjaga aplikasi tetap hidup setelah keluar atau di-swipe dari Recent Apps.'
+                    : nodeStatus.running
+                      ? 'Mati — mode ini off, tetapi tunnel masih menjaga proses tetap hidup.'
+                      : 'Mati — Android boleh mematikan aplikasi setelah kamu keluar.'}
+                </p>
+              </div>
+              <Switch
+                checked={background.keepAlive}
+                onChange={toggleKeepAlive}
+                label="Tetap berjalan di latar belakang"
+              />
+            </div>
+            {(background.keepAlive || nodeStatus.running) && (
+              <div className="settings-row" onClick={openBattery}>
+                <div>
+                  <p className="font-semibold">Izinkan di latar belakang</p>
+                  <p className="mt-0.5 text-[11px] text-slate-500">
+                    {background.batteryOptimized
+                      ? 'Optimasi baterai masih aktif. Izinkan Omnitoon agar tidak dimatikan saat layar mati.'
+                      : 'Aktif — Omnitoon dikecualikan dari optimasi baterai.'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="settings-links-btn"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    openBattery();
+                  }}
+                >
+                  {background.batteryOptimized ? 'Izinkan' : 'Buka'}
+                </button>
+              </div>
+            )}
+            <div className="settings-row" onClick={toggleHideRecents}>
+              <div>
+                <p className="font-semibold">Sembunyikan dari Recent Apps</p>
+                <p className="mt-0.5 text-[11px] text-slate-500">
+                  {background.hideRecents
+                    ? 'Aktif — kartu Omnitoon tidak tampil di daftar aplikasi terbaru.'
+                    : 'Mati — kartu tetap tampil seperti aplikasi biasa.'}
+                </p>
+              </div>
+              <Switch
+                checked={background.hideRecents}
+                onChange={toggleHideRecents}
+                label="Sembunyikan dari Recent Apps"
+              />
+            </div>
+          </div>
+          {backgroundNote && (
+            <p className="settings-links-hint mt-2 text-amber-400" role="status">{backgroundNote}</p>
+          )}
+          <p className="settings-links-hint mt-2">
+            Notifikasi permanen hilang saat mode ini dan tunnel dimatikan, atau
+            lewat tombol Hentikan di notifikasi. Wake lock hanya dipakai saat
+            tunnel aktif, jadi mode ini tidak menguras baterai saat idle.
+          </p>
+          {(background.keepAlive || nodeStatus.running) && batteryHint() && (
+            <p className="settings-links-hint mt-2">{batteryHint()}</p>
+          )}
         </section>
       )}
 

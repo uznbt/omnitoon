@@ -17,6 +17,11 @@ internal object NodeProtocol {
   const val PREFS = "omnitoon_tunnel"
   const val PREF_NODE_ENABLED = "node_enabled"
   const val PREF_PENDING_START = "pending_start"
+  // The reader keeps its process alive with a foreground service even when the
+  // tunnel is off. `hide_recents` preserves the old opt-in workaround for
+  // launchers that force-stop any app the user swipes away.
+  const val PREF_KEEP_ALIVE = "keep_alive"
+  const val PREF_HIDE_RECENTS = "hide_recents"
 
   const val MSG_START = 1
   const val MSG_STOP = 2

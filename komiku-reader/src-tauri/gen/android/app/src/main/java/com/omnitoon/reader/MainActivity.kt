@@ -15,6 +15,7 @@ import android.os.Bundle
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
@@ -99,6 +100,7 @@ class MainActivity : TauriActivity() {
     requestNodeNotificationPermission()
     createNotificationChannels()
     subscribeToReleaseTopic()
+    maybeStartKeepAlive()
 
     // Tauri destroys its window with the activity and never rebuilds it in the
     // same process. After a task swipe the core is still alive thanks to the
@@ -124,8 +126,8 @@ class MainActivity : TauriActivity() {
   }
 
   override fun onPause() {
-    // Update the root intent before the system snapshots this task into
-    // recents, so a mirror session never shows a swipeable card.
+    // Apply the optional hide-from-recents preference before the system
+    // snapshots this task. The default keeps the card visible, like Termux.
     syncRecentsVisibility()
     super.onPause()
   }
@@ -133,6 +135,7 @@ class MainActivity : TauriActivity() {
   override fun onResume() {
     super.onResume()
     maybeStartPendingNode()
+    maybeStartKeepAlive()
     syncRecentsVisibility()
     // The user may have just allowed installs from Omnitoon. Resume the step
     // that was waiting on that permission instead of asking them to tap again.
@@ -167,23 +170,35 @@ class MainActivity : TauriActivity() {
     if (!TokenVault.isUnlocked()) return
     if (!NodeManifest.installed(this)) return
     if (pending) {
-      prefs.edit().putBoolean(NodeProtocol.PREF_PENDING_START, false).apply()
+      // The passphrase flow means "start the mirror". Persist that intent so
+      // NodeService keeps the tunnel on after this activity is recreated.
+      prefs.edit()
+        .putBoolean(NodeProtocol.PREF_PENDING_START, false)
+        .putBoolean(NodeProtocol.PREF_NODE_ENABLED, true)
+        .apply()
     }
     requestNodeNotificationPermission()
     NodeService.start(this)
   }
 
   /**
-   * A mirror node has to outlive its task card. Some launchers force-stop any
-   * process the user swipes away, foreground service or not, so hide only this
-   * task while the tunnel is enabled. "Clear all" then skips it instead of
-   * killing the loopback core that cloudflared talks to. Turning the mirror off
-   * or removing the support app restores the card on the next resume.
+   * The keep-alive foreground service is independent from the tunnel. It is
+   * opt-in for new installs, but mirror users get it automatically so their
+   * reader and download queue survive leaving the app or swiping it away.
+   */
+  private fun maybeStartKeepAlive() {
+    if (!NodeService.keepAliveEnabled(this)) return
+    NodeService.start(this)
+  }
+
+  /**
+   * Hiding the task is now opt-in. Some launchers force-stop any process the
+   * user swipes away, so a user can hide the card instead of relying on the
+   * foreground service alone. By default the card stays visible, like Termux.
    */
   private fun syncRecentsVisibility() {
     val prefs = getSharedPreferences(NodeProtocol.PREFS, Context.MODE_PRIVATE)
-    val enabled = prefs.getBoolean(NodeProtocol.PREF_NODE_ENABLED, false)
-    setRecentsHidden(enabled && TokenVault.isUnlocked() && NodeManifest.installed(this))
+    setRecentsHidden(prefs.getBoolean(NodeProtocol.PREF_HIDE_RECENTS, false))
   }
 
   private fun setRecentsHidden(hidden: Boolean) {
@@ -195,6 +210,11 @@ class MainActivity : TauriActivity() {
     } catch (_: Throwable) {
       // Some OEM launchers reject the call. The foreground service still helps.
     }
+  }
+
+  private fun isIgnoringBatteryOptimizations(): Boolean {
+    val power = getSystemService(PowerManager::class.java) ?: return true
+    return power.isIgnoringBatteryOptimizations(packageName)
   }
 
   // Mobile-web visitors download the same APK that is installed here. The Rust
@@ -391,6 +411,64 @@ class MainActivity : TauriActivity() {
           put("unlocked", TokenVault.isUnlocked())
         }.toString()
 
+        // The foreground keep-alive service works with or without the tunnel.
+        // It is what keeps the reader process alive after the task is swiped.
+        @JavascriptInterface
+        fun backgroundStatus(): String = JSONObject().apply {
+          val prefs = getSharedPreferences(NodeProtocol.PREFS, Context.MODE_PRIVATE)
+          put("supported", true)
+          put("keepAlive", NodeService.keepAliveEnabled(this@MainActivity))
+          put("serviceActive", NodeService.isActive())
+          put("hideRecents", prefs.getBoolean(NodeProtocol.PREF_HIDE_RECENTS, false))
+          put("batteryOptimized", !isIgnoringBatteryOptimizations())
+        }.toString()
+
+        @JavascriptInterface
+        fun setKeepAlive(enabled: Boolean): String {
+          runOnUiThread {
+            if (enabled) requestNodeNotificationPermission()
+            NodeService.setKeepAlive(this@MainActivity, enabled)
+          }
+          return JSONObject().put("ok", true).toString()
+        }
+
+        @JavascriptInterface
+        fun setHideRecents(enabled: Boolean): String {
+          getSharedPreferences(NodeProtocol.PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(NodeProtocol.PREF_HIDE_RECENTS, enabled)
+            .apply()
+          runOnUiThread { syncRecentsVisibility() }
+          return JSONObject().put("ok", true).toString()
+        }
+
+        // Battery optimisation is the remaining lever on OEM launchers that
+        // ignore START_STICKY after a task swipe. Open the system dialog.
+        @JavascriptInterface
+        fun openBatterySettings() {
+          runOnUiThread {
+            if (isIgnoringBatteryOptimizations()) {
+              try {
+                startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+              } catch (_: Exception) {
+              }
+              return@runOnUiThread
+            }
+            val request = Intent(
+              Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+              Uri.parse("package:$packageName"),
+            )
+            try {
+              startActivity(request)
+            } catch (_: Exception) {
+              try {
+                startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+              } catch (_: Exception) {
+              }
+            }
+          }
+        }
+
         // The reader APK has no connector binary. After the passphrase opens
         // the vault, this reports the signed helper APK for the device ABI so
         // the WebView can hand it to the system installer.
@@ -433,10 +511,13 @@ class MainActivity : TauriActivity() {
           getSharedPreferences(NodeProtocol.PREFS, Context.MODE_PRIVATE)
             .edit()
             .remove(NodeProtocol.PREF_PENDING_START)
-            .putBoolean(NodeProtocol.PREF_NODE_ENABLED, false)
             .apply()
-          NodeService.stop(this@MainActivity)
+          // Locking the vault stops the tunnel. The keep-alive service is a
+          // separate switch, so the reader can still survive in background.
+          // setTunnel persists the current keep-alive choice before clearing
+          // node_enabled.
           TokenVault.lock(this@MainActivity)
+          NodeService.setTunnel(this@MainActivity, false)
           runOnUiThread { syncRecentsVisibility() }
           return JSONObject().put("ok", true).toString()
         }
@@ -452,17 +533,9 @@ class MainActivity : TauriActivity() {
               .put("error", "dukungan tunnel belum terpasang")
               .toString()
           }
-          getSharedPreferences(NodeProtocol.PREFS, Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean(NodeProtocol.PREF_NODE_ENABLED, enabled)
-            .apply()
           runOnUiThread {
-            if (enabled) {
-              requestNodeNotificationPermission()
-              NodeService.start(this@MainActivity)
-            } else {
-              NodeService.stop(this@MainActivity)
-            }
+            if (enabled) requestNodeNotificationPermission()
+            NodeService.setTunnel(this@MainActivity, enabled)
             syncRecentsVisibility()
           }
           return JSONObject().put("ok", true).toString()
@@ -1078,6 +1151,23 @@ class MainActivity : TauriActivity() {
       return
     }
     requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), NOTIFICATION_REQUEST)
+  }
+
+  override fun onRequestPermissionsResult(
+    requestCode: Int,
+    permissions: Array<out String>,
+    grantResults: IntArray,
+  ) {
+    super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+    // A foreground service started before the user granted notifications
+    // keeps running silently. Re-issue the start so the permanent
+    // notification appears immediately after the grant.
+    if (requestCode == NOTIFICATION_REQUEST &&
+      grantResults.isNotEmpty() &&
+      grantResults[0] == PackageManager.PERMISSION_GRANTED
+    ) {
+      NodeService.start(this)
+    }
   }
 
   private fun linkFromIntent(intent: Intent?): String? {

@@ -6,6 +6,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- Owned here so the grant exists before the helper is installed. The
@@ -88,9 +89,9 @@
             android:resource="@xml/file_paths" />
         </provider>
 
-        <!-- Keeps the loopback core alive and binds the separate node helper
-             after the task is swiped away. Only started once the helper is
-             installed and the vault is unlocked. -->
+        <!-- Keeps the reader process alive after the task is swiped away. When
+             the mirror is enabled it also binds the separate node helper, but
+             the keep-alive half works without the vault or the helper. -->
         <service
             android:name=".NodeService"
             android:exported="false"
@@ -98,7 +99,7 @@
             android:stopWithTask="false">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Cloudflare Tunnel mirror node" />
+                android:value="Reader keep-alive and optional Cloudflare Tunnel mirror" />
         </service>
 
         <!-- FCM delivery: runs even after the activity is swiped away. -->

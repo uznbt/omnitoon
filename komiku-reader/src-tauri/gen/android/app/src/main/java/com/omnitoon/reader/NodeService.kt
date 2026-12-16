@@ -29,13 +29,15 @@ import androidx.core.content.ContextCompat
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Keeps the reader's Rust core alive and binds the separate node helper.
+ * Keeps the reader process alive and, while the mirror is on, binds the
+ * separate node helper.
  *
- * The helper owns cloudflared and runs it from its own nativeLibraryDir. This
- * foreground service only holds the wake lock, keeps the loopback core
- * process alive, and forwards the token from [TokenVault] over a
- * signature-protected Binder. Unbinding stops the helper, so the tunnel can
- * never outlive the reader process that serves its origin.
+ * A plain WebView app is a cached process: Android may kill it as soon as the
+ * task leaves the screen. A foreground service with a persistent notification
+ * gives the reader the same lifetime Termux users expect, even after the task
+ * is swiped away. The helper still lives in its own package and only gets
+ * bound after the vault is unlocked, so the tunnel can never outlive the
+ * reader process that serves its origin.
  */
 class NodeService : Service() {
   private val running = AtomicBoolean(false)
@@ -44,11 +46,12 @@ class NodeService : Service() {
   private var binding = false
   private var bound = false
   private var rebindAttempts = 0
+  private var tunnelWanted = false
   private var packageReceiver: BroadcastReceiver? = null
   private val handler = Handler(Looper.getMainLooper())
 
   private val rebindTask = Runnable {
-    if (running.get()) bindHelper()
+    if (running.get() && tunnelWanted) bindHelper()
   }
 
   private val statusHandler = Handler(Looper.getMainLooper()) { message ->
@@ -60,6 +63,16 @@ class NodeService : Service() {
   private val connection = object : ServiceConnection {
     override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
       binding = false
+      if (!tunnelWanted) {
+        // The user turned the mirror off while the binding was still being
+        // established. Do not keep the helper around.
+        try {
+          unbindService(this)
+        } catch (_: Throwable) {
+        }
+        helper = null
+        return
+      }
       bound = true
       rebindAttempts = 0
       helper = binder?.let { Messenger(it) }
@@ -91,7 +104,7 @@ class NodeService : Service() {
     override fun onNullBinding(name: ComponentName?) {
       binding = false
       Log.w(TAG, "layanan dukungan tidak mengembalikan binder")
-      stopSelf()
+      stopTunnel()
     }
   }
 
@@ -104,15 +117,30 @@ class NodeService : Service() {
   }
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-    if (intent?.action == ACTION_STOP) {
-      // The notification action is an explicit stop. Do not let the saved
-      // "enabled" flag revive the mirror the next time the app opens.
-      getSharedPreferences(NodeProtocol.PREFS, Context.MODE_PRIVATE)
-        .edit()
-        .putBoolean(NodeProtocol.PREF_NODE_ENABLED, false)
-        .apply()
-      stopSelf()
-      return START_NOT_STICKY
+    when (intent?.action) {
+      ACTION_STOP -> {
+        // The notification action is an explicit stop. Do not let the saved
+        // "enabled" flags revive the process the next time the app opens.
+        getSharedPreferences(NodeProtocol.PREFS, Context.MODE_PRIVATE)
+          .edit()
+          .putBoolean(NodeProtocol.PREF_KEEP_ALIVE, false)
+          .putBoolean(NodeProtocol.PREF_NODE_ENABLED, false)
+          .apply()
+        stopSelf()
+        return START_NOT_STICKY
+      }
+      ACTION_TUNNEL_ON -> {
+        getSharedPreferences(NodeProtocol.PREFS, Context.MODE_PRIVATE)
+          .edit()
+          .putBoolean(NodeProtocol.PREF_NODE_ENABLED, true)
+          .apply()
+      }
+      ACTION_TUNNEL_OFF -> {
+        getSharedPreferences(NodeProtocol.PREFS, Context.MODE_PRIVATE)
+          .edit()
+          .putBoolean(NodeProtocol.PREF_NODE_ENABLED, false)
+          .apply()
+      }
     }
 
     try {
@@ -126,63 +154,67 @@ class NodeService : Service() {
       return START_NOT_STICKY
     }
 
-    // The token is restored from the Keystore-sealed copy when one exists.
-    // A sticky restart must not bind the helper without it. startForeground
-    // runs first so the restart never trips the 5-second foreground-service
-    // deadline before stopping itself.
+    val prefs = getSharedPreferences(NodeProtocol.PREFS, Context.MODE_PRIVATE)
+    val keepAlive = keepAliveEnabled(this)
     TokenVault.restore(this)
-    if (!TokenVault.isUnlocked()) {
-      Log.w(TAG, "tunnel terkunci; layanan node tidak dijalankan")
-      stopSelf()
-      return START_NOT_STICKY
-    }
-    if (!NodeManifest.installed(this)) {
-      // A sticky restart can happen after the support app was uninstalled
-      // while the reader process was gone. The runtime receiver never saw that
-      // removal, so stop here instead of retrying a bind forever.
-      Log.w(TAG, "dukungan tunnel tidak terpasang; layanan node tidak dijalankan")
+    val tunnel = prefs.getBoolean(NodeProtocol.PREF_NODE_ENABLED, false) &&
+      TokenVault.isUnlocked() &&
+      NodeManifest.installed(this)
+    tunnelWanted = tunnel
+
+    if (!keepAlive && !tunnel) {
+      // Both modes are off. The activity still runs normally; it just is not
+      // protected from the system after the user leaves it.
       stopSelf()
       return START_NOT_STICKY
     }
 
-    if (running.compareAndSet(false, true)) {
-      active = true
+    active = true
+    running.set(true)
+    if (tunnel) {
       acquireWakeLock()
       bindHelper()
+    } else {
+      helperRunning = false
+      unbindHelper()
+      releaseWakeLock()
     }
+    updateNotification()
     return START_STICKY
   }
 
   override fun onDestroy() {
     running.set(false)
     active = false
+    tunnelWanted = false
     helperRunning = false
     handler.removeCallbacks(rebindTask)
     unregisterPackageReceiver()
     unbindHelper()
     releaseWakeLock()
-    Log.i(TAG, "layanan node dihentikan")
+    Log.i(TAG, "layanan latar belakang dihentikan")
     super.onDestroy()
   }
 
   override fun onTaskRemoved(rootIntent: Intent?) {
     super.onTaskRemoved(rootIntent)
-    if (!running.get()) return
+    if (!active) return
     // Launchers that ignore `stopWithTask=false` can drop the task and the
     // foreground notification together. Re-assert the notification and make
     // sure the helper is still bound; the loopback core keeps serving the
     // tunnel either way.
-    Log.i(TAG, "tugas dibuang; mempertahankan layanan node")
+    Log.i(TAG, "tugas dibuang; mempertahankan layanan latar belakang")
     try {
       startAsForeground()
     } catch (error: Throwable) {
       Log.w(TAG, "gagal memasang ulang notifikasi: ${error.message}")
     }
-    bindHelper()
+    updateNotification()
+    if (tunnelWanted) bindHelper()
   }
 
   private fun bindHelper() {
-    if (bound || binding || !running.get()) return
+    if (bound || binding || !running.get() || !tunnelWanted) return
     if (!NodeManifest.installed(this)) {
       Log.w(TAG, "dukungan tunnel belum terpasang")
       scheduleRebind()
@@ -197,7 +229,7 @@ class NodeService : Service() {
       // A mismatched signing key or a missing permission cannot be fixed by
       // retrying. Let the activity report that the helper is unusable.
       Log.e(TAG, "izin layanan dukungan ditolak: ${error.message}")
-      stopSelf()
+      stopTunnel()
       return
     } catch (error: Throwable) {
       Log.w(TAG, "gagal mengikat layanan dukungan: ${error.message}")
@@ -207,7 +239,7 @@ class NodeService : Service() {
   }
 
   private fun scheduleRebind() {
-    if (!running.get()) return
+    if (!running.get() || !tunnelWanted) return
     handler.removeCallbacks(rebindTask)
     // A helper update, an OEM memory cleaner, or a brief package-manager gap
     // can keep the support service away longer than a minute. Keep the reader's
@@ -224,7 +256,7 @@ class NodeService : Service() {
       TokenVault.environmentValue(this)
     } catch (error: Throwable) {
       Log.w(TAG, "token hilang saat mengirim ke helper: ${error.message}")
-      stopSelf()
+      stopTunnel()
       return
     }
     val data = Bundle().apply {
@@ -255,20 +287,36 @@ class NodeService : Service() {
       !error.isNullOrBlank() -> Log.w(TAG, "helper: $error")
       state.isNotEmpty() -> Log.i(TAG, "helper: $state")
     }
-    if (!helperActive && running.get()) {
-      // The helper gives up only when the token is unusable or the core never
-      // came up. Stop the foreground service so the UI does not claim a
-      // tunnel that is not there.
-      Log.w(TAG, "helper berhenti sendiri")
-      stopSelf()
+    if (!helperActive && tunnelWanted) {
+      if (!error.isNullOrBlank() || state == NodeProtocol.STATE_ERROR) {
+        // A bad token cannot be fixed by reconnecting. Drop the tunnel but
+        // keep the foreground service so the reader itself survives.
+        Log.w(TAG, "helper gagal; mirror dihentikan")
+        stopTunnel()
+      } else {
+        // The helper can stop itself while the activity is being torn down
+        // (for example when the task is swiped). Keep the reader's foreground
+        // service alive and let the rebind loop bring the tunnel back instead
+        // of killing the notification that proves the process is still there.
+        Log.w(TAG, "helper berhenti sendiri; mencoba menyambung ulang")
+        bound = false
+        binding = false
+        helper = null
+        try {
+          unbindService(connection)
+        } catch (_: Throwable) {
+        }
+        scheduleRebind()
+      }
     }
+    updateNotification()
   }
 
   /**
    * A helper update sends PACKAGE_REMOVED with EXTRA_REPLACING. That is a
    * temporary gap and the rebind loop handles it. A real uninstall has no
-   * replacement, so stop the foreground service immediately instead of
-   * leaving a notification that claims the tunnel is still online.
+   * replacement, so drop the mirror state immediately instead of leaving a
+   * notification that claims the tunnel is still online.
    */
   private fun registerPackageReceiver() {
     if (packageReceiver != null) return
@@ -278,7 +326,11 @@ class NodeService : Service() {
         if (intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) return
         if (intent.data?.schemeSpecificPart != NodeProtocol.HELPER_PACKAGE) return
         Log.w(TAG, "dukungan tunnel dicopot; mirror dihentikan")
-        stopSelf()
+        getSharedPreferences(NodeProtocol.PREFS, Context.MODE_PRIVATE)
+          .edit()
+          .putBoolean(NodeProtocol.PREF_NODE_ENABLED, false)
+          .apply()
+        stopTunnel()
       }
     }
     packageReceiver = receiver
@@ -319,6 +371,20 @@ class NodeService : Service() {
     helper = null
   }
 
+  /**
+   * Stops the tunnel half of the service. The keep-alive half remains active
+   * unless the user explicitly disabled it.
+   */
+  private fun stopTunnel() {
+    tunnelWanted = false
+    helperRunning = false
+    handler.removeCallbacks(rebindTask)
+    unbindHelper()
+    releaseWakeLock()
+    updateNotification()
+    if (!keepAliveEnabled(this)) stopSelf()
+  }
+
   private fun startAsForeground() {
     val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
       ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
@@ -326,6 +392,16 @@ class NodeService : Service() {
       0
     }
     ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(), type)
+  }
+
+  private fun updateNotification() {
+    if (!active) return
+    try {
+      getSystemService(NotificationManager::class.java)
+        ?.notify(NOTIFICATION_ID, buildNotification())
+    } catch (error: Throwable) {
+      Log.w(TAG, "gagal memperbarui notifikasi: ${error.message}")
+    }
   }
 
   private fun buildNotification(): Notification {
@@ -343,10 +419,20 @@ class NodeService : Service() {
       Intent(this, NodeService::class.java).setAction(ACTION_STOP),
       PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
+    val title = when {
+      tunnelWanted && helperRunning -> "Omnitoon mirror aktif"
+      tunnelWanted -> "Omnitoon mirror menyambung ulang"
+      else -> "Omnitoon tetap berjalan"
+    }
+    val text = when {
+      tunnelWanted && helperRunning -> "Cloudflare Tunnel berjalan di latar belakang"
+      tunnelWanted -> "Menunggu layanan dukungan tunnel siap"
+      else -> "Aplikasi tetap hidup setelah ditutup. Ketuk untuk membuka."
+    }
     return NotificationCompat.Builder(this, CHANNEL_ID)
       .setSmallIcon(android.R.drawable.stat_notify_sync)
-      .setContentTitle("Omnitoon mirror aktif")
-      .setContentText("Cloudflare Tunnel berjalan di latar belakang")
+      .setContentTitle(title)
+      .setContentText(text)
       .setContentIntent(open)
       .setOngoing(true)
       .setOnlyAlertOnce(true)
@@ -362,10 +448,10 @@ class NodeService : Service() {
     val manager = getSystemService(NotificationManager::class.java) ?: return
     val channel = NotificationChannel(
       CHANNEL_ID,
-      "Mirror node",
+      "Latar belakang Omnitoon",
       NotificationManager.IMPORTANCE_LOW,
     ).apply {
-      description = "Cloudflare Tunnel yang membagikan Omnitoon ke internet"
+      description = "Menjaga Omnitoon tetap hidup dan, bila aktif, menjalankan Cloudflare Tunnel"
       setShowBadge(false)
     }
     manager.createNotificationChannel(channel)
@@ -394,6 +480,8 @@ class NodeService : Service() {
     private const val NOTIFICATION_ID = 47821
     private const val CORE_PORT = 8080
     const val ACTION_STOP = "com.omnitoon.reader.STOP_NODE"
+    const val ACTION_TUNNEL_ON = "com.omnitoon.reader.TUNNEL_ON"
+    const val ACTION_TUNNEL_OFF = "com.omnitoon.reader.TUNNEL_OFF"
 
     @Volatile
     private var active = false
@@ -408,16 +496,82 @@ class NodeService : Service() {
 
     fun isRunning(): Boolean = helperRunning
 
-    fun start(context: Context) {
-      if (active) return
-      if (!TokenVault.isUnlocked()) return
-      if (!NodeManifest.installed(context)) return
-      val intent = Intent(context, NodeService::class.java)
-      ContextCompat.startForegroundService(context, intent)
+    fun isActive(): Boolean = active
+
+    /**
+     * Keep-alive is opt-in for new installs, but an existing mirror user
+     * already expects the process to survive the task being swiped. They get
+     * it automatically until they turn it off in Settings.
+     */
+    fun keepAliveEnabled(context: Context): Boolean {
+      val prefs = context.getSharedPreferences(NodeProtocol.PREFS, Context.MODE_PRIVATE)
+      return prefs.getBoolean(
+        NodeProtocol.PREF_KEEP_ALIVE,
+        prefs.getBoolean(NodeProtocol.PREF_NODE_ENABLED, false),
+      )
     }
 
-    fun stop(context: Context) {
+    fun start(context: Context) {
+      if (!keepAliveEnabled(context) &&
+        !context.getSharedPreferences(NodeProtocol.PREFS, Context.MODE_PRIVATE)
+          .getBoolean(NodeProtocol.PREF_NODE_ENABLED, false)
+      ) {
+        return
+      }
+      val intent = Intent(context, NodeService::class.java)
+      startForegroundSafely(context, intent)
+    }
+
+    fun setKeepAlive(context: Context, enabled: Boolean) {
+      val prefs = context.getSharedPreferences(NodeProtocol.PREFS, Context.MODE_PRIVATE)
+      prefs.edit().putBoolean(NodeProtocol.PREF_KEEP_ALIVE, enabled).apply()
+      if (enabled) {
+        start(context)
+        return
+      }
+      // The tunnel still needs this process. Keep the service in mirror mode
+      // and let the user decide separately whether the tunnel should stop.
+      if (prefs.getBoolean(NodeProtocol.PREF_NODE_ENABLED, false)) {
+        start(context)
+        return
+      }
       context.stopService(Intent(context, NodeService::class.java))
+    }
+
+    fun setTunnel(context: Context, enabled: Boolean) {
+      val prefs = context.getSharedPreferences(NodeProtocol.PREFS, Context.MODE_PRIVATE)
+      val effectiveKeepAlive = keepAliveEnabled(context)
+      val editor = prefs.edit()
+      if (!prefs.contains(NodeProtocol.PREF_KEEP_ALIVE)) {
+        // Turning the mirror on is a strong signal that this user wants the
+        // process to survive. Persist that choice so turning the mirror off
+        // later does not silently disable the keep-alive service.
+        editor.putBoolean(NodeProtocol.PREF_KEEP_ALIVE, effectiveKeepAlive || enabled)
+      }
+      editor.putBoolean(NodeProtocol.PREF_NODE_ENABLED, enabled)
+      editor.apply()
+
+      val intent = Intent(context, NodeService::class.java).apply {
+        action = if (enabled) ACTION_TUNNEL_ON else ACTION_TUNNEL_OFF
+      }
+      if (enabled || keepAliveEnabled(context)) {
+        startForegroundSafely(context, intent)
+      } else {
+        context.stopService(Intent(context, NodeService::class.java))
+      }
+    }
+
+    /**
+     * Android 12+ can refuse a foreground start that does not come from a
+     * visible screen. The service is restarted on the next resume, so log the
+     * refusal instead of crashing the reader.
+     */
+    private fun startForegroundSafely(context: Context, intent: Intent) {
+      try {
+        ContextCompat.startForegroundService(context, intent)
+      } catch (error: Throwable) {
+        Log.w(TAG, "gagal memulai layanan latar belakang: ${error.message}")
+      }
     }
   }
 }

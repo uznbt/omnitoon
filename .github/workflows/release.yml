@@ -677,6 +677,12 @@ jobs:
           - Setelah kunci tunnel dimasukkan sekali, token disimpan lewat
             Android Keystore sehingga tidak perlu dimasukkan ulang setelah
             update atau restart.
+          - Aplikasi memakai foreground service dengan notifikasi permanen,
+            jadi tetap hidup setelah keluar atau di-swipe dari Recent Apps
+            seperti Termux. Nyala otomatis untuk pengguna mirror dan bisa
+            diatur di Pengaturan > Latar belakang.
+          - Kartu Recent Apps tetap tampil. Opsi Sembunyikan dari Recent Apps
+            tersedia untuk HP yang mematikan aplikasi saat kartu di-swipe.
           - /api/apk hanya melayani loopback; request lewat domain publik
             mendapat 404 dan UI unduhan disembunyikan.
           - Peringatan: tidak ada token tunnel dalam bentuk teks di APK mana
@@ -754,6 +760,11 @@ jobs:
           - Pengaturan > Penyimpanan menampilkan ukuran dan jumlah gambar di
             cache baca, lengkap dengan tombol bersihkan. Hanya cache streaming
             yang dihapus; chapter unduhan offline tetap utuh.
+          - Di aplikasi Android, Pengaturan > Latar belakang punya mode tetap
+            hidup ala Termux, tombol izin optimasi baterai, dan opsi
+            menyembunyikan kartu Recent Apps. Bagian ini muncul setelah vault
+            dibuka. Kartu Recent Apps kini tetap tampil secara default; dulu
+            kartu langsung hilang setiap mirror dinyalakan.
 
           Perbaikan:
           - Halaman masuk dan daftar di ponsel ditata ulang tanpa kartu: bilah
