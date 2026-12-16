@@ -684,6 +684,12 @@ jobs:
             notifikasi kini hanya menghentikan sesi itu; notifikasi kembali
             saat aplikasi dibuka lagi. Pengaturan juga menandai bila
             notifikasi diblokir agar bisa diizinkan.
+          - Notifikasi layanan dipulihkan otomatis setelah HP reboot, setelah
+            aplikasi diperbarui, dan bila Android menutupnya. Layanan kini
+            memakai tipe connectedDevice, tetap sticky saat Android menolak
+            foreground untuk sementara, dan memasang ulang notifikasi saat
+            tugas di-swipe atau layar dinyalakan. Tunnel tetap menunggu
+            aplikasi dibuka.
           - Kartu Recent Apps selalu tampil dan tidak bisa disembunyikan.
           - /api/apk hanya melayani loopback; request lewat domain publik
             mendapat 404 dan UI unduhan disembunyikan.

@@ -47,10 +47,15 @@ class NodeService : Service() {
   private var rebindAttempts = 0
   private var tunnelWanted = false
   private var packageReceiver: BroadcastReceiver? = null
+  private var screenReceiver: BroadcastReceiver? = null
   private val handler = Handler(Looper.getMainLooper())
 
   private val rebindTask = Runnable {
     if (running.get() && tunnelWanted) bindHelper()
+  }
+
+  private val reassertTask = Runnable {
+    if (active) reassertForeground()
   }
 
   private val statusHandler = Handler(Looper.getMainLooper()) { message ->
@@ -113,9 +118,11 @@ class NodeService : Service() {
     super.onCreate()
     createChannel()
     registerPackageReceiver()
+    registerScreenReceiver()
   }
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+    var allowTunnel = true
     when (intent?.action) {
       ACTION_STOP -> {
         // Stop this session only. Keep-alive is on by default, so writing
@@ -129,6 +136,11 @@ class NodeService : Service() {
         stopSelf()
         return START_NOT_STICKY
       }
+      ACTION_KEEP_ALIVE_ONLY -> {
+        // Boot and app-update restores protect the process with the
+        // notification, but the tunnel still waits until the reader is opened.
+        allowTunnel = false
+      }
       ACTION_TUNNEL_ON -> {
         getSharedPreferences(NodeProtocol.PREFS, Context.MODE_PRIVATE)
           .edit()
@@ -141,23 +153,34 @@ class NodeService : Service() {
           .putBoolean(NodeProtocol.PREF_NODE_ENABLED, false)
           .apply()
       }
+      ACTION_RESTORE_NOTIFICATION -> {
+        Log.i(TAG, "notifikasi ditutup; memasang ulang")
+        if (active) {
+          // Keep the current tunnel policy (for example, a keep-alive-only
+          // service restored at boot must wait for the reader to open).
+          reassertForeground()
+          return START_STICKY
+        }
+      }
     }
 
     try {
       startAsForeground()
     } catch (error: Throwable) {
       // Android 12+ can refuse a foreground start that did not come from a
-      // user-visible action. The activity launch is exempt, but a sticky
-      // restart after a system kill may land here.
+      // user-visible action. Keep the service sticky like KDE Connect instead
+      // of stopping for good; the next resume, screen-on, or restore broadcast
+      // re-posts the notification.
       Log.w(TAG, "gagal memulai foreground service: ${error.message}")
-      stopSelf()
-      return START_NOT_STICKY
+      handler.removeCallbacks(reassertTask)
+      handler.postDelayed(reassertTask, 2_000L)
     }
 
     val prefs = getSharedPreferences(NodeProtocol.PREFS, Context.MODE_PRIVATE)
     val keepAlive = keepAliveEnabled(this)
     TokenVault.restore(this)
-    val tunnel = prefs.getBoolean(NodeProtocol.PREF_NODE_ENABLED, false) &&
+    val tunnel = allowTunnel &&
+      prefs.getBoolean(NodeProtocol.PREF_NODE_ENABLED, false) &&
       TokenVault.isUnlocked() &&
       NodeManifest.installed(this)
     tunnelWanted = tunnel
@@ -189,7 +212,9 @@ class NodeService : Service() {
     tunnelWanted = false
     helperRunning = false
     handler.removeCallbacks(rebindTask)
+    handler.removeCallbacks(reassertTask)
     unregisterPackageReceiver()
+    unregisterScreenReceiver()
     unbindHelper()
     releaseWakeLock()
     Log.i(TAG, "layanan latar belakang dihentikan")
@@ -201,16 +226,14 @@ class NodeService : Service() {
     if (!active) return
     // Launchers that ignore `stopWithTask=false` can drop the task and the
     // foreground notification together. Re-assert the notification and make
-    // sure the helper is still bound; the loopback core keeps serving the
+    // sure the helper is still bound; a delayed pass catches OEMs that clear
+    // the drawer shortly after the swipe. The loopback core keeps serving the
     // tunnel either way.
     Log.i(TAG, "tugas dibuang; mempertahankan layanan latar belakang")
-    try {
-      startAsForeground()
-    } catch (error: Throwable) {
-      Log.w(TAG, "gagal memasang ulang notifikasi: ${error.message}")
-    }
-    updateNotification()
+    reassertForeground()
     if (tunnelWanted) bindHelper()
+    handler.removeCallbacks(reassertTask)
+    handler.postDelayed(reassertTask, 1_500L)
   }
 
   private fun bindHelper() {
@@ -360,6 +383,38 @@ class NodeService : Service() {
     packageReceiver = null
   }
 
+  private fun registerScreenReceiver() {
+    if (screenReceiver != null) return
+    val receiver = object : BroadcastReceiver() {
+      override fun onReceive(context: Context?, intent: Intent?) {
+        if (intent?.action == Intent.ACTION_SCREEN_ON && active) updateNotification()
+      }
+    }
+    screenReceiver = receiver
+    val filter = IntentFilter(Intent.ACTION_SCREEN_ON)
+    try {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
+      } else {
+        @Suppress("UnspecifiedRegisterReceiverFlag")
+        registerReceiver(receiver, filter)
+      }
+    } catch (error: Throwable) {
+      screenReceiver = null
+      Log.w(TAG, "gagal memantau layar menyala: ${error.message}")
+    }
+  }
+
+  private fun unregisterScreenReceiver() {
+    screenReceiver?.let {
+      try {
+        unregisterReceiver(it)
+      } catch (_: Throwable) {
+      }
+    }
+    screenReceiver = null
+  }
+
   private fun unbindHelper() {
     if (!bound && !binding) return
     try {
@@ -386,12 +441,22 @@ class NodeService : Service() {
   }
 
   private fun startAsForeground() {
-    val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-      ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+    val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+      ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
     } else {
       0
     }
     ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(), type)
+  }
+
+  private fun reassertForeground() {
+    if (!active) return
+    try {
+      startAsForeground()
+    } catch (error: Throwable) {
+      Log.w(TAG, "gagal memasang ulang notifikasi: ${error.message}")
+    }
+    updateNotification()
   }
 
   private fun updateNotification() {
@@ -419,6 +484,14 @@ class NodeService : Service() {
       Intent(this, NodeService::class.java).setAction(ACTION_STOP),
       PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
+    // Android 14+ lets the user dismiss ongoing notifications. Re-post the
+    // foreground notification whenever that happens.
+    val dismiss = PendingIntent.getService(
+      this,
+      2,
+      Intent(this, NodeService::class.java).setAction(ACTION_RESTORE_NOTIFICATION),
+      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
     val title = when {
       tunnelWanted && helperRunning -> "Omnitoon mirror aktif"
       tunnelWanted -> "Omnitoon mirror menyambung ulang"
@@ -435,7 +508,11 @@ class NodeService : Service() {
       .setContentText(text)
       .setContentIntent(open)
       .setOngoing(true)
+      .setAutoCancel(false)
       .setOnlyAlertOnce(true)
+      .setShowWhen(false)
+      .setGroup(NOTIFICATION_GROUP)
+      .setDeleteIntent(dismiss)
       .setCategory(Notification.CATEGORY_SERVICE)
       .setPriority(NotificationCompat.PRIORITY_LOW)
       .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
@@ -477,11 +554,14 @@ class NodeService : Service() {
   companion object {
     private const val TAG = "OmnitoonNode"
     private const val CHANNEL_ID = "omnitoon_node"
+    private const val NOTIFICATION_GROUP = "omnitoon_background"
     private const val NOTIFICATION_ID = 47821
     private const val CORE_PORT = 8080
     const val ACTION_STOP = "com.omnitoon.reader.STOP_NODE"
     const val ACTION_TUNNEL_ON = "com.omnitoon.reader.TUNNEL_ON"
     const val ACTION_TUNNEL_OFF = "com.omnitoon.reader.TUNNEL_OFF"
+    const val ACTION_RESTORE_NOTIFICATION = "com.omnitoon.reader.RESTORE_NOTIFICATION"
+    const val ACTION_KEEP_ALIVE_ONLY = "com.omnitoon.reader.KEEP_ALIVE_ONLY"
 
     @Volatile
     private var active = false
@@ -531,6 +611,18 @@ class NodeService : Service() {
         return
       }
       val intent = Intent(context, NodeService::class.java)
+      startForegroundSafely(context, intent)
+    }
+
+    /**
+     * Recreates the keep-alive notification after a reboot or an app update
+     * without starting the tunnel. The tunnel still waits until the reader is
+     * opened, as documented.
+     */
+    fun startKeepAliveOnly(context: Context) {
+      if (!keepAliveEnabled(context)) return
+      val intent = Intent(context, NodeService::class.java)
+        .setAction(ACTION_KEEP_ALIVE_ONLY)
       startForegroundSafely(context, intent)
     }
 

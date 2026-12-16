@@ -1240,7 +1240,9 @@ export default function SettingsMobile() {
             Notifikasi permanen hanya hilang bila mode ini dimatikan di
             Pengaturan. Tombol "Matikan sementara" di notifikasi hanya
             menghentikan sesi itu dan notifikasi kembali saat aplikasi dibuka
-            lagi. Wake lock hanya dipakai saat tunnel aktif, jadi mode ini tidak
+            lagi. Notifikasi juga dipasang ulang otomatis bila Android
+            menutupnya, setelah HP reboot, atau setelah aplikasi diperbarui.
+            Wake lock hanya dipakai saat tunnel aktif, jadi mode ini tidak
             menguras baterai saat idle.
           </p>
           {(background.keepAlive || nodeStatus.running) && batteryHint() && (
