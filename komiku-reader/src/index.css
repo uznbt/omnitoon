@@ -514,38 +514,90 @@ img { max-width: 100%; }
 .site-footer {
   margin-top: auto;
   border-top: 1px solid var(--ui-line);
-  background: var(--ui-bg);
 }
 
-.site-footer-inner {
-  width: min(1320px, 100%);
+.footer-wrap {
+  width: 100%;
+  max-width: 1160px;
   margin: 0 auto;
-  padding: 2.25rem 1rem 2rem;
-  display: grid;
-  gap: 1.5rem;
+  padding: 0 2rem;
 }
 
-@media (min-width: 768px) {
-  .site-footer-inner {
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: start;
-    padding: 2.5rem 1.5rem 2rem;
+.footer-wordmark {
+  padding-top: 3rem;
+  overflow: clip;
+}
+
+.footer-wordmark img {
+  display: block;
+  width: 100%;
+}
+
+.footer-wordmark .footer-ink { display: none; }
+.footer-wordmark .footer-light { display: block; }
+
+html.light .footer-wordmark .footer-ink { display: block; }
+html.light .footer-wordmark .footer-light { display: none; }
+
+.footer-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1.5rem;
+  padding-top: 1.25rem;
+  padding-bottom: 2.75rem;
+  color: var(--ui-muted);
+  font-size: 0.8125rem;
+}
+
+.footer-row p { margin: 0; }
+.footer-row nav { display: flex; flex-wrap: wrap; gap: 1.25rem; }
+
+.footer-row a { transition: color 170ms ease; }
+.footer-row a:hover {
+  color: var(--ui-text);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+@media (max-width: 860px) {
+  .footer-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.75rem;
+    padding-bottom: 2.25rem;
+  }
+  .footer-row nav { gap: 0.75rem; }
+}
+
+@media (min-width: 861px) and (max-width: 1239px) {
+  .footer-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.75rem;
+    padding-bottom: 2.25rem;
+  }
+  .footer-row nav { gap: 0.75rem; }
+}
+
+@media (max-width: 600px) {
+  .footer-wrap { padding: 0 1.25rem; }
+  .footer-wordmark { padding-top: 1.75rem; }
+  .footer-row { padding-top: 1rem; padding-bottom: 2.25rem; }
+  .footer-row nav { gap: 0.25rem 0.875rem; max-width: 21rem; }
+  .footer-row a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
   }
 }
 
-.footer-word {
-  font-family: "Bricolage Grotesque", "Manrope", sans-serif;
-  font-size: 1.5rem;
-  font-weight: 800;
-  letter-spacing: -0.06em;
-  line-height: 1;
+@media (max-width: 359px) {
+  .footer-row nav {
+    gap: 0.25rem 0.625rem;
+    font-size: 0.75rem;
+  }
 }
-
-.footer-word span { color: var(--ui-accent); }
-.footer-note { max-width: 48ch; margin-top: 0.65rem; color: var(--ui-muted); font-size: 0.8rem; line-height: 1.65; }
-.footer-links { display: flex; flex-wrap: wrap; gap: 0.9rem 1.2rem; color: var(--ui-muted); font-size: 0.78rem; font-weight: 700; }
-.footer-links a { border-bottom: 1px solid transparent; transition: color 0.15s ease, border-color 0.15s ease; }
-.footer-links a:hover { color: var(--ui-text); border-color: var(--ui-accent); }
 
 /* ---------- Editorial primitives ---------- */
 .kicker {
@@ -4407,7 +4459,7 @@ html.rail-collapsed .rail-link:focus-visible::after {
 
 /* ── Downloads page ───────────────────────────────────────────────── */
 .downloads-main {
-  width: min(760px, 100%);
+  width: min(1320px, 100%);
   margin: 0 auto;
   padding: 1.5rem 1rem 7rem;
   flex: 1;
@@ -4420,14 +4472,6 @@ html.rail-collapsed .rail-link:focus-visible::after {
 .downloads-head {
   padding-bottom: 1.15rem;
   border-bottom: 1px solid var(--ui-line);
-}
-
-.downloads-head-row {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  margin-top: 0.35rem;
 }
 
 .downloads-head .page-title { margin: 0; }
@@ -4494,16 +4538,11 @@ html.rail-collapsed .rail-link:focus-visible::after {
 
 .downloads-empty.is-error > svg { color: var(--ui-danger); }
 
-.downloads-groups-label {
-  margin: 2rem 0 0;
-  padding-bottom: 0.4rem;
-  border-bottom: 1px solid var(--ui-line);
-}
-
 .downloads-saved {
   list-style: none;
   margin: 0.55rem 0 0;
   padding: 0;
+  border-top: 1px solid var(--ui-line);
 }
 
 .downloads-saved > li {
@@ -4575,6 +4614,60 @@ html.rail-collapsed .rail-link:focus-visible::after {
   height: 1rem;
   flex-shrink: 0;
   color: var(--ui-muted);
+}
+
+@media (min-width: 768px) {
+  .downloads-saved {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 1.5rem 1rem;
+    margin-top: 0;
+    border-top: 0;
+  }
+
+  .downloads-saved > li {
+    min-width: 0;
+    border-bottom: 0;
+  }
+
+  .downloads-saved-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    height: 100%;
+    padding: 0;
+  }
+
+  .downloads-saved-cover {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 3 / 4;
+    border: 1px solid var(--ui-line);
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-surface);
+  }
+
+  .downloads-saved-cover img { transition: opacity 0.16s ease; }
+  .downloads-saved-row:hover .downloads-saved-cover img { opacity: 0.9; }
+
+  .downloads-saved-meta {
+    flex: 0 0 auto;
+    gap: 0.2rem;
+    padding-top: 0.55rem;
+  }
+
+  .downloads-saved-title {
+    display: -webkit-box;
+    overflow: hidden;
+    font-size: 0.84rem;
+    line-height: 1.35;
+    white-space: normal;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  .downloads-saved-sub { font-size: 0.7rem; }
+  .downloads-saved-arrow { display: none; }
 }
 
 .downloads-detail-head {
@@ -4711,6 +4804,11 @@ html.rail-collapsed .rail-link:focus-visible::after {
   font-variant-numeric: tabular-nums;
 }
 
+@media (max-width: 639px) {
+  .downloads-saved { margin-inline: -0.875rem; }
+  .downloads-saved-row { padding: 0 0.875rem 0 0; }
+}
+
 @media (max-width: 560px) {
   .downloads-saved-row { gap: 0.75rem; }
   .downloads-saved-cover { width: 4.5rem; height: 4.5rem; }
@@ -4729,17 +4827,6 @@ html.rail-collapsed .rail-link:focus-visible::after {
   font-size: 0.82rem;
   line-height: 1.5;
 }
-
-.downloads-storage {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  margin: 0.55rem 0 0;
-  color: var(--ui-muted);
-  font-size: 0.78rem;
-  font-variant-numeric: tabular-nums;
-}
-.downloads-storage svg { width: 0.9rem; height: 0.9rem; }
 
 .downloads-queue {
   margin-top: 2rem;
@@ -5370,31 +5457,6 @@ html.rail-collapsed .rail-link:focus-visible::after {
   font-size: 0.79rem;
   line-height: 1.65;
 }
-
-.download-foot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.8rem;
-  width: min(1180px, 100%);
-  margin: auto auto 0;
-  padding: 1.25rem 0 calc(1.6rem + env(safe-area-inset-bottom));
-  border-top: 1px solid var(--ui-line);
-  color: var(--ui-muted);
-  font-size: 0.77rem;
-}
-
-.download-foot > span {
-  color: var(--ui-text);
-  font-family: "Bricolage Grotesque", "Manrope", sans-serif;
-  font-size: 1rem;
-  font-weight: 800;
-  letter-spacing: -0.05em;
-}
-.download-foot > span span { color: var(--ui-accent); }
-.download-foot button { font-size: 0.77rem; font-weight: 700; color: var(--ui-muted); transition: color 0.15s ease; }
-.download-foot button:hover { color: var(--ui-accent); }
 
 .download-page a:focus-visible,
 .download-page button:focus-visible {

@@ -204,7 +204,8 @@ function sanitizePayload(collection, key, payload) {
     return chapters.length ? { chapters } : null;
   }
   if (collection === 'settings' && SETTINGS[key]) {
-    return { value: payload.value };
+    const updatedAt = safeTimestamp(payload.updatedAt);
+    return updatedAt > 0 ? { value: payload.value, updatedAt } : { value: payload.value };
   }
   return null;
 }
@@ -213,9 +214,10 @@ function readSettingsSnapshot() {
   const settings = {};
   for (const [name, adapter] of Object.entries(SETTINGS)) {
     const raw = readRaw(adapter.storageKey, null);
-    settings[name] = {
-      value: raw === null ? adapter.defaultValue : adapter.read(raw),
-    };
+    const updatedAt = safeTimestamp(state.settingUpdatedAt?.[name]);
+    settings[name] = updatedAt > 0
+      ? { value: raw === null ? adapter.defaultValue : adapter.read(raw), updatedAt }
+      : { value: raw === null ? adapter.defaultValue : adapter.read(raw) };
   }
   return settings;
 }
@@ -261,6 +263,10 @@ function applySettings(settings) {
     const item = settings[name];
     if (!item || item.value === undefined) continue;
 
+    const stamp = safeTimestamp(item.updatedAt);
+    if (stamp > 0) state.settingUpdatedAt[name] = stamp;
+    else delete state.settingUpdatedAt[name];
+
     const raw = readRaw(adapter.storageKey, null);
     const current = raw === null ? undefined : adapter.read(raw);
     if (stableStringify(current) === stableStringify(item.value)) continue;
@@ -289,6 +295,7 @@ function applySnapshot(snapshot, collections = new Set(SYNC_COLLECTIONS)) {
     applySnapshotUnsafe(snapshot, collections);
   } finally {
     applyingRemote = false;
+    lastLocalSnapshot = localSnapshot();
   }
 }
 
@@ -377,7 +384,7 @@ function prepareLocalForUser(userId) {
 }
 
 function freshState() {
-  return { initialized: false, cursor: null, baseline: {}, dirty: {} };
+  return { initialized: false, cursor: null, baseline: {}, dirty: {}, settingUpdatedAt: {} };
 }
 
 function loadState(userId) {
@@ -387,6 +394,12 @@ function loadState(userId) {
 
   state.initialized = saved.initialized === true;
   state.cursor = typeof saved.cursor === 'string' ? saved.cursor : null;
+  if (saved.settingUpdatedAt && typeof saved.settingUpdatedAt === 'object') {
+    for (const [name, value] of Object.entries(saved.settingUpdatedAt)) {
+      const stamp = safeTimestamp(value);
+      if (stamp > 0) state.settingUpdatedAt[name] = stamp;
+    }
+  }
   for (const collection of SYNC_COLLECTIONS) {
     const baseline = saved.baseline?.[collection];
     if (baseline && typeof baseline === 'object') {
@@ -414,23 +427,51 @@ function markDirty(collection, key, kind) {
   state.dirty[collection][key] = kind;
 }
 
-function markAllDirty(snapshot) {
-  state.dirty = {};
-  for (const collection of SYNC_COLLECTIONS) {
-    for (const key of Object.keys(snapshot[collection] || {})) {
-      markDirty(collection, key, 'upsert');
-    }
-  }
+function nextSettingTimestamp(key) {
+  const previous = safeTimestamp(state.settingUpdatedAt?.[key]);
+  return Math.max(Date.now(), previous + 1);
 }
 
-function detectLocalChanges(snapshot) {
-  const changes = diffAgainstBaseline(snapshot, state.baseline);
-  for (const change of changes) {
-    // Riwayat sengaja dipangkas ke 30 entri di perangkat. Jangan anggap entri
-    // lama sebagai penghapusan, atau cloud ikut kehilangan riwayat.
-    if (change.kind === 'delete' && change.collection !== 'bookmarks') continue;
-    markDirty(change.collection, change.key, change.kind);
+function markLocalChange(snapshot, change, previousSnapshot = null) {
+  // Riwayat sengaja dipangkas ke 30 entri di perangkat. Jangan anggap entri
+  // lama sebagai penghapusan, atau cloud ikut kehilangan riwayat.
+  if (change.kind === 'delete' && change.collection !== 'bookmarks') return;
+
+  if (change.collection === 'settings') {
+    if (change.kind !== 'upsert') return;
+    const current = snapshot.settings?.[change.key];
+    if (!current) return;
+    const existing = safeTimestamp(state.settingUpdatedAt?.[change.key]);
+    const pending = state.dirty.settings?.[change.key] === 'upsert';
+    const previousItem = previousSnapshot?.settings?.[change.key];
+    // Tanpa snapshot pembanding (deteksi lewat baseline), perubahan yang belum
+    // masuk antrean pasti edit lokal baru dan harus mendapat cap waktu baru.
+    // Kalau sudah antre, cap waktu lama dipertahankan agar tidak terus maju
+    // setiap sync dan menang atas edit perangkat lain.
+    const valueChanged = previousSnapshot
+      ? stableStringify(previousItem?.value) !== stableStringify(current.value)
+      : !pending;
+    if (valueChanged || existing <= 0) {
+      const stamp = nextSettingTimestamp(change.key);
+      state.settingUpdatedAt[change.key] = stamp;
+      snapshot.settings[change.key] = { ...current, updatedAt: stamp };
+    } else if (safeTimestamp(current.updatedAt) !== existing) {
+      snapshot.settings[change.key] = { ...current, updatedAt: existing };
+    }
   }
+
+  markDirty(change.collection, change.key, change.kind);
+}
+
+function detectLocalChanges(snapshot, previousSnapshot = null) {
+  const reference = previousSnapshot ? hashSnapshot(previousSnapshot) : state.baseline;
+  const changes = diffAgainstBaseline(snapshot, reference);
+  for (const change of changes) markLocalChange(snapshot, change, previousSnapshot);
+}
+
+function recordEventChanges(snapshot) {
+  detectLocalChanges(snapshot, lastLocalSnapshot);
+  lastLocalSnapshot = snapshot;
 }
 
 function pendingCount() {
@@ -468,6 +509,7 @@ function applyRemoteRow(row, snapshot, touched) {
       touched.add(collection);
     }
     if (state.baseline[collection]) delete state.baseline[collection][key];
+    if (collection === 'settings' && state.settingUpdatedAt) delete state.settingUpdatedAt[key];
     return;
   }
 
@@ -477,9 +519,29 @@ function applyRemoteRow(row, snapshot, touched) {
   if (!payload) return;
 
   if (kind === 'upsert') {
-    const merged = mergePayload(collection, snapshot[collection][key], payload);
-    if (stableStringify(merged) === stableStringify(snapshot[collection][key])) return;
+    const current = snapshot[collection]?.[key];
+    const merged = mergePayload(collection, current, payload);
+    const currentText = stableStringify(current);
+    const mergedText = stableStringify(merged);
+    const payloadText = stableStringify(payload);
+    if (mergedText === currentText) {
+      // Edit cloud sama dengan edit lokal yang belum terkirim: antrean sudah
+      // terpenuhi tanpa perlu menulis ulang baris.
+      if (payloadText === currentText) {
+        delete state.dirty[collection]?.[key];
+        if (!state.baseline[collection]) state.baseline[collection] = {};
+        state.baseline[collection][key] = currentText;
+      }
+      return;
+    }
     snapshot[collection][key] = merged;
+    if (mergedText === payloadText) {
+      // Edit cloud lebih baru (misalnya diedit di perangkat lain saat offline).
+      // Terima nilai cloud dan batalkan antrean lokal yang sudah kedaluwarsa.
+      delete state.dirty[collection]?.[key];
+      if (!state.baseline[collection]) state.baseline[collection] = {};
+      state.baseline[collection][key] = payloadText;
+    }
     // Hasil merge harus ikut ditulis ke localStorage. Kalau hanya disimpan di
     // memori, sync berikutnya melihat data lokal lama sebagai perubahan dan
     // menimpa hasil merge di cloud.
@@ -495,6 +557,22 @@ function applyRemoteRow(row, snapshot, touched) {
   if (state.baseline[collection]?.[key] === serialized
       && stableStringify(current) === serialized) {
     return;
+  }
+
+  if (collection === 'settings' && current) {
+    const localTime = safeTimestamp(current.updatedAt);
+    const remoteTime = safeTimestamp(payload.updatedAt);
+    // Baris realtime lama bisa tiba terlambat setelah edit lokal yang lebih
+    // baru. Jangan biarkan baris itu mengembalikan nilai ke versi lama.
+    if (localTime > remoteTime) return;
+    if (localTime > 0 && localTime === remoteTime) {
+      const merged = mergePayload('settings', current, payload);
+      const mergedText = stableStringify(merged);
+      if (mergedText === stableStringify(current) && mergedText !== serialized) {
+        markDirty('settings', key, 'upsert');
+        return;
+      }
+    }
   }
 
   snapshot[collection][key] = payload;
@@ -578,17 +656,23 @@ async function pushDirty(snapshot, userId = activeUserId) {
     if (error) throw error;
     if (activeUserId !== userId) return;
 
+    // Pengguna bisa mengubah pengaturan lagi saat request push masih berjalan.
+    // Hanya bersihkan antrean kalau nilai terbaru memang sama dengan yang baru
+    // saja terkirim; kalau berubah, biarkan tetap dirty untuk sync berikutnya.
+    const live = localSnapshot();
     for (const row of chunk) {
-      const current = snapshot[row.collection]?.[row.item_key];
+      const current = live[row.collection]?.[row.item_key];
       if (row.deleted_at) {
-        if (!current) {
+        if (!current && state.dirty[row.collection]?.[row.item_key] === 'delete') {
           delete state.dirty[row.collection]?.[row.item_key];
           delete state.baseline[row.collection]?.[row.item_key];
         }
       } else if (current && stableStringify(current) === stableStringify(row.payload)) {
         if (!state.baseline[row.collection]) state.baseline[row.collection] = {};
         state.baseline[row.collection][row.item_key] = stableStringify(current);
-        delete state.dirty[row.collection]?.[row.item_key];
+        if (state.dirty[row.collection]?.[row.item_key] !== 'delete') {
+          delete state.dirty[row.collection]?.[row.item_key];
+        }
       }
     }
     saveState();
@@ -641,8 +725,27 @@ async function initialSync(userId) {
 
   applySnapshot(merged);
   state.baseline = hashSnapshot(merged);
-  markAllDirty(merged);
+
+  // Hanya kirim item yang memang berbeda dari cloud. Edit lokal yang sudah
+  // tersimpan selama offline tetap ikut karena nilainya (dan cap waktunya)
+  // berasal dari snapshot lokal di atas.
+  state.dirty = {};
+  for (const collection of SYNC_COLLECTIONS) {
+    const mergedItems = merged[collection] || {};
+    const remoteItems = remote[collection] || {};
+    for (const key of new Set([...Object.keys(mergedItems), ...Object.keys(remoteItems)])) {
+      const mergedItem = mergedItems[key];
+      const remoteItem = remoteItems[key];
+      if (mergedItem !== undefined && (
+        remoteItem === undefined
+        || stableStringify(mergedItem) !== stableStringify(remoteItem)
+      )) {
+        markDirty(collection, key, 'upsert');
+      }
+    }
+  }
   for (const [collection, key] of pendingDeletes) markDirty(collection, key, 'delete');
+
   state.initialized = true;
   state.cursor = rows.reduce((cursor, row) => laterTimestamp(cursor, row.updated_at), null);
   saveState();
@@ -660,6 +763,9 @@ async function regularSync(userId) {
   // diterapkan supaya edit lokal tidak tertimpa snapshot yang lebih lama.
   const local = localSnapshot();
   detectLocalChanges(local);
+  lastLocalSnapshot = localSnapshot();
+  saveState();
+  emit();
 
   const touched = new Set();
   let cursor = state.cursor;
@@ -672,6 +778,12 @@ async function regularSync(userId) {
   if (touched.size) applySnapshot(local, touched);
 
   detectLocalChanges(local);
+  lastLocalSnapshot = localSnapshot();
+  // Simpan antrean sebelum push: perubahan tetap aman kalau jaringan putus
+  // di tengah pengiriman atau aplikasi ditutup.
+  saveState();
+  emit();
+
   await pushDirty(local, userId);
   if (activeUserId !== userId) return;
 
@@ -692,6 +804,7 @@ let realtimeQueue = Promise.resolve();
 let realtimeConnected = false;
 let realtimeDropped = false;
 let applyingRemote = false;
+let lastLocalSnapshot = null;
 const listeners = new Set();
 
 function emit() {
@@ -791,7 +904,9 @@ function handleRealtimeRow(payload) {
 
     if (touched.size) applySnapshot(local, touched);
     detectLocalChanges(local);
+    lastLocalSnapshot = localSnapshot();
     saveState();
+    if (pendingCount() > 0) scheduleSync();
     emit();
   }).catch(() => {});
 }
@@ -827,7 +942,14 @@ function subscribeRealtime() {
 const onLocalChange = () => {
   // Event dari applySnapshot berasal dari cloud, bukan dari pengguna. Jangan
   // jadwalkan sync baru untuk perubahan yang baru saja diterapkan.
-  if (applyingRemote) return;
+  if (applyingRemote || !activeUserId) return;
+  // Catat perubahan dan cap waktunya secara sinkron. Kalau aplikasi langsung
+  // ditutup atau jaringan putus, antrean sudah tersimpan di localStorage dan
+  // akan dikirim saat aplikasi dibuka lagi.
+  const snapshot = localSnapshot();
+  recordEventChanges(snapshot);
+  saveState();
+  emit();
   scheduleSync();
 };
 const onHistoryRemove = (event) => {
@@ -835,7 +957,9 @@ const onHistoryRemove = (event) => {
   const slug = event?.detail?.slug;
   if (typeof slug !== 'string' || !slug) return;
   markDirty('history', slug, 'delete');
+  lastLocalSnapshot = localSnapshot();
   saveState();
+  emit();
   scheduleSync();
 };
 const canReachNetwork = () => typeof navigator === 'undefined' || navigator.onLine !== false;
@@ -856,6 +980,20 @@ export function startSync(userId) {
   activeUserId = userId;
   prepareLocalForUser(userId);
   state = loadState(userId);
+  // Antrean lama dari versi sebelumnya mungkin belum punya cap waktu. Beri
+  // cap sekarang agar edit offline itu tetap menang atas data cloud lama.
+  for (const [key, kind] of Object.entries(state.dirty.settings || {})) {
+    if (kind === 'upsert' && safeTimestamp(state.settingUpdatedAt[key]) <= 0) {
+      state.settingUpdatedAt[key] = Date.now();
+    }
+  }
+  // Akun yang sudah pernah tersinkron bisa menyimpan perubahan lokal tanpa
+  // antrean (misalnya tulisan sebelum listener terpasang atau dari versi
+  // lama). Bandingkan dengan baseline sekarang juga, sebelum online/offline
+  // sempat memengaruhi urutan kejadian.
+  if (state.initialized) detectLocalChanges(localSnapshot());
+  lastLocalSnapshot = localSnapshot();
+  saveState();
   status = {
     phase: 'idle',
     lastSyncAt: Number(readRaw(LAST_SYNC_PREFIX + userId, '0')) || null,
@@ -909,6 +1047,7 @@ export function stopSync() {
   }
 
   state = freshState();
+  lastLocalSnapshot = null;
   status = { phase: 'idle', lastSyncAt: null, error: null, pending: 0 };
   emit();
 }

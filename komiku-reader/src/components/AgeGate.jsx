@@ -48,6 +48,7 @@ export default function AgeGate() {
       }
     }
 
+    window.dispatchEvent(new Event('omnitoon:settings'));
     setIsOpen(false);
     document.body.style.overflow = '';
     sessionStorage.clear();

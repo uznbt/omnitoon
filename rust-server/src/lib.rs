@@ -827,6 +827,27 @@ fn is_image_filename(name: &str) -> bool {
     )
 }
 
+/// The middle page is a better preview for a downloaded chapter than the
+/// manga cover, which is identical across every chapter of the same series.
+fn offline_thumbnail_url(item: &db::OfflineDownload) -> Option<String> {
+    let mut files: Vec<String> = std::fs::read_dir(&item.dir)
+        .ok()?
+        .flatten()
+        .map(|entry| entry.file_name().to_string_lossy().to_string())
+        .filter(|name| is_image_filename(name))
+        .collect();
+    files.sort();
+    let file = files.get(files.len().saturating_sub(1) / 2)?;
+    let chapter_slug = item.dir.file_name()?.to_str()?;
+    let manga_slug = item.dir.parent()?.file_name()?.to_str()?;
+    Some(format!(
+        "/api/offline_image?manga_slug={}&chapter_slug={}&filename={}",
+        urlencoding::encode(manga_slug),
+        urlencoding::encode(chapter_slug),
+        urlencoding::encode(file)
+    ))
+}
+
 fn offline_json(item: &db::OfflineDownload) -> Value {
     json!({
         "chapter_url": item.chapter_url,
@@ -834,6 +855,7 @@ fn offline_json(item: &db::OfflineDownload) -> Value {
         "manga_title": item.manga_title,
         "chapter_title": item.chapter_title,
         "cover": item.cover,
+        "thumbnail": offline_thumbnail_url(item).unwrap_or_default(),
         "page_count": item.page_count,
         "created_at": item.created_at,
     })
@@ -3520,8 +3542,8 @@ pub async fn shutdown_signal() {
 #[cfg(test)]
 mod tests {
     use super::{
-        build_offline_tile_manifest, external_detail_from_value, freshness, is_local_request,
-        is_loopback_request, normalized_chapter_url, parse_byte_range,
+        build_offline_tile_manifest, db, external_detail_from_value, freshness, is_local_request,
+        is_loopback_request, normalized_chapter_url, offline_json, parse_byte_range,
         read_offline_tile_manifest, safe_dist_path, serve_catchall,
     };
     use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
@@ -3800,5 +3822,39 @@ mod tests {
         assert!(manifest.pages[1].tiles.len() >= 3);
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn offline_thumbnail_uses_middle_page() {
+        let root = std::env::temp_dir().join(format!(
+            "omnitoon-thumb-test-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let dir = root.join("manga").join("chapter-1-abcd1234");
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&dir).unwrap();
+        for index in 1..=5 {
+            std::fs::write(dir.join(format!("{index:03}.jpg")), b"x").unwrap();
+        }
+        std::fs::create_dir(dir.join(".tiles")).unwrap();
+        std::fs::write(dir.join(".tiles").join("001.jpg"), b"x").unwrap();
+
+        let item = db::OfflineDownload {
+            chapter_url: "https://example.test/manga/chapter-1/".to_string(),
+            manga_slug: "manga".to_string(),
+            manga_title: "Manga".to_string(),
+            chapter_title: "Chapter 1".to_string(),
+            cover: "https://example.test/cover.jpg".to_string(),
+            page_count: 5,
+            dir,
+            created_at: String::new(),
+        };
+        let value = offline_json(&item);
+        assert_eq!(
+            value["thumbnail"].as_str(),
+            Some("/api/offline_image?manga_slug=manga&chapter_slug=chapter-1-abcd1234&filename=003.jpg")
+        );
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

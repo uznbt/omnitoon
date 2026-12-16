@@ -5,7 +5,6 @@ import {
   CheckCircle2,
   ChevronRight,
   Download,
-  HardDrive,
   Loader2,
   Pause,
   Play,
@@ -33,19 +32,6 @@ const formatDate = (value) => {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '';
   return date.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
-};
-
-const formatBytes = (value) => {
-  const bytes = Number(value);
-  if (!Number.isFinite(bytes) || bytes < 0) return '';
-  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-  let size = bytes;
-  let unit = 0;
-  while (size >= 1024 && unit < units.length - 1) {
-    size /= 1024;
-    unit += 1;
-  }
-  return `${size.toFixed(unit === 0 || size >= 10 ? 0 : 1)} ${units[unit]}`;
 };
 
 const STATUS_LABEL = {
@@ -151,7 +137,6 @@ function DownloadsContent() {
   const queue = useDownloadQueue();
   const [searchParams, setSearchParams] = useSearchParams();
   const [items, setItems] = useState([]);
-  const [storage, setStorage] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState('');
@@ -166,12 +151,6 @@ function DownloadsContent() {
       setItems(Array.isArray(data.downloads) ? data.downloads : []);
       if (Number(data.pruned) > 0) {
         setNotice(`${data.pruned} unduhan lama dihapus otomatis sesuai batas penyimpanan.`);
-      }
-
-      const storageRes = await fetch('/api/storage').catch(() => null);
-      if (storageRes?.ok) {
-        const storageData = await storageRes.json().catch(() => null);
-        if (storageData) setStorage(storageData);
       }
     } catch (err) {
       setError(err.message || 'Tidak bisa menghubungi server Omnitoon.');
@@ -324,8 +303,8 @@ function DownloadsContent() {
               <li key={item.chapter_url} className="downloads-episode-row">
                 <Link to={chapterPath} className="downloads-episode-link">
                   <DownloadCover
-                    src={openGroup.cover}
-                    title={openGroup.title}
+                    src={item.thumbnail || item.cover || openGroup.cover}
+                    title={item.chapter_title || openGroup.title}
                     className="downloads-episode-cover"
                   />
                   <span className="downloads-episode-meta">
@@ -354,28 +333,7 @@ function DownloadsContent() {
 
   return (
     <main className="downloads-main">
-      <header className="downloads-head">
-        <p className="kicker">Rak offline</p>
-        <div className="downloads-head-row">
-          <h1 className="page-title">Unduhan</h1>
-          {!loading && !error && (
-            <span className="section-count">
-              {groups.length} komik · {items.length} chapter
-            </span>
-          )}
-        </div>
-        <p className="downloads-sub">
-          Chapter yang disimpan bisa dibaca tanpa internet. Biarkan aplikasi
-          tetap terbuka sampai proses simpan selesai.
-        </p>
-        {storage && formatBytes(storage.available) && formatBytes(storage.total) && (
-          <p className="downloads-storage">
-            <HardDrive aria-hidden="true" />
-            Sisa ruang {formatBytes(storage.available)} dari {formatBytes(storage.total)}
-          </p>
-        )}
-      </header>
-
+      <h1 className="sr-only">Unduhan</h1>
       {notice && (
         <p className="downloads-notice" role="status">
           {notice}
@@ -525,8 +483,8 @@ function DownloadsContent() {
         </div>
       ) : (
         <>
-          <h2 className="settings-label downloads-groups-label">Tersimpan</h2>
-          <ul className="downloads-saved">
+          <h2 id="downloads-saved-heading" className="sr-only">Tersimpan</h2>
+          <ul className="downloads-saved" aria-labelledby="downloads-saved-heading">
             {groups.map((group) => {
               const totalPages = group.chapters.reduce(
                 (sum, chapter) => sum + (Number(chapter.page_count) || 0),

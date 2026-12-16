@@ -70,6 +70,22 @@ export function mergeReadPayload(local, remote) {
   return { chapters: merged.slice(-3000) };
 }
 
+export function mergeSettingPayload(local, remote) {
+  if (!local) return remote;
+  if (!remote) return local;
+
+  const localTime = Number(local.updatedAt) || 0;
+  const remoteTime = Number(remote.updatedAt) || 0;
+  if (localTime > remoteTime) return local;
+  if (remoteTime > localTime) return remote;
+  // Payload lama belum punya updatedAt. Pertahankan perilaku lama: cloud
+  // menang saat keduanya sama-sama belum punya cap waktu. Untuk dua edit baru
+  // dengan milidetik yang sama, pakai pemenang deterministik agar semua
+  // perangkat menyimpulkan nilai yang sama.
+  if (localTime === 0) return remote;
+  return stableStringify(local) >= stableStringify(remote) ? local : remote;
+}
+
 export function mergePayload(collection, local, remote) {
   switch (collection) {
     case 'bookmarks':
@@ -78,6 +94,8 @@ export function mergePayload(collection, local, remote) {
       return mergeHistoryPayload(local, remote);
     case 'read':
       return mergeReadPayload(local, remote);
+    case 'settings':
+      return mergeSettingPayload(local, remote);
     default:
       return local ?? remote;
   }
@@ -100,7 +118,7 @@ export function mergeSnapshots(localSnapshot, remoteSnapshot, { localSettingsWin
       if (collection === 'settings') {
         if (localItem === undefined) items[key] = remoteItem;
         else if (remoteItem === undefined || localSettingsWin) items[key] = localItem;
-        else items[key] = remoteItem;
+        else items[key] = mergeSettingPayload(localItem, remoteItem);
       } else if (localItem === undefined) {
         items[key] = remoteItem;
       } else if (remoteItem === undefined) {

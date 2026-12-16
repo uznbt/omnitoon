@@ -1,12 +1,11 @@
-import { Routes, Route, useLocation, useNavigate, Link } from 'react-router-dom';
+import { Routes, Route, useLocation, useNavigate } from 'react-router-dom';
 import { createContext, lazy, Suspense, useEffect, useLayoutEffect, useState } from 'react';
 import Navbar from './components/Navbar';
-import BrandMark from './components/BrandMark';
+import SiteFooter from './components/SiteFooter';
 import MobileNav from './components/MobileNav';
 import SideRail from './components/SideRail';
 import NotificationCenter from './components/NotificationCenter';
 import WindowControls from './components/WindowControls';
-import { isLocalServer, isNativeShell } from './lib/mobileApp';
 import { readHomeCache } from './lib/homeCache';
 
 import AgeGate from './components/AgeGate';
@@ -79,34 +78,6 @@ function RailChrome() {
         onToggleRail={() => setRailCollapsed((value) => !value)}
       />
     </>
-  );
-}
-
-function SiteFooter() {
-  const native = isNativeShell();
-  const local = isLocalServer();
-
-  return (
-    <footer className="site-footer">
-      <div className="site-footer-inner">
-        <div>
-          <p className="footer-word"><BrandMark className="brand-o" />mni<span>toon</span></p>
-          <p className="footer-note">
-            Rak baca manga, manhwa, dan manhua berbahasa Indonesia. Katalog dikumpulkan dari sumber publik; hak cipta tetap milik penerbit dan kreatornya.
-          </p>
-        </div>
-        <div>
-          <nav className="footer-links" aria-label="Tautan footer">
-            <Link to="/pustaka">Pustaka</Link>
-            <Link to="/cari">Cari</Link>
-            <Link to="/bookmark">Koleksi</Link>
-            {!native && local && <Link to="/download">Aplikasi Android</Link>}
-            <Link to="/akun">Akun</Link>
-            <Link to="/?mobile_view=settings">Pengaturan</Link>
-          </nav>
-        </div>
-      </div>
-    </footer>
   );
 }
 
@@ -242,7 +213,7 @@ export default function App() {
             <Route path="*" element={<NotFound />} />
           </Routes>
         </Suspense>
-        {!isBarePage && <SiteFooter />}
+        {!isReaderPage && !isAuthPage && <SiteFooter />}
         {!isBarePage && <MobileNav />}
         <NotificationCenter />
       </div>

@@ -97,13 +97,51 @@ const genreEntry = (slug) => ({
 
 const DEFAULT_SENSITIVE_GENRES = ['harem', 'ecchi', 'adult', 'smut', 'doujinshi', 'gore', 'yaoi', 'yuri', 'hentai', 'mature'].map(genreEntry);
 const DEFAULT_OTHER_GENRES = ['action', 'adventure', 'comedy', 'drama', 'fantasy', 'historical', 'horror', 'isekai', 'josei', 'martial-arts', 'mecha', 'mystery', 'psychological', 'romance', 'school-life', 'sci-fi', 'seinen', 'shoujo', 'shounen', 'slice-of-life', 'sports', 'supernatural', 'thriller', 'tragedy'].map(genreEntry);
+const GENRE_CACHE_KEY = 'omnitoon_genre_catalog_v1';
+const SENSITIVE_GENRE_SLUGS = ['harem', 'ecchi', 'adult', 'smut', 'doujinshi', 'gore', 'yaoi', 'yuri', 'hentai', 'mature'];
+
+function splitGenres(genres) {
+  const sensitiveSet = new Set(SENSITIVE_GENRE_SLUGS);
+  const sensitive = [];
+  const other = [];
+  for (const g of genres) {
+    if (!g || typeof g.slug !== 'string') continue;
+    const slug = g.slug.toLowerCase();
+    const entry = { slug, name: g.name || genreEntry(slug).name };
+    if (g.sensitive === true || sensitiveSet.has(slug)) sensitive.push(entry);
+    else other.push(entry);
+  }
+  return { sensitive, other };
+}
+
+function readCachedGenreCatalog() {
+  try {
+    const cached = JSON.parse(localStorage.getItem(GENRE_CACHE_KEY) || 'null');
+    if (cached && Array.isArray(cached.sensitive) && Array.isArray(cached.other)
+      && (cached.sensitive.length > 0 || cached.other.length > 0)) {
+      return { sensitive: cached.sensitive, other: cached.other };
+    }
+  } catch {
+    /* cache rusak: pakai daftar bawaan */
+  }
+  return { sensitive: DEFAULT_SENSITIVE_GENRES, other: DEFAULT_OTHER_GENRES };
+}
+
+function writeCachedGenreCatalog(catalog) {
+  try {
+    localStorage.setItem(GENRE_CACHE_KEY, JSON.stringify(catalog));
+  } catch {
+    /* localStorage penuh atau diblokir */
+  }
+}
 
 export default function SettingsMobile() {
   const offlineDownloads = supportsOfflineDownloads();
   const { user, displayName, initial, configured: authConfigured } = useAuth();
   const sync = useSync();
-  const [sensitiveGenres, setSensitiveGenres] = useState(DEFAULT_SENSITIVE_GENRES);
-  const [otherGenres, setOtherGenres] = useState(DEFAULT_OTHER_GENRES);
+  const [genreCatalog, setGenreCatalog] = useState(readCachedGenreCatalog);
+  const sensitiveGenres = genreCatalog.sensitive;
+  const otherGenres = genreCatalog.other;
   
   const [inactiveGenres, setInactiveGenres] = useState([]);
   const [initialGenres, setInitialGenres] = useState(null);
@@ -170,31 +208,74 @@ export default function SettingsMobile() {
   );
   
   useEffect(() => {
-    fetch('/api/genres')
-      .then(res => res.json())
-      .then(data => {
-        if (data && data.genres) {
-          const sensitiveList = ['harem', 'ecchi', 'adult', 'smut', 'doujinshi', 'gore', 'yaoi', 'yuri', 'hentai', 'mature'];
-          const sensitiveSet = new Set(sensitiveList);
-          
-          const newSens = [];
-          const newOthers = [];
-          
-          data.genres.forEach(g => {
-            const slug = g.slug.toLowerCase();
-            const entry = { slug, name: g.name || genreEntry(slug).name };
-            if (g.sensitive === true || sensitiveSet.has(slug)) {
-              newSens.push(entry);
-            } else {
-              newOthers.push(entry);
-            }
-          });
-          
-          if (newSens.length > 0) setSensitiveGenres(newSens);
-          if (newOthers.length > 0) setOtherGenres(newOthers);
-        }
-      })
-      .catch(err => console.error("Error fetching genres:", err));
+    let cancelled = false;
+    let retryTimer = null;
+    let retryIndex = 0;
+    let requestSeq = 0;
+    const defaultTotal = DEFAULT_SENSITIVE_GENRES.length + DEFAULT_OTHER_GENRES.length;
+
+    const scheduleRetry = () => {
+      if (cancelled || retryTimer) return;
+      const delays = [3000, 8000, 20000];
+      const delay = delays[Math.min(retryIndex, delays.length - 1)];
+      retryIndex += 1;
+      retryTimer = setTimeout(() => {
+        retryTimer = null;
+        loadGenres();
+      }, delay);
+    };
+
+    const loadGenres = () => {
+      if (cancelled) return;
+      const seq = ++requestSeq;
+      fetch('/api/genres')
+        .then((res) => {
+          if (!res.ok) throw new Error(`Server membalas ${res.status}`);
+          return res.json();
+        })
+        .then((data) => {
+          if (cancelled || seq !== requestSeq || !data || !Array.isArray(data.genres)) return;
+          const next = splitGenres(data.genres);
+          const nextTotal = next.sensitive.length + next.other.length;
+          if (!nextTotal) {
+            scheduleRetry();
+            return;
+          }
+          // Jangan menimpa katalog lengkap dengan respons sementara yang hanya
+          // berisi daftar bawaan server (misalnya saat indeks belum siap).
+          let cachedRaw = null;
+          try {
+            cachedRaw = JSON.parse(localStorage.getItem(GENRE_CACHE_KEY) || 'null');
+          } catch {
+            cachedRaw = null;
+          }
+          const cachedTotal = cachedRaw
+            ? (cachedRaw.sensitive?.length || 0) + (cachedRaw.other?.length || 0)
+            : 0;
+          const knownTotal = Math.max(cachedTotal, defaultTotal);
+          if (knownTotal >= 20 && (nextTotal * 2 < knownTotal || next.other.length === 0)) {
+            scheduleRetry();
+            return;
+          }
+          retryIndex = 0;
+          setGenreCatalog(next);
+          writeCachedGenreCatalog(next);
+        })
+        .catch((err) => {
+          console.error('Error fetching genres:', err);
+          if (typeof navigator === 'undefined' || navigator.onLine !== false) scheduleRetry();
+        });
+    };
+    const reloadGenres = () => {
+      if (retryTimer) {
+        clearTimeout(retryTimer);
+        retryTimer = null;
+      }
+      retryIndex = 0;
+      loadGenres();
+    };
+    loadGenres();
+    window.addEventListener('online', reloadGenres);
 
     const saved = JSON.parse(localStorage.getItem('hidden_genres') || '["harem","ecchi","adult","smut","doujinshi","gore","yaoi","yuri","hentai","mature"]');
     setInactiveGenres(saved);
@@ -216,6 +297,11 @@ export default function SettingsMobile() {
     setCanOpenLinks(
       Boolean(window.OmnitoonNative && typeof window.OmnitoonNative.openLinkSettings === 'function')
     );
+    return () => {
+      cancelled = true;
+      if (retryTimer) clearTimeout(retryTimer);
+      window.removeEventListener('online', reloadGenres);
+    };
   }, []);
 
   useEffect(() => {
@@ -648,6 +734,9 @@ export default function SettingsMobile() {
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', isDark ? '#0f0d0a' : '#f2ece1');
 
+    // Simpan perubahan ke antrean sync secara sinkron sebelum reload, supaya
+    // edit saat offline tetap terkirim ketika aplikasi dibuka lagi.
+    window.dispatchEvent(new Event('omnitoon:settings'));
     sessionStorage.clear(); // Clear cached manga items
     window.location.reload();
   };

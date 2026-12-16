@@ -99,16 +99,14 @@ export default function Navbar({ railCollapsed = false, onToggleRail }) {
   }, []);
 
   const toggleTheme = () => {
-    setIsLightMode(prev => {
-      const next = !prev;
-      document.documentElement.classList.toggle('light', next);
-      localStorage.setItem('komiku-theme', next ? 'light' : 'dark');
-      window.dispatchEvent(new Event('omnitoon:settings'));
-      document.documentElement.style.colorScheme = next ? 'light' : 'dark';
-      const meta = document.querySelector('meta[name="theme-color"]');
-      if (meta) meta.setAttribute('content', next ? '#ffffff' : '#0d0d0f');
-      return next;
-    });
+    const next = !isLightMode;
+    setIsLightMode(next);
+    document.documentElement.classList.toggle('light', next);
+    localStorage.setItem('komiku-theme', next ? 'light' : 'dark');
+    window.dispatchEvent(new Event('omnitoon:settings'));
+    document.documentElement.style.colorScheme = next ? 'light' : 'dark';
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', next ? '#ffffff' : '#0d0d0f');
   };
 
   const handleSearch = async (e) => {
@@ -159,6 +157,7 @@ export default function Navbar({ railCollapsed = false, onToggleRail }) {
       localStorage.setItem('hidden_genres', JSON.stringify(inactiveGenres));
     }
 
+    window.dispatchEvent(new Event('omnitoon:settings'));
     setShowRules(false);
     window.location.reload();
   };

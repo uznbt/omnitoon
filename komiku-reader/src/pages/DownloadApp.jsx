@@ -168,13 +168,6 @@ export default function DownloadApp() {
           ))}
         </ol>
       </section>
-
-      <footer className="download-foot">
-        <span>omni<span>toon</span></span>
-        <button type="button" onClick={continueInBrowser}>
-          Tidak sekarang, buka situs web
-        </button>
-      </footer>
     </main>
   );
 }
