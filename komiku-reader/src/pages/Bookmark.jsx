@@ -109,12 +109,10 @@ function BookmarkDesktop() {
       </div>
 
       {list.length === 0 && tab === 'bookmark' ? (
-        <section className="bookmark-empty" aria-labelledby="bookmark-empty-title">
-          <p className="kicker">Masih kosong</p>
-          <h2 id="bookmark-empty-title">Belum ada judul yang disimpan.</h2>
-          <p>
-            Tekan tombol Simpan di halaman detail komik. Sebagai permulaan, coba salah satu judul pilihan ini.
-          </p>
+        <section className="bookmark-empty" aria-label="Bookmark kosong">
+          <div className={`library-empty ${recommendations?.list?.length > 0 ? 'has-recs' : ''}`} role="status">
+            <p>Belum ada bookmark</p>
+          </div>
 
           {recommendations?.list?.length > 0 && (
             <div className="bookmark-recs">
@@ -134,14 +132,10 @@ function BookmarkDesktop() {
           )}
         </section>
       ) : list.length === 0 ? (
-        <section className="bookmark-empty">
-          <p className="kicker">Masih kosong</p>
-          <h2>{tab === 'histori' ? 'Belum ada riwayat.' : 'Tidak ada yang perlu dilanjutkan.'}</h2>
-          <p>
-            {tab === 'histori'
-              ? 'Komik yang sudah kamu baca akan otomatis muncul di sini.'
-              : 'Mulai baca komik, lalu kembali ke sini untuk melanjutkan dari chapter terakhir.'}
-          </p>
+        <section className="bookmark-empty" aria-label={tab === 'histori' ? 'Riwayat kosong' : 'Lanjutkan kosong'}>
+          <div className="library-empty" role="status">
+            <p>{tab === 'histori' ? 'Belum ada riwayat' : 'Tidak ada yang perlu dilanjutkan'}</p>
+          </div>
         </section>
       ) : (
         <div className="manga-grid">

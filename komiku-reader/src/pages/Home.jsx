@@ -1194,24 +1194,6 @@ export default function Home() {
       {/* Perpustakaan Saya Section */}
       {results.length === 0 && !query && !tipe && !genre && (isLibraryView || history.length > 0 || bookmarks.length > 0) && (
         <div id="library-section" className={`mb-12 animate-fade-in ${isLibraryView ? 'block' : 'hidden md:block'}`}>
-          <div className="section-head">
-            <div>
-              <p className="kicker">Rak simpanan</p>
-              <h2>
-                {isLibraryView
-                  ? libraryTab === 'bookmark'
-                    ? 'Koleksi'
-                    : libraryTab === 'histori'
-                      ? 'Riwayat Membaca'
-                      : 'Lanjutkan Membaca'
-                  : 'Perpustakaan Saya'}
-              </h2>
-            </div>
-            <span className="section-count">
-              {libraryTab === 'lanjut' ? history.filter(item => (item.progress || 0) < 100).length : libraryTab === 'histori' ? history.length : bookmarks.length} judul
-            </span>
-          </div>
-
           {/* Tabs */}
           <div className="mb-6">
             <div className="segmented" role="group" aria-label="Filter perpustakaan">
@@ -1246,10 +1228,8 @@ export default function Home() {
                   : combinedFeed;
                 return (
                   <div className="w-full">
-                    <div className="search-empty">
-                      <p className="kicker">Masih kosong</p>
-                      <h3>Belum ada judul tersimpan.</h3>
-                      <p>Simpan komik favoritmu lewat tombol Simpan di halaman detail.</p>
+                    <div className={`library-empty ${suggestions.length > 0 ? 'has-recs' : ''}`} role="status">
+                      <p>Belum ada bookmark</p>
                     </div>
                     {suggestions.length > 0 && (
                       <div className="library-recs mt-6 w-full">
@@ -1266,19 +1246,15 @@ export default function Home() {
               }
               if (libraryTab === 'histori') {
                 return (
-                  <div className="search-empty">
-                    <p className="kicker">Masih kosong</p>
-                    <h3>Belum ada riwayat.</h3>
-                    <p>Komik yang sudah kamu baca akan otomatis muncul di sini.</p>
+                  <div className="library-empty" role="status">
+                    <p>Belum ada riwayat</p>
                   </div>
                 );
               }
               if (libraryTab === 'lanjut') {
                 return (
-                  <div className="search-empty">
-                    <p className="kicker">Belum ada bacaan</p>
-                    <h3>Tidak ada yang perlu dilanjutkan.</h3>
-                    <p>Mulai baca komik, lalu kembali ke sini untuk melanjutkan dari chapter terakhir.</p>
+                  <div className="library-empty" role="status">
+                    <p>Tidak ada yang perlu dilanjutkan</p>
                   </div>
                 );
               }

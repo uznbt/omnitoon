@@ -3366,24 +3366,7 @@ html.light .nav-pop { box-shadow: 0 18px 40px rgba(23, 19, 15, 0.12); }
 }
 
 .bookmark-empty {
-  border-top: 1px solid var(--ui-line);
-  padding: 2.2rem 0 0;
-}
-
-.bookmark-empty h2 {
-  margin-top: 0.5rem;
-  color: var(--ui-text);
-  font-size: clamp(1.3rem, 3.5vw, 1.8rem);
-  font-weight: 800;
-  letter-spacing: -0.04em;
-}
-
-.bookmark-empty > p:not(.kicker) {
-  margin-top: 0.5rem;
-  max-width: 56ch;
-  color: var(--ui-muted);
-  font-size: 0.84rem;
-  line-height: 1.65;
+  padding: 0;
 }
 
 .bookmark-recs { margin-top: 2.2rem; }
@@ -4552,6 +4535,27 @@ html.rail-collapsed .rail-link:focus-visible::after {
 
 .downloads-empty.is-simple p {
   max-width: none;
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+
+.library-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 42vh;
+  padding: 1rem 0;
+  color: var(--ui-muted);
+  text-align: center;
+}
+
+.library-empty.has-recs {
+  min-height: 0;
+  padding: 2.4rem 0;
+}
+
+.library-empty p {
+  margin: 0;
   font-size: 0.9rem;
   line-height: 1.6;
 }
