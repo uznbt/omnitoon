@@ -77,6 +77,14 @@ Environment yang didukung:
 - `OMNITOON_HOST` atau `MANGATERMUX_HOST` — default `127.0.0.1` (hanya perangkat
   ini). Set `0.0.0.0` secara eksplisit hanya bila ingin membuka server ke LAN.
   Tunnel Cloudflare/ngrok tetap bekerja lewat loopback.
+- `OMNITOON_APP_ONLY=1` atau `MANGATERMUX_APP_ONLY=1` — wajibkan token sesi acak
+  untuk semua route. Shell desktop dan Android selalu menyalakan mode ini:
+  WebView dibuka ke `/?token=...`, server menukarnya dengan cookie HttpOnly lalu
+  redirect ke `/`. Browser lain di perangkat yang sama mendapat 403. Pemanggil
+  native yang tidak punya cookie jar WebView (DownloadManager Android) memakai
+  header `X-Omnitoon-Token`. Request mirror publik yang datang lewat Cloudflare
+  atau ngrok (Host publik + header proxy) tetap dilayani selama mirror memang
+  dinyalakan.
 
 Untuk desktop, shell memakai `127.0.0.1` dan port tetap `47821` supaya origin
 WebView (localStorage bookmark, riwayat, tema) bertahan antar peluncuran. Port

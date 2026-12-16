@@ -100,6 +100,8 @@ fn start_core(app: &tauri::App) -> Result<u16, String> {
     // attaches a plain WebView to the still-running core instead.
     #[cfg(target_os = "android")]
     let port_file = data_dir.join("core.port");
+    #[cfg(target_os = "android")]
+    let token_file = data_dir.join("core.token");
 
     let config = CoreConfig {
         base_dir: Some(data_dir),
@@ -108,9 +110,17 @@ fn start_core(app: &tauri::App) -> Result<u16, String> {
         #[cfg(not(target_os = "android"))]
         catalog: Some(CATALOG),
         app_version: Some(app.package_info().version.to_string()),
+        app_only: true,
         ..Default::default()
     };
     omnitoon::init(config)?;
+
+    // The recreated Android activity has no Tauri window, so its fallback
+    // WebView reads the per-launch bootstrap token from app-private storage.
+    #[cfg(target_os = "android")]
+    if let Some(token) = omnitoon::app_token() {
+        let _ = std::fs::write(&token_file, token);
+    }
 
     let (port_tx, port_rx) = mpsc::sync_channel::<Result<u16, String>>(1);
     let (shutdown_tx, shutdown_rx) = oneshot::channel::<()>();
@@ -274,15 +284,21 @@ pub fn run() {
             // keeps the native traffic lights, so leave its decorations alone.
             #[cfg(all(desktop, not(target_os = "macos")))]
             window.set_decorations(false)?;
-            let url = format!("http://127.0.0.1:{port}/");
+            let origin = format!("http://127.0.0.1:{port}");
+            let url = match omnitoon::app_token() {
+                Some(token) => format!("{origin}/?token={token}"),
+                None => format!("{origin}/"),
+            };
             window.navigate(url.parse()?)?;
             window.show()?;
 
             // The window config already points at the preferred loopback
             // origin, but the core can fall back to a random port. Keep
             // nudging the WebView until it is on the port the core bound.
+            // Compare origins only: the bootstrap URL redirects to `/`.
             let retry_window = window.clone();
             let target = url.clone();
+            let origin_check = origin;
             std::thread::spawn(move || {
                 for _ in 0..6 {
                     std::thread::sleep(Duration::from_millis(400));
@@ -290,7 +306,7 @@ pub fn run() {
                         .url()
                         .map(|value| value.to_string())
                         .unwrap_or_default();
-                    if current.starts_with(&target) {
+                    if current.starts_with(&origin_check) {
                         return;
                     }
                     let _ = retry_window.navigate(target.parse().unwrap());

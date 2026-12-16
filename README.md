@@ -249,6 +249,11 @@ publik.
   Recent Apps selalu tampil.
   Aplikasi desktop mematikan tunnel saat ditutup, jadi nyalakan lagi setelah
   dibuka.
+- Server lokal aplikasi desktop dan Android berjalan dalam mode app-only:
+  setiap request wajib membawa token sesi acak yang hanya diketahui WebView
+  aplikasi. Browser lain di perangkat yang sama, perangkat LAN, dan aplikasi
+  Android lain mendapat 403. Mirror publik tetap opsional dan hanya terbuka
+  setelah kunci tunnel dinyalakan.
 - Ingress Cloudflare harus diarahkan ke `http://127.0.0.1:8080`.
 - Katalog `play.db.omz` tertanam di paket dan disemai ke folder data saat
   pertama dijalankan, jadi tidak perlu mengunduh database terpisah.

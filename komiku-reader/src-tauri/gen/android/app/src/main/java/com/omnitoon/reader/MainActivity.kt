@@ -384,13 +384,21 @@ class MainActivity : TauriActivity() {
     }
     setContentView(view)
     configureWebView(view)
-    view.loadUrl("http://127.0.0.1:${corePort()}/")
+    val token = coreToken()
+    val bootstrap = if (token.isNotEmpty()) "?token=$token" else ""
+    view.loadUrl("http://127.0.0.1:${corePort()}/$bootstrap")
   }
 
   private fun corePort(): Int = try {
     File(dataDir, "core.port").readText().trim().toInt()
   } catch (_: Exception) {
     47821
+  }
+
+  private fun coreToken(): String = try {
+    File(dataDir, "core.token").readText().trim()
+  } catch (_: Exception) {
+    ""
   }
 
   override fun onNewIntent(intent: Intent) {
@@ -854,6 +862,14 @@ class MainActivity : TauriActivity() {
   private fun canInstallPackages(): Boolean =
     Build.VERSION.SDK_INT < Build.VERSION_CODES.O || packageManager.canRequestPackageInstalls()
 
+  private fun isLoopbackHost(host: String?): Boolean {
+    val normalized = host?.lowercase() ?: return false
+    return normalized == "127.0.0.1" ||
+      normalized == "localhost" ||
+      normalized == "::1" ||
+      normalized == "[::1]"
+  }
+
   /// Updates normally point at the loopback server, which downloads from
   /// GitHub with resume/retry and then serves the finished APK. A direct
   /// GitHub URL is still accepted as a fallback for older servers.
@@ -865,10 +881,7 @@ class MainActivity : TauriActivity() {
     }
     when (uri.scheme?.lowercase()) {
       "https" -> return true
-      "http" -> {
-        val host = uri.host?.lowercase() ?: return false
-        return host == "127.0.0.1" || host == "localhost" || host == "::1" || host == "[::1]"
-      }
+      "http" -> return isLoopbackHost(uri.host)
       else -> return false
     }
   }
@@ -999,7 +1012,8 @@ class MainActivity : TauriActivity() {
       } else {
         "Mengunduh pembaruan aplikasi"
       }
-      val download = DownloadManager.Request(Uri.parse(request.url))
+      val uri = Uri.parse(request.url)
+      val download = DownloadManager.Request(uri)
         .setTitle(title)
         .setDescription(description)
         .setMimeType(APK_MIME)
@@ -1009,6 +1023,12 @@ class MainActivity : TauriActivity() {
           Environment.DIRECTORY_DOWNLOADS,
           updateFileName(request.kind),
         )
+      // The loopback core runs in app-only mode. DownloadManager has its own
+      // cookie jar, so authenticate its local URLs with the session header.
+      if (isLoopbackHost(uri.host)) {
+        val token = coreToken()
+        if (token.isNotEmpty()) download.addRequestHeader("X-Omnitoon-Token", token)
+      }
       val manager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
       updateHandled = false
       updateDownloadId = manager.enqueue(download)

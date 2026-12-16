@@ -2782,33 +2782,190 @@ fn build_sitemap() -> Result<String, String> {
     Ok(out)
 }
 
+const APP_SESSION_COOKIE: &str = "omnitoon_session";
+const APP_TOKEN_HEADER: &str = "x-omnitoon-token";
+const PROXY_MARKERS: [&str; 3] = ["cf-ray", "cf-connecting-ip", "x-forwarded-for"];
+
+/// Per-launch capability token when the core runs in app-only mode. The shell
+/// passes it to its WebView once; browsers on the same device never see it.
+static APP_TOKEN: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+/// Token for the current app-only session, if app-only mode was enabled during
+/// [`init`]. Shells use this to open the WebView at `/?token=...`.
+pub fn app_token() -> Option<String> {
+    APP_TOKEN.get().cloned()
+}
+
+fn host_header(headers: &HeaderMap) -> Option<&str> {
+    headers
+        .get(header::HOST)
+        .and_then(|value| value.to_str().ok())
+        .map(str::trim)
+}
+
+fn hostname_without_port(host: &str) -> &str {
+    match host.strip_prefix('[') {
+        Some(rest) => rest.split(']').next().unwrap_or_default(),
+        None => host.split(':').next().unwrap_or_default(),
+    }
+}
+
+fn host_is_loopback(host: &str) -> bool {
+    let hostname = hostname_without_port(host);
+    ["127.0.0.1", "localhost", "::1"]
+        .iter()
+        .any(|candidate| hostname.eq_ignore_ascii_case(candidate))
+}
+
 /// Only the device running the server may download the APK. The APK carries the
 /// tunnel token, so serving it through the public tunnel would hand that token
 /// to anyone who asks.
 fn is_loopback_request(headers: &HeaderMap) -> bool {
     // Cloudflare sets these at the edge and overwrites client values, so a
     // proxied request can never strip them. A local request has none.
-    if ["cf-ray", "cf-connecting-ip", "x-forwarded-for"]
+    if PROXY_MARKERS
         .iter()
         .any(|name| headers.contains_key(*name))
     {
         return false;
     }
 
-    let Some(host) = headers
-        .get(header::HOST)
-        .and_then(|value| value.to_str().ok())
-    else {
+    host_header(headers).is_some_and(host_is_loopback)
+}
+
+/// Requests relayed by the opt-in public mirror (Cloudflare Tunnel/ngrok).
+/// Direct loopback browser traffic carries a loopback Host and none of the
+/// proxy headers, so the app-only gate can keep blocking it while sharing
+/// stays usable once the user unlocks the mirror.
+fn is_tunnel_proxy_request(headers: &HeaderMap) -> bool {
+    let proxied = PROXY_MARKERS
+        .iter()
+        .any(|name| headers.contains_key(*name));
+    if !proxied {
+        return false;
+    }
+    let Some(host) = host_header(headers) else {
         return false;
     };
-    let host = host.trim();
-    let hostname = match host.strip_prefix('[') {
-        Some(rest) => rest.split(']').next().unwrap_or_default(),
-        None => host.split(':').next().unwrap_or_default(),
-    };
-    ["127.0.0.1", "localhost", "::1"]
+    !host.is_empty() && !host_is_loopback(host)
+}
+
+fn token_matches(candidate: &str, expected: &str) -> bool {
+    let candidate = candidate.as_bytes();
+    let expected = expected.as_bytes();
+    if candidate.len() != expected.len() {
+        return false;
+    }
+    candidate
         .iter()
-        .any(|candidate| hostname.eq_ignore_ascii_case(candidate))
+        .zip(expected)
+        .fold(0u8, |diff, (left, right)| diff | (left ^ right))
+        == 0
+}
+
+fn query_token(query: Option<&str>) -> Option<String> {
+    for pair in query?.split('&') {
+        let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
+        let Ok(key) = urlencoding::decode(key) else {
+            continue;
+        };
+        if key != "token" {
+            continue;
+        }
+        if let Ok(value) = urlencoding::decode(value) {
+            return Some(value.into_owned());
+        }
+    }
+    None
+}
+
+fn request_has_app_token(headers: &HeaderMap, expected: &str) -> bool {
+    if let Some(value) = headers
+        .get(APP_TOKEN_HEADER)
+        .and_then(|value| value.to_str().ok())
+    {
+        if token_matches(value.trim(), expected) {
+            return true;
+        }
+    }
+    if let Some(value) = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+    {
+        let value = value.trim();
+        if let Some(token) = value
+            .strip_prefix("Bearer ")
+            .or_else(|| value.strip_prefix("bearer "))
+        {
+            if token_matches(token.trim(), expected) {
+                return true;
+            }
+        }
+    }
+    for raw in headers.get_all(header::COOKIE) {
+        let Ok(raw) = raw.to_str() else {
+            continue;
+        };
+        for part in raw.split(';') {
+            let Some((name, value)) = part.trim().split_once('=') else {
+                continue;
+            };
+            if name == APP_SESSION_COOKIE && token_matches(value.trim(), expected) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn app_bootstrap_response(token: &str) -> Response {
+    let cookie = format!("{APP_SESSION_COOKIE}={token}; HttpOnly; SameSite=Strict; Path=/");
+    let mut response = Response::new(Body::empty());
+    *response.status_mut() = StatusCode::SEE_OTHER;
+    let headers = response.headers_mut();
+    headers.insert(header::LOCATION, HeaderValue::from_static("/"));
+    if let Ok(value) = HeaderValue::from_str(&cookie) {
+        headers.insert(header::SET_COOKIE, value);
+    }
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
+}
+
+/// In app-only mode every route requires the per-launch token. The shell opens
+/// `/?token=...`; the server swaps it for an HttpOnly cookie and redirects to
+/// `/`, so the WebView keeps working while other browsers on the same machine
+/// get 403.
+async fn app_only_gate(
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    request: Request,
+    next: Next,
+) -> Response {
+    let Some(expected) = app_token() else {
+        return next.run(request).await;
+    };
+    if !peer.ip().is_loopback() {
+        return error(
+            StatusCode::FORBIDDEN,
+            "Hanya bisa diakses dari aplikasi Omnitoon.",
+        );
+    }
+    if is_tunnel_proxy_request(request.headers()) {
+        return next.run(request).await;
+    }
+    if request_has_app_token(request.headers(), &expected) {
+        return next.run(request).await;
+    }
+    if request.method() == Method::GET && request.uri().path() == "/" {
+        if let Some(candidate) = query_token(request.uri().query()) {
+            if token_matches(&candidate, &expected) {
+                return app_bootstrap_response(&expected);
+            }
+        }
+    }
+    error(
+        StatusCode::FORBIDDEN,
+        "Hanya bisa diakses dari aplikasi Omnitoon.",
+    )
 }
 
 /// A local request must come from a loopback peer as well as carry a loopback
@@ -3294,6 +3451,9 @@ pub struct CoreConfig {
     /// Version of the shell app that embeds the core. The update check compares
     /// releases against this value instead of the core crate's own version.
     pub app_version: Option<String>,
+    /// Require a per-launch token on every HTTP request. Shells enable this so
+    /// browsers on the same machine (and LAN clients) cannot open the reader.
+    pub app_only: bool,
 }
 
 impl std::fmt::Debug for CoreConfig {
@@ -3305,6 +3465,7 @@ impl std::fmt::Debug for CoreConfig {
             .field("assets", &self.assets.as_ref().map(|_| "embedded"))
             .field("catalog", &self.catalog.map(<[u8]>::len))
             .field("app_version", &self.app_version)
+            .field("app_only", &self.app_only)
             .finish()
     }
 }
@@ -3327,6 +3488,7 @@ impl CoreConfig {
             assets: None,
             catalog: None,
             app_version: None,
+            app_only: env_flag(&["MANGATERMUX_APP_ONLY", "OMNITOON_APP_ONLY"]),
         }
     }
 }
@@ -3339,10 +3501,24 @@ fn env_path(keys: &[&str]) -> Option<PathBuf> {
     })
 }
 
+fn env_flag(keys: &[&str]) -> bool {
+    keys.iter().any(|key| {
+        std::env::var(key)
+            .map(|value| {
+                matches!(
+                    value.trim().to_ascii_lowercase().as_str(),
+                    "1" | "true" | "yes" | "on"
+                )
+            })
+            .unwrap_or(false)
+    })
+}
+
 /// Initialise the core: apply path overrides, create the data directories, and
 /// open the SQLite schema. Safe to call once per process.
 pub fn init(config: CoreConfig) -> Result<(), String> {
     root_guard::relaunch_without_root()?;
+    let app_only = config.app_only;
     if let Some(base) = config.base_dir {
         util::set_base_dir(base)?;
     }
@@ -3382,6 +3558,12 @@ pub fn init(config: CoreConfig) -> Result<(), String> {
             .map_err(|err| format!("gagal menyiapkan database terkompresi: {err}"))?;
     }
     db::init().map_err(|err| format!("gagal inisialisasi database: {err}"))?;
+    if app_only && APP_TOKEN.get().is_none() {
+        use rand::RngCore;
+        let mut bytes = [0u8; 32];
+        rand::rng().fill_bytes(&mut bytes);
+        let _ = APP_TOKEN.set(hex::encode(bytes));
+    }
     Ok(())
 }
 
@@ -3493,6 +3675,7 @@ pub fn router() -> Router {
                 .and(NotForContentType::const_new("application/vnd.android.package-archive")),
         ))
         .layer(cors)
+        .layer(middleware::from_fn(app_only_gate))
         .layer(middleware::from_fn(security_headers))
 }
 
@@ -3506,6 +3689,9 @@ pub async fn run(addr: &str) -> Result<(), String> {
         .map(|value| value.to_string())
         .unwrap_or_else(|_| addr.to_string());
     println!("[OMNITOON] Rust server listening on http://{local}");
+    if let Some(token) = app_token() {
+        println!("[OMNITOON] Mode app-only aktif; bootstrap: http://{local}/?token={token}");
+    }
 
     let server = axum::serve(
         listener,
@@ -3542,9 +3728,11 @@ pub async fn shutdown_signal() {
 #[cfg(test)]
 mod tests {
     use super::{
-        build_offline_tile_manifest, db, external_detail_from_value, freshness, is_local_request,
-        is_loopback_request, normalized_chapter_url, offline_json, parse_byte_range,
-        read_offline_tile_manifest, safe_dist_path, serve_catchall,
+        app_bootstrap_response, build_offline_tile_manifest, db, external_detail_from_value,
+        freshness, is_local_request, is_loopback_request, is_tunnel_proxy_request,
+        normalized_chapter_url, offline_json, parse_byte_range, query_token,
+        read_offline_tile_manifest, request_has_app_token, safe_dist_path, serve_catchall,
+        token_matches,
     };
     use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
     use serde_json::json;
@@ -3578,6 +3766,67 @@ mod tests {
         let mut proxied = headers("127.0.0.1:8080");
         proxied.insert("cf-ray", HeaderValue::from_static("abc-SIN"));
         assert!(!is_loopback_request(&proxied));
+    }
+
+    #[test]
+    fn app_tokens_are_accepted_from_cookie_and_header() {
+        let token = "0123456789abcdef";
+        let mut cookie = HeaderMap::new();
+        cookie.insert(
+            header::COOKIE,
+            HeaderValue::from_static("theme=dark; omnitoon_session=0123456789abcdef"),
+        );
+        assert!(request_has_app_token(&cookie, token));
+        assert!(!request_has_app_token(&cookie, "wrong-token"));
+
+        let mut header = HeaderMap::new();
+        header.insert(
+            "x-omnitoon-token",
+            HeaderValue::from_static("0123456789abcdef"),
+        );
+        assert!(request_has_app_token(&header, token));
+
+        let mut bearer = HeaderMap::new();
+        bearer.insert(
+            header::AUTHORIZATION,
+            HeaderValue::from_static("Bearer 0123456789abcdef"),
+        );
+        assert!(request_has_app_token(&bearer, token));
+    }
+
+    #[test]
+    fn bootstrap_token_sets_cookie_and_redirects() {
+        assert_eq!(
+            query_token(Some("foo=1&token=abc123")),
+            Some("abc123".to_string())
+        );
+        assert!(token_matches("abc123", "abc123"));
+        assert!(!token_matches("abc123", "abc124"));
+
+        let response = app_bootstrap_response("abc123");
+        assert_eq!(response.status(), StatusCode::SEE_OTHER);
+        assert_eq!(response.headers().get(header::LOCATION).unwrap(), "/");
+        let cookie = response
+            .headers()
+            .get(header::SET_COOKIE)
+            .unwrap()
+            .to_str()
+            .unwrap();
+        assert!(cookie.contains("omnitoon_session=abc123"));
+        assert!(cookie.contains("HttpOnly"));
+        assert!(cookie.contains("SameSite=Strict"));
+    }
+
+    #[test]
+    fn only_public_proxied_hosts_bypass_the_app_gate() {
+        let mut proxied = headers("omnitoon.my.id");
+        proxied.insert("cf-ray", HeaderValue::from_static("abc-SIN"));
+        assert!(is_tunnel_proxy_request(&proxied));
+
+        let mut local = headers("127.0.0.1:47821");
+        local.insert("cf-ray", HeaderValue::from_static("abc-SIN"));
+        assert!(!is_tunnel_proxy_request(&local));
+        assert!(!is_tunnel_proxy_request(&headers("omnitoon.my.id")));
     }
 
     #[test]
