@@ -21,7 +21,6 @@ const EMPTY_STATUS = {
   supported: false,
   keepAlive: false,
   serviceActive: false,
-  hideRecents: false,
   batteryOptimized: true,
 };
 
@@ -34,7 +33,6 @@ export function backgroundStatus() {
       supported: Boolean(data.supported),
       keepAlive: Boolean(data.keepAlive),
       serviceActive: Boolean(data.serviceActive),
-      hideRecents: Boolean(data.hideRecents),
       batteryOptimized: Boolean(data.batteryOptimized),
     };
   } catch {
@@ -49,19 +47,6 @@ export function setKeepAliveEnabled(enabled) {
   }
   try {
     const result = parseJson(bridge.setKeepAlive(Boolean(enabled)));
-    return result.ok ? { ok: true } : { ok: false, error: result.error || 'gagal' };
-  } catch (error) {
-    return { ok: false, error: String(error) };
-  }
-}
-
-export function setHideRecentsEnabled(enabled) {
-  const bridge = androidBridge();
-  if (!bridge || typeof bridge.setHideRecents !== 'function') {
-    return { ok: false, error: 'build ini belum mendukung mode latar belakang' };
-  }
-  try {
-    const result = parseJson(bridge.setHideRecents(Boolean(enabled)));
     return result.ok ? { ok: true } : { ok: false, error: result.error || 'gagal' };
   } catch (error) {
     return { ok: false, error: String(error) };

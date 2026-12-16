@@ -30,7 +30,6 @@ import {
 import {
   backgroundStatus as readBackgroundStatus,
   setKeepAliveEnabled,
-  setHideRecentsEnabled,
   openBatterySettings,
   batteryHint,
 } from '../lib/background';
@@ -184,7 +183,6 @@ export default function SettingsMobile() {
     supported: false,
     keepAlive: false,
     serviceActive: false,
-    hideRecents: false,
     batteryOptimized: true,
   });
   const [backgroundNote, setBackgroundNote] = useState('');
@@ -393,7 +391,6 @@ export default function SettingsMobile() {
         current.supported === next.supported
           && current.keepAlive === next.keepAlive
           && current.serviceActive === next.serviceActive
-          && current.hideRecents === next.hideRecents
           && current.batteryOptimized === next.batteryOptimized
           ? current
           : next
@@ -560,17 +557,6 @@ export default function SettingsMobile() {
       keepAlive: next,
       serviceActive: next || current.serviceActive,
     }));
-  };
-
-  const toggleHideRecents = async () => {
-    const next = !background.hideRecents;
-    setBackgroundNote('');
-    const result = await setHideRecentsEnabled(next);
-    if (!result.ok) {
-      setBackgroundNote(`Gagal mengubah tampilan Recent Apps: ${result.error}`);
-      return;
-    }
-    setBackground((current) => ({ ...current, hideRecents: next }));
   };
 
   const openBattery = () => {
@@ -1173,9 +1159,7 @@ export default function SettingsMobile() {
           </p>
           <p className="settings-links-hint mt-2">
             Saat mirror aktif, Omnitoon tetap berjalan di latar belakang dan
-            kartunya tetap muncul di Recent Apps. Kalau HP kamu mematikan
-            aplikasi saat kartu di-swipe, aktifkan Sembunyikan dari Recent Apps
-            di bagian Latar belakang.
+            kartunya selalu tampil di Recent Apps.
           </p>
         </section>
       )}
@@ -1186,7 +1170,7 @@ export default function SettingsMobile() {
           <div className="settings-list">
             <div className="settings-row" onClick={toggleKeepAlive}>
               <div>
-                <p className="font-semibold">Tetap berjalan seperti Termux</p>
+                <p className="font-semibold">Tetap berjalan di latar belakang</p>
                 <p className="mt-0.5 text-[11px] text-slate-500">
                   {background.keepAlive
                     ? 'Aktif — notifikasi permanen menjaga aplikasi tetap hidup setelah keluar atau di-swipe dari Recent Apps.'
@@ -1223,21 +1207,6 @@ export default function SettingsMobile() {
                 </button>
               </div>
             )}
-            <div className="settings-row" onClick={toggleHideRecents}>
-              <div>
-                <p className="font-semibold">Sembunyikan dari Recent Apps</p>
-                <p className="mt-0.5 text-[11px] text-slate-500">
-                  {background.hideRecents
-                    ? 'Aktif — kartu Omnitoon tidak tampil di daftar aplikasi terbaru.'
-                    : 'Mati — kartu tetap tampil seperti aplikasi biasa.'}
-                </p>
-              </div>
-              <Switch
-                checked={background.hideRecents}
-                onChange={toggleHideRecents}
-                label="Sembunyikan dari Recent Apps"
-              />
-            </div>
           </div>
           {backgroundNote && (
             <p className="settings-links-hint mt-2 text-amber-400" role="status">{backgroundNote}</p>

@@ -126,9 +126,9 @@ class MainActivity : TauriActivity() {
   }
 
   override fun onPause() {
-    // Apply the optional hide-from-recents preference before the system
-    // snapshots this task. The default keeps the card visible, like Termux.
-    syncRecentsVisibility()
+    // The task card always stays in Recent Apps. Clear any stale exclusion
+    // from an older build before the system snapshots this task.
+    ensureRecentsVisible()
     super.onPause()
   }
 
@@ -136,7 +136,7 @@ class MainActivity : TauriActivity() {
     super.onResume()
     maybeStartPendingNode()
     maybeStartKeepAlive()
-    syncRecentsVisibility()
+    ensureRecentsVisible()
     // The user may have just allowed installs from Omnitoon. Resume the step
     // that was waiting on that permission instead of asking them to tap again.
     if (!canInstallPackages()) return
@@ -193,21 +193,15 @@ class MainActivity : TauriActivity() {
   }
 
   /**
-   * Hiding the task is now opt-in. Some launchers force-stop any process the
-   * user swipes away, so a user can hide the card instead of relying on the
-   * foreground service alone. By default the card stays visible, like Termux.
+   * The app never hides its task. Older builds excluded it from Recent Apps
+   * while the mirror was on, so clear that flag when the user updates.
    */
-  private fun syncRecentsVisibility() {
-    val prefs = getSharedPreferences(NodeProtocol.PREFS, Context.MODE_PRIVATE)
-    setRecentsHidden(prefs.getBoolean(NodeProtocol.PREF_HIDE_RECENTS, false))
-  }
-
-  private fun setRecentsHidden(hidden: Boolean) {
+  private fun ensureRecentsVisible() {
     try {
       val manager = getSystemService(ActivityManager::class.java) ?: return
       val tasks = manager.appTasks
       val task = tasks.firstOrNull { it.taskInfo?.taskId == taskId } ?: tasks.firstOrNull()
-      task?.setExcludeFromRecents(hidden)
+      task?.setExcludeFromRecents(false)
     } catch (_: Throwable) {
       // Some OEM launchers reject the call. The foreground service still helps.
     }
@@ -416,11 +410,9 @@ class MainActivity : TauriActivity() {
         // It is what keeps the reader process alive after the task is swiped.
         @JavascriptInterface
         fun backgroundStatus(): String = JSONObject().apply {
-          val prefs = getSharedPreferences(NodeProtocol.PREFS, Context.MODE_PRIVATE)
           put("supported", true)
           put("keepAlive", NodeService.keepAliveEnabled(this@MainActivity))
           put("serviceActive", NodeService.isActive())
-          put("hideRecents", prefs.getBoolean(NodeProtocol.PREF_HIDE_RECENTS, false))
           put("batteryOptimized", !isIgnoringBatteryOptimizations())
         }.toString()
 
@@ -430,16 +422,6 @@ class MainActivity : TauriActivity() {
             if (enabled) requestNodeNotificationPermission()
             NodeService.setKeepAlive(this@MainActivity, enabled)
           }
-          return JSONObject().put("ok", true).toString()
-        }
-
-        @JavascriptInterface
-        fun setHideRecents(enabled: Boolean): String {
-          getSharedPreferences(NodeProtocol.PREFS, Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean(NodeProtocol.PREF_HIDE_RECENTS, enabled)
-            .apply()
-          runOnUiThread { syncRecentsVisibility() }
           return JSONObject().put("ok", true).toString()
         }
 
@@ -519,7 +501,6 @@ class MainActivity : TauriActivity() {
           // node_enabled.
           TokenVault.lock(this@MainActivity)
           NodeService.setTunnel(this@MainActivity, false)
-          runOnUiThread { syncRecentsVisibility() }
           return JSONObject().put("ok", true).toString()
         }
 
@@ -537,7 +518,6 @@ class MainActivity : TauriActivity() {
           runOnUiThread {
             if (enabled) requestNodeNotificationPermission()
             NodeService.setTunnel(this@MainActivity, enabled)
-            syncRecentsVisibility()
           }
           return JSONObject().put("ok", true).toString()
         }

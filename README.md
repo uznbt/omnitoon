@@ -47,7 +47,7 @@
 | ⚡ | **Backend Rust** | Server lokal ringan, cepat, dan tidak butuh server terpisah. |
 | 🔄 | **Pembaruan terverifikasi** | Unduhan APK bisa dilanjutkan, dicek SHA-256, lalu dipasang dari cache lokal. |
 | 🌐 | **Mirror opsional** | Bagikan rak bacaan lewat Cloudflare Tunnel langsung dari HP atau desktop. |
-| 🔋 | **Tetap hidup** | Foreground service menjaga aplikasi Android tetap berjalan setelah keluar atau di-swipe dari Recent Apps, seperti Termux. Bisa dimatikan di Pengaturan. |
+| 🔋 | **Tetap hidup** | Foreground service menjaga aplikasi Android tetap berjalan setelah keluar atau di-swipe dari Recent Apps. Bisa dimatikan di Pengaturan. |
 
 ## Katalog
 
@@ -231,10 +231,9 @@ publik.
   Android memakai foreground service dengan notifikasi permanen agar tetap
   hidup setelah keluar atau di-swipe dari Recent Apps. Mode ini menyala
   otomatis untuk pengguna mirror dan bisa diatur di **Pengaturan → Latar
-  belakang** (muncul setelah vault dibuka). Kartu Recent Apps tetap tampil;
-  opsi **Sembunyikan dari Recent Apps** tersedia untuk HP yang mematikan
-  aplikasi saat kartu di-swipe. Aplikasi desktop mematikan tunnel saat ditutup,
-  jadi nyalakan lagi setelah dibuka.
+  belakang** (muncul setelah vault dibuka). Kartu Recent Apps selalu tampil.
+  Aplikasi desktop mematikan tunnel saat ditutup, jadi nyalakan lagi setelah
+  dibuka.
 - Ingress Cloudflare harus diarahkan ke `http://127.0.0.1:8080`.
 - Katalog `play.db.omz` tertanam di paket dan disemai ke folder data saat
   pertama dijalankan, jadi tidak perlu mengunduh database terpisah.

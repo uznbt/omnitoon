@@ -34,10 +34,9 @@ import java.util.concurrent.atomic.AtomicBoolean
  *
  * A plain WebView app is a cached process: Android may kill it as soon as the
  * task leaves the screen. A foreground service with a persistent notification
- * gives the reader the same lifetime Termux users expect, even after the task
- * is swiped away. The helper still lives in its own package and only gets
- * bound after the vault is unlocked, so the tunnel can never outlive the
- * reader process that serves its origin.
+ * keeps the reader alive even after the task is swiped away. The helper still
+ * lives in its own package and only gets bound after the vault is unlocked, so
+ * the tunnel can never outlive the reader process that serves its origin.
  */
 class NodeService : Service() {
   private val running = AtomicBoolean(false)
