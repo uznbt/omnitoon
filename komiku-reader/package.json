@@ -1,7 +1,7 @@
 {
   "name": "komiku-reader",
   "private": true,
-  "version": "1.0.51",
+  "version": "1.0.52",
   "license": "GPL-3.0-only",
   "type": "module",
   "scripts": {
