@@ -183,9 +183,8 @@ class MainActivity : TauriActivity() {
 
   /**
    * The keep-alive foreground service is independent from the tunnel. It is
-   * opt-in for new installs, but mirror users get it automatically so the
-   * reader process and loopback server survive leaving the app or swiping it
-   * away.
+   * on by default so the reader process and loopback server survive leaving
+   * the app or swiping it away. The switch in Settings can turn it off.
    */
   private fun maybeStartKeepAlive() {
     if (!NodeService.keepAliveEnabled(this)) return

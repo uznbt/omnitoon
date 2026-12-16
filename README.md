@@ -230,8 +230,8 @@ publik.
   lagi saat aplikasi Android dibuka, termasuk setelah HP reboot. Aplikasi
   Android memakai foreground service dengan notifikasi permanen agar tetap
   hidup setelah keluar atau di-swipe dari Recent Apps. Mode ini menyala
-  otomatis untuk pengguna mirror dan bisa diatur di **Pengaturan → Latar
-  belakang** (muncul setelah vault dibuka). Kartu Recent Apps selalu tampil.
+  otomatis sejak awal dan bisa dimatikan di **Pengaturan → Latar belakang**
+  (muncul setelah vault dibuka). Kartu Recent Apps selalu tampil.
   Aplikasi desktop mematikan tunnel saat ditutup, jadi nyalakan lagi setelah
   dibuka.
 - Ingress Cloudflare harus diarahkan ke `http://127.0.0.1:8080`.

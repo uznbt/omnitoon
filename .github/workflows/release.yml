@@ -679,7 +679,7 @@ jobs:
             update atau restart.
           - Aplikasi memakai foreground service dengan notifikasi permanen,
             jadi tetap hidup setelah keluar atau di-swipe dari Recent Apps.
-            Nyala otomatis untuk pengguna mirror dan bisa diatur di
+            Nyala otomatis secara default dan bisa dimatikan di
             Pengaturan > Latar belakang.
           - Kartu Recent Apps selalu tampil dan tidak bisa disembunyikan.
           - /api/apk hanya melayani loopback; request lewat domain publik

@@ -1173,7 +1173,9 @@ export default function SettingsMobile() {
                 <p className="font-semibold">Tetap berjalan di latar belakang</p>
                 <p className="mt-0.5 text-[11px] text-slate-500">
                   {background.keepAlive
-                    ? 'Aktif — notifikasi permanen menjaga aplikasi tetap hidup setelah keluar atau di-swipe dari Recent Apps.'
+                    ? background.serviceActive
+                      ? 'Aktif — notifikasi permanen menjaga aplikasi tetap hidup setelah keluar atau di-swipe dari Recent Apps.'
+                      : 'Menunggu layanan aktif — izinkan notifikasi, lalu buka ulang aplikasi bila notifikasi permanen belum muncul.'
                     : nodeStatus.running
                       ? 'Mati — mode ini off, tetapi tunnel masih menjaga proses tetap hidup.'
                       : 'Mati — Android boleh mematikan aplikasi setelah kamu keluar.'}

@@ -498,16 +498,13 @@ class NodeService : Service() {
     fun isActive(): Boolean = active
 
     /**
-     * Keep-alive is opt-in for new installs, but an existing mirror user
-     * already expects the process to survive the task being swiped. They get
-     * it automatically until they turn it off in Settings.
+     * The reader survives the task being swiped even when the mirror has
+     * never been configured, so keep-alive is on by default. An explicit
+     * value from Settings (or the notification stop action) turns it off.
      */
     fun keepAliveEnabled(context: Context): Boolean {
       val prefs = context.getSharedPreferences(NodeProtocol.PREFS, Context.MODE_PRIVATE)
-      return prefs.getBoolean(
-        NodeProtocol.PREF_KEEP_ALIVE,
-        prefs.getBoolean(NodeProtocol.PREF_NODE_ENABLED, false),
-      )
+      return prefs.getBoolean(NodeProtocol.PREF_KEEP_ALIVE, true)
     }
 
     fun start(context: Context) {
