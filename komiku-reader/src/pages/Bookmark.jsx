@@ -82,6 +82,7 @@ function BookmarkDesktop() {
 
   const targetFor = (item) => {
     const slugPart = encodeURIComponent(item.slug);
+    if (tab === 'bookmark') return `/manga/${slugPart}`;
     if (item.chapterUrl) return `/read/${slugPart}/${encodeURIComponent(item.chapterUrl)}`;
     const historyItem = history.find(h => h.slug === item.slug);
     if (historyItem?.chapterUrl) return `/read/${slugPart}/${encodeURIComponent(historyItem.chapterUrl)}`;
@@ -149,8 +150,8 @@ function BookmarkDesktop() {
               key={`lib-${tab}-${item.slug}-${idx}`}
               manga={item}
               to={targetFor(item)}
-              progress={item.chapterUrl ? item.progress || 0 : null}
-              description={item.latestChapterName && !item.chapterUrl ? `Buka: ${item.latestChapterName}` : undefined}
+              progress={tab !== 'bookmark' && item.chapterUrl ? item.progress || 0 : null}
+              description={tab !== 'bookmark' && item.latestChapterName && !item.chapterUrl ? `Buka: ${item.latestChapterName}` : undefined}
               onRemove={canRemove ? () => removeHistoryItem(item.slug) : undefined}
               removeLabel={tab === 'lanjut'
                 ? `Hapus ${item.title || 'judul ini'} dari Lanjutkan`

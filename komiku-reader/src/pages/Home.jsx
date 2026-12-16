@@ -1290,14 +1290,16 @@ export default function Home() {
                 {list.map((item, idx) => {
                   const slugPart = encodeURIComponent(item.slug);
                   let targetUrl = `/manga/${slugPart}`;
-                  if (item.chapterUrl) {
-                    targetUrl = `/read/${slugPart}/${encodeURIComponent(item.chapterUrl)}`;
-                  } else {
-                    const hItem = history.find(h => h.slug === item.slug);
-                    if (hItem && hItem.chapterUrl) {
-                      targetUrl = `/read/${slugPart}/${encodeURIComponent(hItem.chapterUrl)}`;
-                    } else if (item.latestChapterUrl) {
-                      targetUrl = `/read/${slugPart}/${encodeURIComponent(item.latestChapterUrl)}`;
+                  if (libraryTab !== 'bookmark') {
+                    if (item.chapterUrl) {
+                      targetUrl = `/read/${slugPart}/${encodeURIComponent(item.chapterUrl)}`;
+                    } else {
+                      const hItem = history.find(h => h.slug === item.slug);
+                      if (hItem && hItem.chapterUrl) {
+                        targetUrl = `/read/${slugPart}/${encodeURIComponent(hItem.chapterUrl)}`;
+                      } else if (item.latestChapterUrl) {
+                        targetUrl = `/read/${slugPart}/${encodeURIComponent(item.latestChapterUrl)}`;
+                      }
                     }
                   }
 
@@ -1308,8 +1310,8 @@ export default function Home() {
                       key={`lib-${libraryTab}-${item.slug}-${idx}`}
                       manga={item}
                       to={targetUrl}
-                      progress={item.chapterUrl ? item.progress || 0 : null}
-                      description={item.latestChapterName && !item.chapterUrl ? `Buka: ${item.latestChapterName}` : undefined}
+                      progress={libraryTab !== 'bookmark' && item.chapterUrl ? item.progress || 0 : null}
+                      description={libraryTab !== 'bookmark' && item.latestChapterName && !item.chapterUrl ? `Buka: ${item.latestChapterName}` : undefined}
                       onRemove={canRemove ? () => removeHistoryItem(item.slug) : undefined}
                       removeLabel={libraryTab === 'lanjut'
                         ? `Hapus ${item.title || 'judul ini'} dari Lanjutkan`

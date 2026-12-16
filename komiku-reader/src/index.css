@@ -580,6 +580,11 @@ html.light .footer-wordmark .footer-light { display: none; }
   .footer-row nav { gap: 0.75rem; }
 }
 
+@media (max-width: 767px) {
+  .footer-row { display: none; }
+  .footer-wordmark { padding-bottom: 1.75rem; }
+}
+
 @media (max-width: 600px) {
   .footer-wrap { padding: 0 1.25rem; }
   .footer-wordmark { padding-top: 1.75rem; }
@@ -4535,6 +4540,21 @@ html.rail-collapsed .rail-link:focus-visible::after {
 
 .downloads-empty .btn-primary,
 .downloads-empty .btn-secondary { margin-top: 0.55rem; }
+
+.downloads-empty.is-simple {
+  align-items: center;
+  justify-content: center;
+  min-height: 42vh;
+  margin-top: 0;
+  color: var(--ui-muted);
+  text-align: center;
+}
+
+.downloads-empty.is-simple p {
+  max-width: none;
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
 
 .downloads-empty.is-error > svg { color: var(--ui-danger); }
 

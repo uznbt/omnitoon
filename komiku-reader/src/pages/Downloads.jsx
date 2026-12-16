@@ -470,16 +470,8 @@ function DownloadsContent() {
           </button>
         </div>
       ) : items.length === 0 ? (
-        <div className="downloads-empty">
-          <Download aria-hidden="true" />
-          <h2>Belum ada unduhan</h2>
-          <p>
-            Buka halaman detail manga, tekan <strong>Pilih</strong>, lalu tandai beberapa chapter
-            untuk masuk antrean. Kamu juga bisa menyalakan unduh otomatis di Pengaturan.
-          </p>
-          <Link to="/pustaka" className="btn-primary">
-            Jelajahi pustaka
-          </Link>
+        <div className="downloads-empty is-simple" role="status">
+          <p>Tidak ada unduhan</p>
         </div>
       ) : (
         <>
