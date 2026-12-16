@@ -130,7 +130,19 @@ class MainActivity : TauriActivity() {
     // The task card always stays in Recent Apps. Clear any stale exclusion
     // from an older build before the system snapshots this task.
     ensureRecentsVisible()
+    // MIUI can remove the notification while the task card is being swiped.
+    // Start the fast re-post window as soon as the reader leaves the screen.
+    if (!isChangingConfigurations) NodeService.requestRapidReassert(this)
     super.onPause()
+  }
+
+  override fun onWindowFocusChanged(hasFocus: Boolean) {
+    super.onWindowFocusChanged(hasFocus)
+    // Opening Recent Apps does not always pause the activity; losing window
+    // focus is the earliest reliable signal before a task swipe.
+    if (!hasFocus && !isChangingConfigurations) {
+      NodeService.requestRapidReassert(this)
+    }
   }
 
   override fun onResume() {

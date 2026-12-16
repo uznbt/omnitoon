@@ -48,6 +48,7 @@ class NodeService : Service() {
   private var tunnelWanted = false
   private var packageReceiver: BroadcastReceiver? = null
   private var screenReceiver: BroadcastReceiver? = null
+  private var rapidAttempts = 0
   private val handler = Handler(Looper.getMainLooper())
 
   private val rebindTask = Runnable {
@@ -68,6 +69,20 @@ class NodeService : Service() {
       if (!active) return
       reassertForeground()
       handler.postDelayed(this, HEARTBEAT_INTERVAL_MS)
+    }
+  }
+
+  // A swipe removes the notification first and our next heartbeat is up to a
+  // second away. This short 50 ms burst runs around the moment the task is
+  // removed (and when the activity loses focus) so the gap stays imperceptible.
+  private val rapidReassertTask = object : Runnable {
+    override fun run() {
+      if (!active) return
+      reassertForeground()
+      rapidAttempts += 1
+      if (rapidAttempts < RAPID_ATTEMPTS) {
+        handler.postDelayed(this, RAPID_INTERVAL_MS)
+      }
     }
   }
 
@@ -175,6 +190,12 @@ class NodeService : Service() {
           return START_STICKY
         }
       }
+      ACTION_REASSERT_BURST -> {
+        if (active) {
+          startRapidReassert()
+          return START_STICKY
+        }
+      }
     }
 
     try {
@@ -229,6 +250,7 @@ class NodeService : Service() {
     handler.removeCallbacks(rebindTask)
     handler.removeCallbacks(reassertTask)
     handler.removeCallbacks(heartbeatTask)
+    handler.removeCallbacks(rapidReassertTask)
     unregisterPackageReceiver()
     unregisterScreenReceiver()
     unbindHelper()
@@ -248,10 +270,14 @@ class NodeService : Service() {
     Log.i(TAG, "tugas dibuang; mempertahankan layanan latar belakang")
     reassertForeground()
     if (tunnelWanted) bindHelper()
-    handler.removeCallbacks(reassertTask)
-    handler.postDelayed(reassertTask, 500L)
-    handler.postDelayed(reassertTask, 1_500L)
-    handler.postDelayed(reassertTask, 3_000L)
+    startRapidReassert()
+  }
+
+  private fun startRapidReassert() {
+    if (!active) return
+    handler.removeCallbacks(rapidReassertTask)
+    rapidAttempts = 0
+    handler.post(rapidReassertTask)
   }
 
   private fun bindHelper() {
@@ -542,6 +568,12 @@ class NodeService : Service() {
       .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
       .addAction(0, "Matikan sementara", stop)
       .build()
+      .also { notification ->
+        // Ongoing already makes the notification non-dismissable on most
+        // ROMs; the explicit flag also tells aggressive OEM cleaners not to
+        // drop it when the task card is swiped.
+        notification.flags = notification.flags or Notification.FLAG_NO_CLEAR
+      }
   }
 
   private fun createChannel() {
@@ -582,10 +614,13 @@ class NodeService : Service() {
     private const val NOTIFICATION_ID = 47821
     private const val CORE_PORT = 8080
     private const val HEARTBEAT_INTERVAL_MS = 1_000L
+    private const val RAPID_ATTEMPTS = 60
+    private const val RAPID_INTERVAL_MS = 50L
     const val ACTION_STOP = "com.omnitoon.reader.STOP_NODE"
     const val ACTION_TUNNEL_ON = "com.omnitoon.reader.TUNNEL_ON"
     const val ACTION_TUNNEL_OFF = "com.omnitoon.reader.TUNNEL_OFF"
     const val ACTION_RESTORE_NOTIFICATION = "com.omnitoon.reader.RESTORE_NOTIFICATION"
+    const val ACTION_REASSERT_BURST = "com.omnitoon.reader.REASSERT_BURST"
     const val ACTION_KEEP_ALIVE_ONLY = "com.omnitoon.reader.KEEP_ALIVE_ONLY"
 
     @Volatile
@@ -649,6 +684,17 @@ class NodeService : Service() {
         return
       }
       val intent = Intent(context, NodeService::class.java)
+      startForegroundSafely(context, intent)
+    }
+
+    /**
+     * Asks the already-running service to re-post the notification rapidly
+     * around a task swipe. Called when the activity loses focus, because some
+     * OEM launchers remove the notification before onTaskRemoved() arrives.
+     */
+    fun requestRapidReassert(context: Context) {
+      if (!active) return
+      val intent = Intent(context, NodeService::class.java).setAction(ACTION_REASSERT_BURST)
       startForegroundSafely(context, intent)
     }
 

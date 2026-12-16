@@ -688,9 +688,10 @@ jobs:
             aplikasi diperbarui, dan bila Android menutupnya. Layanan memakai
             tipe connectedDevice, tetap sticky saat Android menolak foreground
             untuk sementara, dan memasang ulang notifikasi saat tugas di-swipe
-            atau layar dinyalakan. Notifikasi kini juga dipasang ulang berkala
-            selama layanan aktif agar tidak hilang bila pembersih notifikasi
-            OEM menutupnya. Tunnel tetap menunggu aplikasi dibuka.
+            atau layar dinyalakan. Notifikasi kini dipasang ulang berkala
+            selama layanan aktif, dengan burst cepat 50 ms di sekitar swipe,
+            dan memakai flag anti-hapus agar tidak sempat hilang dari panel.
+            Tunnel tetap menunggu aplikasi dibuka.
           - Pengaturan > Latar belakang kini mendeteksi merek HP dan
             menyediakan tombol Autostart, tombol optimasi baterai, serta
             peringatan bila notifikasi layanan hilang. Untuk MIUI/HyperOS dan
