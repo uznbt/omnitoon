@@ -46,14 +46,17 @@
     flex-wrap: nowrap;
   }
 
+  .pustaka-toolbar {
+    padding-top: 0.15rem;
+    padding-bottom: 0.45rem;
+  }
+
   .pustaka-type {
     flex: 1;
     min-width: 0;
     padding-inline: 0.2rem;
     text-align: center;
   }
-
-  .pustaka-reset { margin-left: auto; }
 }
 
 .pustaka-type {
@@ -82,22 +85,11 @@
 }
 
 .pustaka-type:focus-visible,
-.pustaka-index-reset:focus-visible,
 .pustaka-index-toggle:focus-visible,
-.pustaka-reset:focus-visible,
 .pustaka-retry:focus-visible {
   outline: 2px solid var(--ui-accent);
   outline-offset: 2px;
 }
-
-.pustaka-reset {
-  color: var(--ui-muted);
-  font-size: 0.7rem;
-  font-weight: 700;
-  transition: color 0.15s ease;
-}
-
-.pustaka-reset:hover { color: var(--ui-accent); }
 
 .pustaka-layout { margin-top: 1.75rem; }
 
@@ -106,25 +98,6 @@
   padding-bottom: 0.4rem;
   border-bottom: 1px solid var(--ui-line-soft);
 }
-
-.pustaka-index-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding-bottom: 0.55rem;
-  border-bottom: 1px solid var(--ui-line);
-}
-
-.pustaka-index-reset {
-  color: var(--ui-muted);
-  font-size: 0.68rem;
-  font-weight: 700;
-  transition: color 0.15s ease;
-}
-
-.pustaka-index-reset:hover:not(:disabled) { color: var(--ui-accent); }
-.pustaka-index-reset:disabled { opacity: 0.4; }
 
 .pustaka-index-toggle {
   display: flex;
@@ -358,7 +331,6 @@
     scrollbar-width: thin;
   }
 
-  .pustaka-index-head { padding-bottom: 0.65rem; }
   .pustaka-index-toggle { display: none; }
 
   .pustaka-genre-list,
@@ -416,6 +388,22 @@
 .pustaka-skeleton-tile .skeleton-shimmer:nth-child(1) { height: 0.7rem; width: 92%; }
 .pustaka-skeleton-tile .skeleton-shimmer:nth-child(2) { height: 0.7rem; width: 68%; }
 .pustaka-skeleton-tile .skeleton-shimmer:nth-child(3) { height: 0.55rem; width: 42%; }
+
+.pustaka-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 42vh;
+  padding: 1rem 0;
+  color: var(--ui-muted);
+  text-align: center;
+}
+
+.pustaka-empty p {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
 
 .pustaka-state {
   padding: 2rem 0;
@@ -503,7 +491,6 @@
 @media (prefers-reduced-motion: reduce) {
   .pustaka-index-toggle svg,
   .pustaka-type,
-  .pustaka-genre,
-  .pustaka-reset { transition: none; }
+  .pustaka-genre { transition: none; }
   .pustaka-more .lucide-loader-circle { animation: none; }
 }

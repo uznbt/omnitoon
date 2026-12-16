@@ -272,12 +272,6 @@ export default function Pustaka() {
     navigate({ pathname: '/pustaka', search: search ? `?${search}` : '' });
   };
 
-  const resetFilters = () => {
-    setGenreOpen(false);
-    setGenreQuery('');
-    applyFilters('', '');
-  };
-
   const selectGenre = (slug) => {
     setGenreOpen(false);
     setGenreQuery('');
@@ -339,11 +333,6 @@ export default function Pustaka() {
             </button>
           ))}
         </div>
-        {hasFilter && (
-          <button type="button" className="pustaka-reset" onClick={resetFilters}>
-            Atur ulang
-          </button>
-        )}
       </div>
 
       <div className="pustaka-layout">
@@ -351,18 +340,6 @@ export default function Pustaka() {
           className={`pustaka-index${genreOpen ? ' is-open' : ''}${normalizedGenreQuery ? ' has-query' : ''}`}
           aria-label="Genre"
         >
-          <div className="pustaka-index-head">
-            <p className="kicker">Genre</p>
-            <button
-              type="button"
-              className="pustaka-index-reset"
-              onClick={() => applyFilters(tipe, '')}
-              disabled={!genre}
-            >
-              Semua
-            </button>
-          </div>
-
           <button
             type="button"
             className="pustaka-index-toggle"
@@ -473,13 +450,8 @@ export default function Pustaka() {
           )}
 
           {!catalog.loading && !catalog.error && loadedCount === 0 && (
-            <div className="pustaka-state">
-              <p className="kicker">Nol judul</p>
-              <h3>Belum ada judul untuk saringan ini.</h3>
-              <p>Lepas salah satu saringan, atau mulai lagi dari seluruh katalog.</p>
-              <button type="button" className="btn-text" onClick={resetFilters}>
-                Buka seluruh katalog
-              </button>
+            <div className="pustaka-empty" role="status">
+              <p>Tidak ada judul</p>
             </div>
           )}
 
