@@ -24,6 +24,10 @@ const EMPTY_STATUS = {
   batteryOptimized: true,
   notificationsBlocked: false,
   notificationVisible: true,
+  chapterNotificationsBlocked: false,
+  newSeriesNotificationsBlocked: false,
+  releaseNotificationsBlocked: false,
+  reminderNotificationsBlocked: false,
   oem: 'other',
 };
 
@@ -39,6 +43,10 @@ export function backgroundStatus() {
       batteryOptimized: Boolean(data.batteryOptimized),
       notificationsBlocked: Boolean(data.notificationsBlocked),
       notificationVisible: data.notificationVisible !== false,
+      chapterNotificationsBlocked: Boolean(data.chapterNotificationsBlocked),
+      newSeriesNotificationsBlocked: Boolean(data.newSeriesNotificationsBlocked),
+      releaseNotificationsBlocked: Boolean(data.releaseNotificationsBlocked),
+      reminderNotificationsBlocked: Boolean(data.reminderNotificationsBlocked),
       oem: typeof data.oem === 'string' && data.oem ? data.oem : 'other',
     };
   } catch {
@@ -72,6 +80,19 @@ export function openNotificationSettings() {
     window.OmnitoonNative?.openNotificationSettings?.();
   } catch {
     /* Older shells ignore the call. */
+  }
+}
+
+export function testNativeNotification() {
+  const bridge = window.OmnitoonNative;
+  if (!bridge || typeof bridge.testNotification !== 'function') {
+    return { ok: false, blocked: false };
+  }
+  try {
+    const data = parseJson(bridge.testNotification());
+    return { ok: Boolean(data.ok), blocked: Boolean(data.blocked) };
+  } catch {
+    return { ok: false, blocked: false };
   }
 }
 

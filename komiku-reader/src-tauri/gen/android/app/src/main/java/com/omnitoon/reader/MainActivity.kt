@@ -37,8 +37,6 @@ import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequest
 import androidx.work.WorkManager
-import com.google.firebase.FirebaseApp
-import com.google.firebase.messaging.FirebaseMessaging
 import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
@@ -100,7 +98,8 @@ class MainActivity : TauriActivity() {
     registerUpdateReceiver()
     requestNodeNotificationPermission()
     createNotificationChannels()
-    subscribeToReleaseTopic()
+    NotificationTopics.retry(this)
+    LibraryWatch.ensureScheduled(this)
     maybeStartKeepAlive()
 
     // Tauri destroys its window with the activity and never rebuilds it in the
@@ -150,6 +149,8 @@ class MainActivity : TauriActivity() {
     maybeStartPendingNode()
     maybeStartKeepAlive()
     ensureRecentsVisible()
+    NotificationTopics.retry(this)
+    LibraryWatch.ensureScheduled(this)
     // The user may have just allowed installs from Omnitoon. Resume the step
     // that was waiting on that permission instead of asking them to tap again.
     if (!canInstallPackages()) return
@@ -547,8 +548,61 @@ class MainActivity : TauriActivity() {
           put("batteryOptimized", !isIgnoringBatteryOptimizations())
           put("notificationsBlocked", NodeService.notificationBlocked(this@MainActivity))
           put("notificationVisible", NodeService.notificationVisible(this@MainActivity))
+          put(
+            "chapterNotificationsBlocked",
+            OmnitoonMessagingService.channelBlocked(
+              this@MainActivity,
+              OmnitoonMessagingService.KIND_CHAPTER,
+            ),
+          )
+          put(
+            "newSeriesNotificationsBlocked",
+            OmnitoonMessagingService.channelBlocked(
+              this@MainActivity,
+              OmnitoonMessagingService.KIND_NEW_SERIES,
+            ),
+          )
+          put(
+            "releaseNotificationsBlocked",
+            OmnitoonMessagingService.channelBlocked(
+              this@MainActivity,
+              OmnitoonMessagingService.KIND_RELEASE,
+            ),
+          )
+          put(
+            "reminderNotificationsBlocked",
+            OmnitoonMessagingService.channelBlocked(
+              this@MainActivity,
+              OmnitoonMessagingService.KIND_REMINDER,
+            ),
+          )
           put("oem", oemTag())
         }.toString()
+
+        // The settings screen posts a local test so the user can verify the
+        // chapter channel and notification permission without waiting for an
+        // update from GitHub/FCM.
+        @JavascriptInterface
+        fun testNotification(): String = try {
+          val blocked = OmnitoonMessagingService.channelBlocked(
+            this@MainActivity,
+            OmnitoonMessagingService.KIND_CHAPTER,
+          )
+          if (!blocked) {
+            OmnitoonMessagingService.show(
+              this@MainActivity,
+              OmnitoonMessagingService.KIND_CHAPTER,
+              "Notifikasi Omnitoon aktif",
+              "Kabar chapter baru, judul baru, dan rilis muncul seperti ini.",
+              "/?mobile_view=settings",
+              "test-${System.currentTimeMillis()}",
+            )
+          }
+          JSONObject().put("ok", !blocked).put("blocked", blocked).toString()
+        } catch (e: Exception) {
+          e.printStackTrace()
+          JSONObject().put("ok", false).put("blocked", false).toString()
+        }
 
         @JavascriptInterface
         fun setKeepAlive(enabled: Boolean): String {
@@ -692,29 +746,55 @@ class MainActivity : TauriActivity() {
           runOnUiThread { readerBackActive = active }
         }
 
-        // Notification topics follow the Pustaka. The web app subscribes a
-        // series when it is bookmarked and unsubscribes it on removal, so FCM
-        // only wakes devices that actually follow the title.
+        // The web app sends the full desired topic set plus bookmarked slugs.
+        // Native keeps the FCM subscriptions reconciled (retrying failures on
+        // resume) and hands the Pustaka list to the on-device update worker.
         @JavascriptInterface
-        fun subscribeTopic(topic: String) {
-          if (!allowedTopic(topic)) return
+        fun syncNotificationPrefs(payload: String) {
           try {
-            if (FirebaseApp.getApps(this@MainActivity).isEmpty()) return
-            FirebaseMessaging.getInstance().subscribeToTopic(topic)
+            val data = JSONObject(payload)
+            val bookmarks = mutableListOf<String>()
+            data.optJSONArray("bookmarks")?.let { array ->
+              for (index in 0 until array.length()) {
+                val slug = array.optString(index).trim()
+                if (slug.isNotEmpty()) bookmarks.add(slug)
+              }
+            }
+            val topics = mutableListOf<String>()
+            data.optJSONArray("topics")?.let { array ->
+              for (index in 0 until array.length()) {
+                val topic = array.optString(index).trim()
+                if (topic.isNotEmpty()) topics.add(topic)
+              }
+            }
+            val chapters = data.optBoolean("chapters", true)
+            val newSeries = data.optBoolean("newSeries", true)
+            val changed = LibraryWatch.configure(
+              this@MainActivity,
+              bookmarks,
+              chapters,
+              newSeries,
+            )
+            if (changed || LibraryWatch.shouldCheckNow(this@MainActivity)) {
+              LibraryWatch.requestImmediateCheck(this@MainActivity)
+            }
+            NotificationTopics.sync(this@MainActivity, topics)
           } catch (e: Exception) {
             e.printStackTrace()
           }
         }
 
+        // Notification topics follow the Pustaka. The web app subscribes a
+        // series when it is bookmarked and unsubscribes it on removal, so FCM
+        // only wakes devices that actually follow the title.
+        @JavascriptInterface
+        fun subscribeTopic(topic: String) {
+          NotificationTopics.subscribe(this@MainActivity, topic)
+        }
+
         @JavascriptInterface
         fun unsubscribeTopic(topic: String) {
-          if (!allowedTopic(topic)) return
-          try {
-            if (FirebaseApp.getApps(this@MainActivity).isEmpty()) return
-            FirebaseMessaging.getInstance().unsubscribeFromTopic(topic)
-          } catch (e: Exception) {
-            e.printStackTrace()
-          }
+          NotificationTopics.unsubscribe(this@MainActivity, topic)
         }
 
         // One-shot reminder: every visit replaces the work, so it only appears
@@ -1260,17 +1340,6 @@ class MainActivity : TauriActivity() {
     }
   }
 
-  private fun subscribeToReleaseTopic() {
-    try {
-      // Without google-services.json (a local build) there is no default
-      // Firebase app, so there is nothing to subscribe with.
-      if (FirebaseApp.getApps(this).isEmpty()) return
-      FirebaseMessaging.getInstance().subscribeToTopic(OmnitoonMessagingService.TOPIC)
-    } catch (e: Exception) {
-      e.printStackTrace()
-    }
-  }
-
   /** Create every channel up front so Android notification settings show them. */
   private fun createNotificationChannels() {
     for (kind in listOf(
@@ -1282,10 +1351,6 @@ class MainActivity : TauriActivity() {
       OmnitoonMessagingService.ensureChannel(this, kind)
     }
   }
-
-  /** Only the app's own topics and one topic per bookmarked series. */
-  private fun allowedTopic(topic: String): Boolean =
-    topic.matches(Regex("^(omnitoon-[a-z-]{1,40}|m-[a-z0-9._~-]{1,160})$"))
 
   private fun requestNodeNotificationPermission() {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return

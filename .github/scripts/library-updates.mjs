@@ -13,7 +13,14 @@ const COOLDOWN_MS = 3 * 60 * 60 * 1000;
 const KEEP_MS = 60 * DAY_MS;
 
 function readState() {
-  const empty = { version: 1, chapters: {}, newSeen: {}, lastSent: {}, lastNewSeriesPush: '' };
+  const empty = {
+    version: 1,
+    chapters: {},
+    newSeen: {},
+    lastSent: {},
+    lastNewSeriesPush: '',
+    lastNewSeriesAt: '',
+  };
   try {
     const saved = JSON.parse(readFileSync(STATE_PATH, 'utf8'));
     return { ...empty, ...saved };
@@ -63,14 +70,26 @@ function readFeed(data) {
 }
 
 async function fetchFeed() {
-  const response = await fetch(`${API_BASE}/api/home`, {
-    headers: { 'user-agent': 'Omnitoon-Notify/1.0' },
-    signal: AbortSignal.timeout(30000),
-  });
-  if (!response.ok) {
-    throw new Error(`feed ${response.status}`);
+  let lastError;
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    try {
+      const response = await fetch(`${API_BASE}/api/home`, {
+        headers: { 'user-agent': 'Omnitoon-Notify/1.0', 'cache-control': 'no-cache' },
+        signal: AbortSignal.timeout(30000),
+      });
+      if (!response.ok) {
+        throw new Error(`feed ${response.status}`);
+      }
+      return await response.json();
+    } catch (error) {
+      lastError = error;
+      if (attempt < 3) {
+        console.log(`::warning::Percobaan feed ${attempt} gagal (${error.message}); mencoba lagi.`);
+        await new Promise((resolve) => setTimeout(resolve, attempt * 5000));
+      }
+    }
   }
-  return response.json();
+  throw lastError;
 }
 
 async function main() {
@@ -173,9 +192,15 @@ async function main() {
       state.newSeen[item.slug] = firstRun ? 'baseline' : nowIso;
     }
   }
+  const lastNewAt = Date.parse(state.lastNewSeriesAt || '');
+  const lastNewSeriesAt = Number.isFinite(lastNewAt)
+    ? lastNewAt
+    : Date.parse(`${state.lastNewSeriesPush || ''}T03:00:00Z`);
   const recent = fresh.filter((item) => {
     const firstSeen = Date.parse(state.newSeen[item.slug] || '');
-    return Number.isFinite(firstSeen) && now - firstSeen < DAY_MS;
+    return Number.isFinite(firstSeen)
+      && now - firstSeen < DAY_MS
+      && (!Number.isFinite(lastNewSeriesAt) || firstSeen > lastNewSeriesAt);
   });
   const hourUtc = new Date(now).getUTCHours();
   let newSeriesSent = 0;
@@ -201,6 +226,7 @@ async function main() {
         android: { priority: 'high' },
       });
       state.lastNewSeriesPush = today;
+      state.lastNewSeriesAt = nowIso;
       newSeriesSent = 1;
     } catch (error) {
       console.log(`::warning::Gagal kirim judul baru: ${error.message}`);

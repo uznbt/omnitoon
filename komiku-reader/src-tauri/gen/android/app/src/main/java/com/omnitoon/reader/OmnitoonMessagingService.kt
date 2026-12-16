@@ -18,6 +18,12 @@ import com.google.firebase.messaging.RemoteMessage
  * swiped away.
  */
 class OmnitoonMessagingService : FirebaseMessagingService() {
+  override fun onNewToken(token: String) {
+    super.onNewToken(token)
+    // A rotated token starts with no server-side topic subscriptions.
+    NotificationTopics.onTokenRefreshed(this)
+  }
+
   override fun onMessageReceived(message: RemoteMessage) {
     val data = message.data
     val kind = data["kind"].orEmpty().ifBlank { KIND_RELEASE }
@@ -30,7 +36,21 @@ class OmnitoonMessagingService : FirebaseMessagingService() {
     val key = data["slug"].takeUnless { it.isNullOrBlank() }
       ?: data["url"].takeUnless { it.isNullOrBlank() }
       ?: title
-    show(this, kind, title, body, data["url"], key)
+    val targetKey = data["slug"].takeUnless { it.isNullOrBlank() } ?: key
+    when (kind) {
+      KIND_CHAPTER -> {
+        if (!LibraryWatch.chaptersEnabled(this)) return
+        if (LibraryWatch.shouldSkipFcmChapter(this, targetKey, body)) return
+        show(this, kind, title, body, data["url"], targetKey)
+        LibraryWatch.markChapterPushed(this, targetKey, body)
+      }
+      KIND_NEW_SERIES -> {
+        if (!LibraryWatch.newSeriesEnabled(this)) return
+        if (!LibraryWatch.claimNewSeriesDigest(this)) return
+        show(this, kind, title, body, data["url"], targetKey)
+      }
+      else -> show(this, kind, title, body, data["url"], targetKey)
+    }
   }
 
   companion object {
@@ -57,6 +77,15 @@ class OmnitoonMessagingService : FirebaseMessagingService() {
       KIND_NEW_SERIES -> CHANNEL_NEW_SERIES
       KIND_REMINDER -> CHANNEL_REMINDER
       else -> CHANNEL_RELEASE
+    }
+
+    /** True when global notifications or the channel for this kind is off. */
+    fun channelBlocked(context: Context, kind: String): Boolean {
+      if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return true
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+      val manager = context.getSystemService(NotificationManager::class.java) ?: return false
+      val channel = manager.getNotificationChannel(channelFor(kind)) ?: return false
+      return channel.importance == NotificationManager.IMPORTANCE_NONE
     }
 
     fun ensureChannel(context: Context, kind: String) {

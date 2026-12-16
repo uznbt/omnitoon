@@ -741,7 +741,15 @@ jobs:
             ditutup. Selain rilis aplikasi, ada chapter baru untuk judul di
             Pustaka, satu ringkasan judul baru per hari, dan pengingat setelah
             7 hari tidak membuka aplikasi. Semua jenis bisa dinyalakan atau
-            dimatikan di Pengaturan > Notifikasi.
+            dimatikan di Pengaturan > Notifikasi. Chapter dan judul baru kini
+            juga diperiksa langsung di HP tiap ±15 menit, sehingga push yang
+            tertunda atau gagal di server tidak membuat notifikasi hilang.
+            Langganan topik FCM yang gagal dicoba ulang saat aplikasi dibuka,
+            dan Pengaturan > Notifikasi punya tombol tes serta peringatan bila
+            kanal notifikasi diblokir.
+          - Alur notifikasi pustaka di GitHub Actions kini mencoba ulang feed
+            saat tunnel mengembalikan 530 dan memakai jadwal di luar menit
+            sibuk agar tidak sering tertunda.
           - Izinkan notifikasi saat pertama membuka aplikasi. Aplikasi desktop
             menampilkan notifikasi sistem selama aplikasi berjalan; saat
             aplikasi ditutup tidak ada notifikasi.

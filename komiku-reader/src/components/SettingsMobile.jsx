@@ -33,6 +33,7 @@ import {
   openBatterySettings,
   openNotificationSettings,
   openAutostartSettings,
+  testNativeNotification,
   batteryHint,
   oemName,
 } from '../lib/background';
@@ -189,6 +190,10 @@ export default function SettingsMobile() {
     batteryOptimized: true,
     notificationsBlocked: false,
     notificationVisible: true,
+    chapterNotificationsBlocked: false,
+    newSeriesNotificationsBlocked: false,
+    releaseNotificationsBlocked: false,
+    reminderNotificationsBlocked: false,
     oem: 'other',
   });
   const [backgroundNote, setBackgroundNote] = useState('');
@@ -400,6 +405,10 @@ export default function SettingsMobile() {
           && current.batteryOptimized === next.batteryOptimized
           && current.notificationsBlocked === next.notificationsBlocked
           && current.notificationVisible === next.notificationVisible
+          && current.chapterNotificationsBlocked === next.chapterNotificationsBlocked
+          && current.newSeriesNotificationsBlocked === next.newSeriesNotificationsBlocked
+          && current.releaseNotificationsBlocked === next.releaseNotificationsBlocked
+          && current.reminderNotificationsBlocked === next.reminderNotificationsBlocked
           && current.oem === next.oem
           ? current
           : next
@@ -705,6 +714,15 @@ export default function SettingsMobile() {
   };
 
   const testNotification = async () => {
+    if (isNativeShell()) {
+      const result = testNativeNotification();
+      setNotifyNote(result.ok
+        ? 'Notifikasi uji dikirim. Cek panel notifikasi.'
+        : result.blocked
+          ? 'Notifikasi diblokir. Izinkan lewat pengaturan notifikasi.'
+          : 'Gagal mengirim notifikasi uji.');
+      return;
+    }
     const shown = await notifyTest();
     setNotifyNote(shown ? 'Notifikasi uji dikirim.' : 'Izin notifikasi belum diberikan.');
   };
@@ -1051,22 +1069,45 @@ export default function SettingsMobile() {
             />
           </div>
         </div>
-        {!isNativeShell() && (
-          <div className="settings-notify-test">
+        <div className="settings-notify-test">
+          <button
+            type="button"
+            className="settings-update-check"
+            onClick={testNotification}
+          >
+            <Bell aria-hidden="true" />
+            Tes notifikasi
+          </button>
+          {notifyNote && <p className="settings-links-hint">{notifyNote}</p>}
+        </div>
+        {isNativeShell() && !background.notificationsBlocked
+          && (background.chapterNotificationsBlocked
+            || background.newSeriesNotificationsBlocked
+            || background.releaseNotificationsBlocked
+            || background.reminderNotificationsBlocked) && (
+          <div className="settings-row" onClick={openNotificationSettings}>
+            <div>
+              <p className="font-semibold text-amber-400">Kanal notifikasi diblokir</p>
+              <p className="mt-0.5 text-[11px] text-slate-500">
+                Sebagian jenis notifikasi dimatikan di pengaturan notifikasi Android. Ketuk untuk membuka.
+              </p>
+            </div>
             <button
               type="button"
-              className="settings-update-check"
-              onClick={testNotification}
+              className="settings-links-btn"
+              onClick={(event) => {
+                event.stopPropagation();
+                openNotificationSettings();
+              }}
             >
-              <Bell aria-hidden="true" />
-              Tes notifikasi
+              Buka
             </button>
-            {notifyNote && <p className="settings-links-hint">{notifyNote}</p>}
           </div>
         )}
         <p className="settings-links-hint">
-          Di PC notifikasi muncul selama aplikasi terbuka. Di Android tetap masuk
-          walau aplikasi ditutup, kecuali aplikasi dihentikan paksa.
+          Di PC notifikasi muncul selama aplikasi terbuka. Di Android chapter
+          dan judul baru juga diperiksa langsung di HP secara berkala, jadi
+          tetap masuk walau aplikasi ditutup atau di-swipe.
         </p>
       </section>
 

@@ -205,13 +205,17 @@ hash-nya tidak cocok.
 - **Rilis setelah v0.1.8:** APK memakai release key baru. Update dari v0.1.8
   harus lewat uninstall manual sekali; setelah itu pembaruan otomatis berjalan
   normal lagi.
-- **Notifikasi:** Android menerima push Firebase walau aplikasi ditutup.
-  Izinkan notifikasi saat pertama membuka aplikasi. Jenis yang tersedia:
-  rilis aplikasi, chapter baru dari judul di Pustaka, ringkasan judul baru
-  (sekali sehari), dan pengingat setelah 7 hari tidak membuka aplikasi.
-  Ketuk notifikasi untuk membuka halaman terkait; semuanya bisa diatur di
-  **Pengaturan → Notifikasi**. Aplikasi desktop menampilkan notifikasi sistem
-  selama aplikasi berjalan.
+- **Notifikasi:** Android menerima push Firebase walau aplikasi ditutup,
+  ditambah pemeriksaan chapter dan judul baru langsung di HP tiap ±15 menit
+  selama aplikasi pernah dibuka dan Pustaka tersinkron. Langganan topik yang
+  gagal dicoba ulang saat aplikasi dibuka kembali, jadi chapter dari judul di
+  Pustaka tetap terpantau walau push tertunda. Jenis yang tersedia: rilis
+  aplikasi, chapter baru dari judul di Pustaka, ringkasan judul baru (sekali
+  sehari), dan pengingat setelah 7 hari tidak membuka aplikasi. Ketuk
+  notifikasi untuk membuka halaman terkait; semuanya bisa diatur di
+  **Pengaturan → Notifikasi**, lengkap dengan tombol tes dan peringatan bila
+  kanal chapter/judul baru diblokir. Aplikasi desktop menampilkan notifikasi
+  sistem selama aplikasi berjalan.
 
 Endpoint pembaruan dan `/api/apk` hanya melayani loopback, bukan dari domain
 publik.
