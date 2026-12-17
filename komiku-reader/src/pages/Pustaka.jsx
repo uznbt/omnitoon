@@ -302,16 +302,6 @@ export default function Pustaka() {
       item.label.toLowerCase().includes(normalizedGenreQuery) ||
       item.slug.includes(normalizedGenreQuery)
     ));
-  const typeName = TYPE_LABEL[tipe] || '';
-  const hasFilter = Boolean(tipe || genre);
-  const resultTitle = genre && typeName
-    ? `${typeName} · ${genreName}`
-    : genre
-      ? genreName
-      : typeName
-        ? `Katalog ${typeName}`
-        : 'Katalog terbaru';
-  const resultKicker = hasFilter ? 'Hasil saringan' : 'Seluruh rak';
   const loadedCount = catalog.items.length;
   const showFirstLoading = catalog.loading && loadedCount === 0;
 
@@ -416,18 +406,7 @@ export default function Pustaka() {
           className="pustaka-results"
           ref={resultsRef}
           aria-busy={catalog.loading || catalog.loadingMore}
-          aria-labelledby="pustaka-results-title"
         >
-          <div className="pustaka-result-head">
-            <div>
-              <p className="kicker">{resultKicker}</p>
-              <h2 id="pustaka-results-title">{resultTitle}</h2>
-            </div>
-            <span className="section-count" aria-live="polite">
-              {catalog.loading && loadedCount === 0 ? 'Memuat…' : `${loadedCount} judul`}
-            </span>
-          </div>
-
           {showFirstLoading && <CatalogSkeleton />}
 
           {!showFirstLoading && loadedCount > 0 && (

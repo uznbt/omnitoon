@@ -399,9 +399,6 @@ export default function Navbar({ railCollapsed = false, onToggleRail }) {
           <button onClick={toggleTheme} className="icon-btn" title="Ganti tema" aria-label="Ganti tema">
             {isLightMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </button>
-          <Link to="/cari" className="icon-btn" aria-label="Cari komik">
-            <Search className="h-4 w-4" />
-          </Link>
           <Link to="/?mobile_view=settings" className="icon-btn" aria-label="Pengaturan" title="Pengaturan">
             <Settings className="h-4 w-4" />
           </Link>

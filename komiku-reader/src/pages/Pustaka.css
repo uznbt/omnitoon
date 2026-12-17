@@ -270,28 +270,8 @@
 }
 
 @media (max-width: 899px) {
+  .pustaka-layout { margin-top: 0.4rem; }
   .pustaka-results { margin-top: 1.25rem; }
-}
-
-.pustaka-result-head {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 1rem;
-  margin-bottom: 1.35rem;
-  padding-bottom: 0.75rem;
-  border-bottom: 1px solid var(--ui-line-soft);
-}
-
-.pustaka-result-head .kicker { margin-bottom: 0.3rem; }
-
-.pustaka-result-head h2 {
-  color: var(--ui-text);
-  font-family: var(--font-display);
-  font-size: clamp(1.35rem, 2.2vw, 1.7rem);
-  font-weight: 800;
-  letter-spacing: -0.035em;
-  line-height: 1.05;
 }
 
 .pustaka-grid {
