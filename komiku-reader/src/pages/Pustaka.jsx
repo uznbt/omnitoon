@@ -61,11 +61,19 @@ const PRIMARY_GENRES = [
 const prettySlug = (slug) => {
   const tail = String(slug || '').split('/').filter(Boolean).pop() || '';
   if (!tail) return '';
-  if (tail === 'end') return 'Tamat';
+  if (tail === 'end' || tail === 'tamat') return 'Tamat';
   if (tail === 'populer-update') return 'Katalog terbaru';
   return tail
     .replace(/-/g, ' ')
     .replace(/\b\w/g, (char) => char.toUpperCase());
+};
+
+// Matches the same genre even when one link uses a full path like
+// `genre/fantasy` or `other/berwarna` and another uses the short slug.
+const genreMatchKey = (slug) => {
+  const tail = String(slug || '').split('/').filter(Boolean).pop() || '';
+  const key = tail.toLowerCase().replace(/-/g, ' ').trim();
+  return key === 'tamat' ? 'end' : key;
 };
 
 const readHiddenGenres = () => {
@@ -99,11 +107,23 @@ export default function Pustaka() {
 
   const rawType = (searchParams.get('tipe') || '').toLowerCase();
   const tipe = TYPE_LABEL[rawType] ? rawType : '';
-  const genre = (searchParams.get('genre') || '')
-    .trim()
-    .replace(/^\/+|\/+$/g, '');
-  const activeKey = `${tipe}|${genre}`;
-  const genreTail = (genre.split('/').filter(Boolean).pop() || '').replace(/-/g, ' ').toLowerCase();
+  const rawGenreParam = (searchParams.get('genre') || '').trim();
+  const selectedGenres = useMemo(() => {
+    const list = [];
+    const seen = new Set();
+    for (const part of rawGenreParam.split(',')) {
+      const slug = part.trim().replace(/^\/+|\/+$/g, '');
+      if (!slug) continue;
+      const key = genreMatchKey(slug);
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      list.push(slug);
+    }
+    return list;
+  }, [rawGenreParam]);
+  const genreParam = selectedGenres.join(',');
+  const activeKey = `${tipe}|${genreParam}`;
+  const activeGenreKeys = new Set(selectedGenres.map(genreMatchKey));
 
   const [apiGenres, setApiGenres] = useState([]);
   const [genreRevision, setGenreRevision] = useState(0);
@@ -198,14 +218,6 @@ export default function Pustaka() {
       loadingMore: false,
       error: '',
     });
-    setGenreOpen(false);
-    if (window.matchMedia('(max-width: 899px)').matches) {
-      window.requestAnimationFrame(() => {
-        resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      });
-    } else {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
   }, [activeKey, catalog.key]);
 
   useEffect(() => {
@@ -227,8 +239,8 @@ export default function Pustaka() {
 
     const params = new URLSearchParams();
     if (tipe) params.set('tipe', tipe);
-    if (genre) params.set('genre', genre);
-    if (!tipe && !genre) params.set('genre', DEFAULT_SHELF);
+    if (genreParam) params.set('genre', genreParam);
+    if (!tipe && !genreParam) params.set('genre', DEFAULT_SHELF);
     params.set('page', String(catalog.page));
 
     fetch(`/api/pustaka?${params.toString()}`, { signal: controller.signal })
@@ -271,21 +283,43 @@ export default function Pustaka() {
       cancelled = true;
       controller.abort();
     };
-  }, [activeKey, catalog.key, catalog.page, reloadToken, tipe, genre]);
+  }, [activeKey, catalog.key, catalog.page, reloadToken, tipe, genreParam]);
 
-  const applyFilters = (nextType, nextGenre) => {
+  const applyFilters = (nextType, nextGenres) => {
     const params = new URLSearchParams();
     if (nextType) params.set('tipe', nextType);
-    if (nextGenre) params.set('genre', nextGenre);
-    const search = params.toString();
+    const list = Array.isArray(nextGenres) ? nextGenres : [];
+    if (list.length > 0) params.set('genre', list.join(','));
+    const search = params.toString().replace(/%2C/gi, ',');
     navigate({ pathname: '/pustaka', search: search ? `?${search}` : '' });
   };
 
-  const selectGenre = (slug) => {
+  const toggleGenre = (slug) => {
+    const key = genreMatchKey(slug);
+    const exists = activeGenreKeys.has(key);
+    const next = exists
+      ? selectedGenres.filter((item) => genreMatchKey(item) !== key)
+      : [...selectedGenres, slug];
+    applyFilters(tipe, next);
+  };
+
+  const showResults = () => {
     setGenreOpen(false);
     setGenreQuery('');
-    const slugKey = slug.toLowerCase().replace(/-/g, ' ');
-    applyFilters(tipe, genreTail && slugKey === genreTail ? '' : slug);
+    if (window.matchMedia('(max-width: 899px)').matches) {
+      window.requestAnimationFrame(() => {
+        resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    }
+  };
+
+  const toggleGenrePanel = () => {
+    if (genreOpen) {
+      setGenreOpen(false);
+      setGenreQuery('');
+    } else {
+      setGenreOpen(true);
+    }
   };
 
   const loadMore = () => {
@@ -298,11 +332,13 @@ export default function Pustaka() {
 
   const retry = () => setReloadToken((token) => token + 1);
 
-  const activeGenre = visibleGenres.find((item) => {
-    const slug = item.slug.toLowerCase();
-    return slug === genre.toLowerCase() || slug.replace(/-/g, ' ') === genreTail;
-  });
-  const genreName = activeGenre?.label || prettySlug(genre);
+  const genreLabelFor = (slug) => {
+    const key = genreMatchKey(slug);
+    const match = visibleGenres.find((item) => genreMatchKey(item.slug) === key);
+    return match?.label || prettySlug(slug);
+  };
+  const selectedGenreLabels = selectedGenres.map(genreLabelFor);
+  const genreName = selectedGenreLabels.join(' + ');
   const normalizedGenreQuery = genreQuery.trim().toLowerCase();
   const listedGenres = visibleGenres
     .map((item, index) => ({ ...item, no: index + 1 }))
@@ -326,7 +362,7 @@ export default function Pustaka() {
               type="button"
               className="pustaka-type"
               aria-pressed={tipe === type.value}
-              onClick={() => applyFilters(type.value, genre)}
+              onClick={() => applyFilters(type.value, selectedGenres)}
             >
               {type.label}
             </button>
@@ -344,9 +380,9 @@ export default function Pustaka() {
             className="pustaka-index-toggle"
             aria-expanded={genreOpen}
             aria-controls="pustaka-genre-list"
-            onClick={() => setGenreOpen((open) => !open)}
+            onClick={toggleGenrePanel}
           >
-            <span>{genreName || 'Pilih genre'}</span>
+            <span title={genreName || undefined}>{genreName || 'Pilih genre'}</span>
             <ChevronDown aria-hidden="true" />
           </button>
 
@@ -379,21 +415,36 @@ export default function Pustaka() {
             )}
           </div>
 
+          {genreOpen && (
+            <div className="pustaka-genre-actions" role="group" aria-label="Aksi filter genre">
+              <button
+                type="button"
+                className="pustaka-genre-reset"
+                onClick={() => applyFilters(tipe, [])}
+              >
+                Atur Ulang
+              </button>
+              <button
+                type="button"
+                className="pustaka-genre-apply"
+                onClick={showResults}
+              >
+                Terapkan
+              </button>
+            </div>
+          )}
+
           <ul id="pustaka-genre-list" className="pustaka-genre-list">
             {listedGenres.map((item) => {
               const slug = item.slug;
-              const isActive = Boolean(genre) && (
-                slug.toLowerCase() === genre.toLowerCase() ||
-                slug.replace(/-/g, ' ') === genreTail
-              );
+              const isActive = activeGenreKeys.has(genreMatchKey(slug));
               return (
                 <li key={slug}>
                   <button
                     type="button"
                     className="pustaka-genre"
                     aria-pressed={isActive}
-                    style={{ '--genre-hue': String((item.no * 47) % 360) }}
-                    onClick={() => selectGenre(slug)}
+                    onClick={() => toggleGenre(slug)}
                   >
                     {item.cover && (
                       <img
@@ -408,7 +459,6 @@ export default function Pustaka() {
                         }}
                       />
                     )}
-                    <span className="pustaka-genre-shade" aria-hidden="true" />
                     <span className="pustaka-genre-no" aria-hidden="true">
                       {String(item.no).padStart(2, '0')}
                     </span>
@@ -454,7 +504,11 @@ export default function Pustaka() {
 
           {!catalog.loading && !catalog.error && loadedCount === 0 && (
             <div className="pustaka-empty" role="status">
-              <p>Tidak ada judul</p>
+              <p>
+                {selectedGenres.length > 1
+                  ? 'Tidak ada judul yang punya semua genre yang dipilih.'
+                  : 'Tidak ada judul'}
+              </p>
             </div>
           )}
 

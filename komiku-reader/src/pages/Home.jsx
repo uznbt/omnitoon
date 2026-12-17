@@ -125,6 +125,7 @@ export default function Home() {
     }
   });
   const [genreModalOpen, setGenreModalOpen] = useState(false);
+  const [genreCovers, setGenreCovers] = useState({});
   const genreTriggerRef = useRef(null);
   const genreCloseRef = useRef(null);
 
@@ -143,6 +144,24 @@ export default function Home() {
   useEffect(() => {
     setGenreModalOpen(false);
   }, [location.pathname, location.search]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/genres')
+      .then((response) => response.json())
+      .then((data) => {
+        if (cancelled || !Array.isArray(data?.genres)) return;
+        const covers = {};
+        for (const item of data.genres) {
+          if (item?.slug && item?.cover) {
+            covers[String(item.slug).toLowerCase()] = item.cover;
+          }
+        }
+        setGenreCovers(covers);
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
 
   useEffect(() => {
     if (mobileView === 'bookmark') setActiveLibraryTab('bookmark');
@@ -1009,6 +1028,11 @@ export default function Home() {
     section.source === 'cgbum' ||
     /baca komik terbaru/i.test(section.title || '')
   );
+  const genreCoverFor = (item) => {
+    const slugTail = String(item?.slug || '').split('/').filter(Boolean).pop() || '';
+    const cover = slugTail ? genreCovers[slugTail.toLowerCase()] : '';
+    return cover || item?.cover || '';
+  };
 
   return (
     <main className="home-main flex-1 w-full mx-auto px-4 sm:px-6 py-8 md:py-12 relative min-h-screen">
@@ -1641,7 +1665,7 @@ export default function Home() {
                   <div className="section-head">
                     <div>
                       <p className="kicker">Katalog A-Z</p>
-                      <h2>Indeks genre</h2>
+                      <h2>Genre</h2>
                     </div>
                     {dropdownGenres.length > 0 && (
                       <button
@@ -1659,19 +1683,35 @@ export default function Home() {
                   </div>
 
                   <div className="genre-index">
-                    {visibleGenres.map((genItem, idx) => (
-                      <Link
-                        key={`genre-${idx}`}
-                        to={`/?genre=${encodeURIComponent(genItem.slug)}`}
-                        title={genItem.count ? `${genItem.count.toLocaleString('id-ID')} komik di Komiku` : undefined}
-                        aria-label={`Baca genre ${genItem.name}${genItem.count ? `, ${genItem.count.toLocaleString('id-ID')} komik di Komiku` : ''}`}
-                        className="genre-index-item"
-                      >
-                        <span className="genre-index-no">{String(idx + 1).padStart(2, '0')}</span>
-                        <span className="genre-index-name">{genItem.name}</span>
-                        <span className="genre-index-count">{genItem.count ? formatCompactCount(genItem.count) : ''}</span>
-                      </Link>
-                    ))}
+                    {visibleGenres.map((genItem, idx) => {
+                      const cover = genreCoverFor(genItem);
+                      return (
+                        <Link
+                          key={`genre-${idx}`}
+                          to={`/pustaka?genre=${encodeURIComponent(genItem.slug)}`}
+                          title={genItem.count ? `${genItem.count.toLocaleString('id-ID')} komik di Komiku` : undefined}
+                          aria-label={`Baca genre ${genItem.name}${genItem.count ? `, ${genItem.count.toLocaleString('id-ID')} komik di Komiku` : ''}`}
+                          className="genre-index-item"
+                        >
+                          {cover && (
+                            <img
+                              className="genre-index-art"
+                              src={cover}
+                              alt=""
+                              loading="eager"
+                              decoding="async"
+                              aria-hidden="true"
+                              onError={(event) => {
+                                event.currentTarget.style.display = 'none';
+                              }}
+                            />
+                          )}
+                          <span className="genre-index-no">{String(idx + 1).padStart(2, '0')}</span>
+                          <span className="genre-index-name">{genItem.name}</span>
+                          <span className="genre-index-count">{genItem.count ? formatCompactCount(genItem.count) : ''}</span>
+                        </Link>
+                      );
+                    })}
                   </div>
 
                   {genreModalOpen && dropdownGenres.length > 0 && createPortal(
@@ -1710,7 +1750,7 @@ export default function Home() {
                             {dropdownGenres.map((gen, idx) => (
                               <Link
                                 key={`genre-modal-${idx}`}
-                                to={`/?genre=${encodeURIComponent(gen.slug)}`}
+                                to={`/pustaka?genre=${encodeURIComponent(gen.slug)}`}
                                 onClick={closeGenreModal}
                                 className="genre-index-item"
                               >

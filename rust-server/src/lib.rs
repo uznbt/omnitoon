@@ -294,29 +294,17 @@ async fn api_pustaka(
     Query(params): Query<HashMap<String, String>>,
 ) -> Response {
     let tipe = param(&params, "tipe");
-    let mut genre = param(&params, "genre");
+    let genre = param(&params, "genre");
     let page = parse_page(&params);
 
-    if tipe.is_empty() && genre.is_empty() {
+    let has_genre = genre
+        .split(',')
+        .any(|part| !part.trim().trim_matches('/').is_empty());
+    if tipe.is_empty() && !has_genre {
         return error(
             StatusCode::BAD_REQUEST,
             "Missing query param: tipe or genre",
         );
-    }
-
-    if !genre.is_empty() {
-        genre = genre.trim().trim_matches('/').to_string();
-        let alias = match genre.to_ascii_lowercase().as_str() {
-            "berwarna" => "other/berwarna",
-            "tamat" => "statusmanga/end",
-            _ => "",
-        };
-        if !alias.is_empty() {
-            genre = alias.to_string();
-        }
-        if !genre.contains('/') {
-            genre = format!("genre/{genre}");
-        }
     }
 
     let filters = util::user_filters(&headers, Some(&params));

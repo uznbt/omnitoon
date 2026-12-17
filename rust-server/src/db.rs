@@ -485,13 +485,6 @@ fn genre_keys(genre: &str) -> [String; 3] {
     [base, spaced, dashed]
 }
 
-fn is_virtual_genre(genre_slug: &str) -> bool {
-    matches!(
-        genre_slug,
-        "statusmanga/end" | "tamat" | "end" | "other/berwarna" | "berwarna"
-    )
-}
-
 /// Build the normalized genre index used by the catalog browser. The bundled
 /// container already carries it; this fills older containers once and keeps
 /// them in sync through triggers when the background sync adds new rows.
@@ -1173,6 +1166,59 @@ fn pustaka_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<PustakaRow> {
     })
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum PustakaGenreFilter {
+    Regular(String),
+    StatusEnd,
+    FullColor,
+}
+
+fn parse_pustaka_genre_filters(raw: &str) -> Vec<PustakaGenreFilter> {
+    let mut filters: Vec<PustakaGenreFilter> = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
+    for part in raw.split(',') {
+        let mut slug = part.trim().trim_matches('/').to_ascii_lowercase();
+        if let Some(rest) = slug.strip_prefix("genre/") {
+            slug = rest.to_string();
+        }
+        // `populer-update` is the Pustaka default shelf, not a real genre.
+        if slug.is_empty() || slug == "populer-update" {
+            continue;
+        }
+        let filter = match slug.as_str() {
+            "statusmanga/end" | "tamat" | "end" => PustakaGenreFilter::StatusEnd,
+            "other/berwarna" | "berwarna" => PustakaGenreFilter::FullColor,
+            _ => PustakaGenreFilter::Regular(slug),
+        };
+        let key = match &filter {
+            PustakaGenreFilter::Regular(slug) => format!("genre:{slug}"),
+            PustakaGenreFilter::StatusEnd => "status-end".to_string(),
+            PustakaGenreFilter::FullColor => "full-color".to_string(),
+        };
+        if seen.insert(key) {
+            filters.push(filter);
+        }
+    }
+    filters
+}
+
+fn status_end_clause(alias: &str) -> String {
+    let status = format!(
+        "LOWER(COALESCE(json_extract({alias}.metadata, '$.Status:'), json_extract({alias}.metadata, '$.Status'), ''))"
+    );
+    format!(
+        "({status} LIKE '%tamat%' OR {status} LIKE '%end%' OR {status} LIKE '%completed%' OR {status} LIKE '%selesai%')"
+    )
+}
+
+fn full_color_clause(alias: &str) -> String {
+    format!(
+        "(LOWER({alias}.genres) LIKE '%berwarna%' \
+         OR LOWER({alias}.genres) LIKE '%full color%' \
+         OR LOWER({alias}.genres) LIKE '%full colour%')"
+    )
+}
+
 pub fn query_pustaka(
     tipe: &str,
     genre: &str,
@@ -1180,33 +1226,52 @@ pub fn query_pustaka(
     offset: i64,
 ) -> Result<Vec<PustakaRow>, String> {
     let conn = open().map_err(|err| err.to_string())?;
-    let genre_slug = genre
-        .trim_start_matches("genre/")
-        .trim()
-        .to_ascii_lowercase();
-    // `populer-update` is the Pustaka default shelf, not a real genre. It maps
-    // to the newest rows in the catalog.
-    let all_genres = genre_slug.is_empty() || genre_slug == "populer-update";
-    let status_end = matches!(genre_slug.as_str(), "statusmanga/end" | "tamat" | "end");
-    let full_color = matches!(genre_slug.as_str(), "other/berwarna" | "berwarna");
-    let virtual_genre = !all_genres && is_virtual_genre(&genre_slug);
-    let indexed_genre = !all_genres
-        && !virtual_genre
-        && table_exists(&conn, "web_manga_genres");
+    let filters = parse_pustaka_genre_filters(genre);
+    let regular_genres: Vec<&str> = filters
+        .iter()
+        .filter_map(|filter| match filter {
+            PustakaGenreFilter::Regular(slug) => Some(slug.as_str()),
+            _ => None,
+        })
+        .collect();
+    let indexed_genre = !regular_genres.is_empty() && table_exists(&conn, "web_manga_genres");
 
     let mut sql = String::new();
     let mut params: Vec<Box<dyn rusqlite::ToSql>> = Vec::new();
 
     if indexed_genre {
         // The genre table is keyed and ordered by date, so the browser never
-        // has to scan the whole catalog or sort the result.
+        // has to scan the whole catalog or sort the result. Every selected
+        // genre must match (AND), not just one of them.
         sql.push_str(
             "SELECT m.slug, m.title, m.cover, m.desc, m.genres, m.chapters, m.metadata \
              FROM web_manga_genres g JOIN web_manga_detail m ON m.slug = g.slug \
              WHERE g.key IN (?, ?, ?)",
         );
-        for key in genre_keys(&genre_slug) {
+        for key in genre_keys(regular_genres[0]) {
             params.push(Box::new(key));
+        }
+        for slug in regular_genres.iter().skip(1) {
+            sql.push_str(
+                " AND EXISTS (SELECT 1 FROM web_manga_genres g2 \
+                 WHERE g2.slug = m.slug AND g2.key IN (?, ?, ?))",
+            );
+            for key in genre_keys(slug) {
+                params.push(Box::new(key));
+            }
+        }
+        for filter in &filters {
+            match filter {
+                PustakaGenreFilter::StatusEnd => {
+                    sql.push_str(" AND ");
+                    sql.push_str(&status_end_clause("m"));
+                }
+                PustakaGenreFilter::FullColor => {
+                    sql.push_str(" AND ");
+                    sql.push_str(&full_color_clause("m"));
+                }
+                PustakaGenreFilter::Regular(_) => {}
+            }
         }
         if !tipe.is_empty() {
             sql.push_str(" AND ");
@@ -1217,49 +1282,40 @@ pub fn query_pustaka(
         sql.push_str(" ORDER BY g.latest_date DESC, g.slug DESC");
     } else {
         sql.push_str(
-            "SELECT slug, title, cover, desc, genres, chapters, metadata FROM web_manga_detail",
+            "SELECT m.slug, m.title, m.cover, m.desc, m.genres, m.chapters, m.metadata \
+             FROM web_manga_detail m",
         );
         let mut clauses: Vec<String> = Vec::new();
-
-        if !all_genres {
-            if status_end {
-                clauses.push(
-                    "(LOWER(COALESCE(json_extract(metadata, '$.Status:'), json_extract(metadata, '$.Status'), '')) LIKE '%tamat%' \
-                     OR LOWER(COALESCE(json_extract(metadata, '$.Status:'), json_extract(metadata, '$.Status'), '')) LIKE '%end%' \
-                     OR LOWER(COALESCE(json_extract(metadata, '$.Status:'), json_extract(metadata, '$.Status'), '')) LIKE '%completed%' \
-                     OR LOWER(COALESCE(json_extract(metadata, '$.Status:'), json_extract(metadata, '$.Status'), '')) LIKE '%selesai%')"
-                        .to_string(),
-                );
-            } else if full_color {
-                clauses.push(
-                    "(LOWER(genres) LIKE '%berwarna%' \
-                     OR LOWER(genres) LIKE '%full color%' \
-                     OR LOWER(genres) LIKE '%full colour%')"
-                        .to_string(),
-                );
-            } else if virtual_genre {
-                clauses.push("0".to_string());
-            } else {
-                clauses.push(
-                    "(LOWER(genres) LIKE ? OR LOWER(genres) LIKE ? OR LOWER(genres) LIKE ?)"
-                        .to_string(),
-                );
-                for key in genre_keys(&genre_slug) {
-                    params.push(Box::new(format!("%\"{key}\"%")));
+        for filter in &filters {
+            match filter {
+                PustakaGenreFilter::StatusEnd => clauses.push(status_end_clause("m")),
+                PustakaGenreFilter::FullColor => clauses.push(full_color_clause("m")),
+                PustakaGenreFilter::Regular(slug) => {
+                    clauses.push(
+                        "(LOWER(m.genres) LIKE ? OR LOWER(m.genres) LIKE ? OR LOWER(m.genres) LIKE ?)"
+                            .to_string(),
+                    );
+                    for key in genre_keys(slug) {
+                        params.push(Box::new(format!("%\"{key}\"%")));
+                    }
                 }
             }
         }
-
         if !tipe.is_empty() {
-            clauses.push(format!("{MANGA_TYPE_EXPR} = ?"));
+            clauses.push(format!(
+                "{} = ?",
+                MANGA_TYPE_EXPR.replace("metadata", "m.metadata")
+            ));
             params.push(Box::new(tipe.to_ascii_lowercase()));
         }
-
         if !clauses.is_empty() {
             sql.push_str(" WHERE ");
             sql.push_str(&clauses.join(" AND "));
         }
-        sql.push_str(&format!(" ORDER BY {LATEST_DATE_EXPR} DESC, slug DESC"));
+        sql.push_str(&format!(
+            " ORDER BY {} DESC, m.slug DESC",
+            LATEST_DATE_EXPR.replace("metadata", "m.metadata")
+        ));
     }
 
     sql.push_str(" LIMIT ? OFFSET ?");
@@ -2215,6 +2271,24 @@ mod tests {
         dir TEXT NOT NULL,
         created_at TEXT NOT NULL
     );";
+
+    #[test]
+    fn pustaka_genre_filters_parse_multiple_genres_and_aliases() {
+        assert_eq!(
+            parse_pustaka_genre_filters(
+                "genre/Comedy, romance, other/berwarna, end, populer-update, comedy, tamat"
+            ),
+            vec![
+                PustakaGenreFilter::Regular("comedy".to_string()),
+                PustakaGenreFilter::Regular("romance".to_string()),
+                PustakaGenreFilter::FullColor,
+                PustakaGenreFilter::StatusEnd,
+            ]
+        );
+        assert!(parse_pustaka_genre_filters(" , genre/ , populer-update ").iter().all(|filter| {
+            !matches!(filter, PustakaGenreFilter::Regular(slug) if slug.is_empty())
+        }));
+    }
 
     #[test]
     fn catalog_fingerprint_tracks_container_changes() {
