@@ -133,6 +133,33 @@ async fn api_home(headers: HeaderMap, Query(params): Query<HashMap<String, Strin
     ok(json!({ "sections": value, "is_fallback": true }))
 }
 
+struct GenreCoversCache {
+    at: std::time::Instant,
+    covers: HashMap<String, String>,
+}
+
+static GENRE_COVERS_CACHE: std::sync::LazyLock<
+    std::sync::Mutex<Option<GenreCoversCache>>,
+> = std::sync::LazyLock::new(|| std::sync::Mutex::new(None));
+
+fn genre_covers_cached(slugs: &[String]) -> HashMap<String, String> {
+    let mut guard = match GENRE_COVERS_CACHE.lock() {
+        Ok(guard) => guard,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    if let Some(cache) = guard.as_ref() {
+        if cache.at.elapsed() < Duration::from_secs(600) {
+            return cache.covers.clone();
+        }
+    }
+    let covers = db::genre_covers(slugs);
+    *guard = Some(GenreCoversCache {
+        at: std::time::Instant::now(),
+        covers: covers.clone(),
+    });
+    covers
+}
+
 async fn api_genres() -> Response {
     // The genre list is part of the catalog browser. Read it from the local
     // index instead of refreshing the upstream taxonomy in the background.
@@ -147,6 +174,16 @@ async fn api_genres() -> Response {
         db_genres: db::all_db_genres(),
     };
     let items = filters::genre_index_items_local(&[], &sources);
+    let genre_slugs: Vec<String> = items
+        .iter()
+        .map(|item| {
+            util::normalize_genre_key(
+                item.get("slug").and_then(Value::as_str).unwrap_or(""),
+            )
+        })
+        .filter(|slug| !slug.is_empty())
+        .collect();
+    let covers = genre_covers_cached(&genre_slugs);
     let mut genres_data = Vec::new();
     let mut seen = HashSet::new();
     let mut seen_names = HashSet::new();
@@ -173,10 +210,23 @@ async fn api_genres() -> Response {
         {
             continue;
         }
+        let cover = covers
+            .get(&slug)
+            .cloned()
+            .or_else(|| {
+                item.get("cover")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|value| !value.is_empty())
+                    .map(str::to_string)
+            })
+            .map(|value| util::to_proxy_image_url(&value))
+            .unwrap_or_default();
         genres_data.push(json!({
             "name": name,
             "slug": slug,
             "sensitive": util::is_sensitive_genre(&slug),
+            "cover": cover,
         }));
     }
     for sensitive in util::SENSITIVE_GENRE_SLUGS {
@@ -185,6 +235,7 @@ async fn api_genres() -> Response {
                 "name": filters::display_name(sensitive),
                 "slug": sensitive,
                 "sensitive": true,
+                "cover": "",
             }));
         }
     }
@@ -3574,6 +3625,15 @@ pub fn start_background_tasks() {
     // index and refresh the network copy quietly.
     tokio::task::spawn_blocking(filters::warm_db_genres);
     tokio::task::spawn_blocking(db::warm_search_index);
+    tokio::task::spawn_blocking(|| {
+        let mut seen = HashSet::new();
+        let slugs: Vec<String> = db::all_db_genres()
+            .into_iter()
+            .map(|raw| util::normalize_genre_key(&raw))
+            .filter(|key| !key.is_empty() && seen.insert(key.clone()))
+            .collect();
+        let _ = genre_covers_cached(&slugs);
+    });
     tokio::spawn(async {
         let _ = filters::genre_counts().await;
     });

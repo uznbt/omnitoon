@@ -137,12 +137,20 @@ export default function Pustaka() {
       return hidden.some((blocked) => keys.includes(canonical(blocked)));
     };
 
+    const coversBySlug = new Map();
+    for (const item of apiGenres) {
+      if (item?.slug && item?.cover) {
+        coversBySlug.set(String(item.slug).toLowerCase(), item.cover);
+      }
+    }
+
     const merged = [];
     const seen = new Set();
     for (const item of PRIMARY_GENRES) {
       if (isHidden(item.slug, item.label)) continue;
-      seen.add(item.slug.toLowerCase());
-      merged.push(item);
+      const key = item.slug.toLowerCase();
+      seen.add(key);
+      merged.push({ ...item, cover: coversBySlug.get(key) || '' });
     }
 
     const extras = apiGenres
@@ -150,6 +158,7 @@ export default function Pustaka() {
       .map((item) => ({
         slug: item.slug,
         label: item.name || prettySlug(item.slug),
+        cover: item.cover || coversBySlug.get(String(item.slug).toLowerCase()) || '',
       }))
       .filter((item) => {
         const key = item.slug.toLowerCase();
@@ -383,8 +392,23 @@ export default function Pustaka() {
                     type="button"
                     className="pustaka-genre"
                     aria-pressed={isActive}
+                    style={{ '--genre-hue': String((item.no * 47) % 360) }}
                     onClick={() => selectGenre(slug)}
                   >
+                    {item.cover && (
+                      <img
+                        className="pustaka-genre-art"
+                        src={item.cover}
+                        alt=""
+                        loading="lazy"
+                        decoding="async"
+                        aria-hidden="true"
+                        onError={(event) => {
+                          event.currentTarget.style.display = 'none';
+                        }}
+                      />
+                    )}
+                    <span className="pustaka-genre-shade" aria-hidden="true" />
                     <span className="pustaka-genre-no" aria-hidden="true">
                       {String(item.no).padStart(2, '0')}
                     </span>

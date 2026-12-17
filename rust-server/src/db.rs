@@ -1792,6 +1792,87 @@ pub fn catalog_genre_counts() -> HashMap<String, i64> {
     counts
 }
 
+/// One representative cover per genre for the Pustaka cards. Each genre picks
+/// a stable offset into its newest titles, and covers already used by an
+/// earlier card are skipped so a title shared by several genres does not
+/// repeat across the grid.
+pub fn genre_covers(slugs: &[String]) -> HashMap<String, String> {
+    let Ok(conn) = open() else {
+        return HashMap::new();
+    };
+    let mut covers: HashMap<String, String> = HashMap::new();
+    let mut used: HashSet<String> = HashSet::new();
+    for slug in slugs {
+        let key = util::normalize_genre_key(slug);
+        if key.is_empty() {
+            continue;
+        }
+        let keys = genre_keys(&key);
+        let offset = (key
+            .bytes()
+            .fold(0u64, |acc, byte| {
+                acc.wrapping_mul(31).wrapping_add(u64::from(byte))
+            })
+            % 5) as i64;
+        let mut skips = vec![offset];
+        if offset > 0 {
+            skips.push(0);
+        }
+        for skip in 1..=5 {
+            if !skips.contains(&skip) {
+                skips.push(skip);
+            }
+        }
+        let mut selected: Option<String> = None;
+        let mut fallback: Option<String> = None;
+        let mut tried: Vec<String> = Vec::new();
+        for candidate in keys {
+            if tried.contains(&candidate) {
+                continue;
+            }
+            tried.push(candidate.clone());
+            let mut found = false;
+            for &skip in &skips {
+                let cover: Option<String> = conn
+                    .query_row(
+                        "SELECT m.cover FROM web_manga_genres g \
+                         JOIN web_manga_detail m ON m.slug = g.slug \
+                         WHERE g.key = ? \
+                         ORDER BY g.latest_date DESC, g.slug DESC \
+                         LIMIT 1 OFFSET ?",
+                        params![candidate, skip],
+                        |row| row.get::<_, String>(0),
+                    )
+                    .optional()
+                    .ok()
+                    .flatten()
+                    .map(|value| value.trim().to_string())
+                    .filter(|value| !value.is_empty());
+                let Some(cover) = cover else {
+                    continue;
+                };
+                found = true;
+                if fallback.is_none() {
+                    fallback = Some(cover.clone());
+                }
+                if !used.contains(&cover) {
+                    selected = Some(cover);
+                    break;
+                }
+            }
+            if selected.is_some() || found {
+                break;
+            }
+        }
+        let chosen = selected.or(fallback);
+        if let Some(chosen) = chosen {
+            used.insert(chosen.clone());
+            covers.insert(key, chosen);
+        }
+    }
+    covers
+}
+
 /// Lightweight row for genre rails. The chapter list is the largest column in
 /// the catalog and is not needed to render a card, so it stays on disk.
 pub struct GenreRow {
