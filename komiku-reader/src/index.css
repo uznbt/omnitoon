@@ -1259,6 +1259,8 @@ html.light .footer-wordmark .footer-light { display: none; }
 }
 
 @media (min-width: 1024px) {
+  .search-page-form { display: none; }
+
   .search-main .manga-grid {
     grid-template-columns: repeat(5, minmax(0, 1fr));
   }

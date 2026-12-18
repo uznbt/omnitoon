@@ -270,12 +270,8 @@ export default function SearchMobile() {
 
   return (
     <main className="search-main">
-      <div className="mb-8 animate-fade-in">
-        <p className="kicker">Indeks katalog</p>
-        <h1 className="page-title mt-2">Cari komik</h1>
-        <p className="page-lede mt-3">
-          Telusuri judul manga, manhwa, dan manhua. Kalau belum tahu mau baca apa, mulai dari indeks genre di bawah.
-        </p>
+      <h1 className="sr-only">Cari komik</h1>
+      <div className="search-page-form mb-8 animate-fade-in">
         <form
           onSubmit={async (e) => {
             e.preventDefault();
@@ -299,7 +295,6 @@ export default function SearchMobile() {
             navigate(`/cari?q=${encodeURIComponent(value)}`);
           }}
           role="search"
-          className="mt-7"
         >
           <div className="search-line">
             <Search className="h-5 w-5 flex-shrink-0 text-slate-500" aria-hidden="true" />
