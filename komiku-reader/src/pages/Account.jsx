@@ -7,10 +7,11 @@ import {
   LogOut,
   RefreshCw,
 } from 'lucide-react';
-import { useAuth } from '../lib/auth';
-import { useSync } from '../lib/SyncProvider';
+import { useAuth } from '../lib/authContext';
+import { useSync } from '../lib/syncContext';
 import { SetupNotice } from '../components/auth/AuthFields';
 import DiamondAvatar from '../components/DiamondAvatar';
+import '../Auth.css';
 
 const PHASE_LABEL = {
   idle: 'Siap',

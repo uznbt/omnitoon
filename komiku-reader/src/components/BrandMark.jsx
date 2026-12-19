@@ -5,7 +5,7 @@
 export default function BrandMark({ className = '', decorative = true }) {
   return (
     <img
-      src="/toonamora-mark-512.png"
+      src="/toonamora-mark-512.webp"
       alt={decorative ? '' : 'ToonAmora'}
       className={className}
       aria-hidden={decorative ? 'true' : undefined}

@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::mpsc;
 use std::sync::Arc;
@@ -55,25 +55,29 @@ fn resolve_dist_dir(app: &tauri::AppHandle) -> PathBuf {
 }
 
 /// Android (and bundled desktop builds) keep the frontend inside the app
-/// binary, unreachable through `tokio::fs`. Expose the embedded files to the
-/// HTTP core so the loopback origin keeps working on every platform.
+/// binary, unreachable through `tokio::fs`. Expose the embedded files lazily
+/// through the Tauri asset resolver so startup only decompresses the files
+/// the loopback server and WebView actually request.
 fn embedded_assets(app: &tauri::AppHandle) -> toonamora::util::AssetProvider {
     let resolver = app.asset_resolver();
-    // `Assets::iter` hands back the raw brotli-compressed payload stored in
-    // the binary. Reading through `get` decompresses it, which is what the
-    // loopback HTTP server (and the WebView) expects.
-    let paths: Vec<String> = resolver
+    // Hanya kumpulkan nama berkas (tanpa dekompresi) supaya lookup tetap
+    // exact. `AssetResolver::get` punya fallback ke `index.html` untuk path
+    // yang tidak ada, padahal server harus bisa membedakan aset hilang dari
+    // rute SPA.
+    let paths: HashSet<String> = resolver
         .iter()
         .map(|(path, _)| path.trim_start_matches('/').to_string())
         .collect();
-    let mut files = HashMap::new();
-    for path in paths {
-        if let Some(asset) = resolver.get(path.clone()) {
-            files.insert(path, asset.bytes);
+    let app = app.clone();
+    Arc::new(move |path: &str| {
+        let path = path.trim_start_matches('/');
+        if !paths.contains(path) {
+            return None;
         }
-    }
-    let files = Arc::new(files);
-    Arc::new(move |path: &str| files.get(path.trim_start_matches('/')).cloned())
+        app.asset_resolver()
+            .get(path.to_string())
+            .map(|asset| asset.bytes)
+    })
 }
 
 #[cfg(not(target_os = "android"))]

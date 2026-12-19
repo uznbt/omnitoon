@@ -1,4 +1,4 @@
-import { SUPABASE_TABLE, supabase } from './supabase';
+import { SUPABASE_TABLE, getSupabase, isSupabaseConfigured } from './supabase';
 import {
   SYNC_COLLECTIONS,
   diffAgainstBaseline,
@@ -582,11 +582,13 @@ function applyRemoteRow(row, snapshot, touched) {
 }
 
 async function pullRows(userId, cursor) {
+  const client = getSupabase();
+  if (!client) throw new Error('Supabase belum siap.');
   const rows = [];
   let from = 0;
 
   while (true) {
-    let query = supabase
+    let query = client
       .from(SUPABASE_TABLE)
       .select('user_id,collection,item_key,payload,updated_at,deleted_at,device_id')
       .eq('user_id', userId)
@@ -610,6 +612,8 @@ async function pullRows(userId, cursor) {
 
 async function pushDirty(snapshot, userId = activeUserId) {
   if (!userId) return;
+  const client = getSupabase();
+  if (!client) return;
   const rows = [];
 
   for (const collection of SYNC_COLLECTIONS) {
@@ -650,7 +654,7 @@ async function pushDirty(snapshot, userId = activeUserId) {
     // akun lama ke akun baru.
     if (activeUserId !== userId) return;
     const chunk = rows.slice(index, index + PUSH_CHUNK);
-    const { error } = await supabase
+    const { error } = await client
       .from(SUPABASE_TABLE)
       .upsert(chunk, { onConflict: 'user_id,collection,item_key' });
     if (error) throw error;
@@ -811,7 +815,7 @@ function emit() {
   const next = {
     ...status,
     pending: pendingCount(),
-    configured: Boolean(supabase),
+    configured: isSupabaseConfigured,
     deviceId: typeof localStorage !== 'undefined' ? deviceId() : '',
   };
   for (const listener of listeners) {
@@ -843,7 +847,7 @@ function syncErrorMessage(error) {
 }
 
 async function runSync() {
-  if (!supabase || !activeUserId) return;
+  if (!getSupabase() || !activeUserId) return;
   if (running) {
     queued = true;
     return;
@@ -877,12 +881,12 @@ async function runSync() {
 }
 
 export function syncNow() {
-  if (!supabase || !activeUserId) return Promise.resolve(getSyncStatus());
+  if (!getSupabase() || !activeUserId) return Promise.resolve(getSyncStatus());
   return runSync().then(() => getSyncStatus());
 }
 
 function scheduleSync() {
-  if (!activeUserId || !supabase) return;
+  if (!activeUserId || !getSupabase()) return;
   clearTimeout(debounceTimer);
   debounceTimer = setTimeout(() => { syncNow(); }, LOCAL_DEBOUNCE_MS);
 }
@@ -912,8 +916,9 @@ function handleRealtimeRow(payload) {
 }
 
 function subscribeRealtime() {
-  if (!supabase || !activeUserId) return;
-  const nextChannel = supabase
+  const client = getSupabase();
+  if (!client || !activeUserId) return;
+  const nextChannel = client
     .channel(`toonamora-sync-${activeUserId}`)
     .on(
       'postgres_changes',
@@ -973,7 +978,7 @@ const onVisibility = () => {
 const onOnline = () => syncNow();
 
 export function startSync(userId) {
-  if (!supabase || !userId) return;
+  if (!getSupabase() || !userId) return;
   if (activeUserId === userId && timer) return;
 
   stopSync();
@@ -1041,8 +1046,8 @@ export function stopSync() {
   realtimeConnected = false;
   realtimeDropped = false;
 
-  if (channel && supabase) {
-    supabase.removeChannel(channel);
+  if (channel) {
+    getSupabase()?.removeChannel(channel);
     channel = null;
   }
 
@@ -1062,7 +1067,7 @@ export function getSyncStatus() {
   return {
     ...status,
     pending: pendingCount(),
-    configured: Boolean(supabase),
+    configured: isSupabaseConfigured,
     deviceId: typeof localStorage !== 'undefined' ? deviceId() : '',
   };
 }

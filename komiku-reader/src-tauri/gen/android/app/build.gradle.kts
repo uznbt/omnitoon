@@ -67,6 +67,9 @@ android {
     }
     packaging {
         jniLibs {
+            // Compress native libraries in the APK to shrink the download.
+            // Android extracts them at install time.
+            useLegacyPackaging = true
             // cloudflared belongs to the helper APK. Ignore a leftover copy
             // from an old local node build so the reader never ships it.
             excludes.add("**/libcloudflared.so")
@@ -125,7 +128,6 @@ dependencies {
     implementation("androidx.webkit:webkit:1.14.0")
     implementation("androidx.appcompat:appcompat:1.7.1")
     implementation("androidx.activity:activity-ktx:1.10.1")
-    implementation("com.google.android.material:material:1.12.0")
     implementation("androidx.lifecycle:lifecycle-process:2.10.0")
     implementation("androidx.work:work-runtime-ktx:2.12.0")
     implementation(platform("com.google.firebase:firebase-bom:35.2.0"))

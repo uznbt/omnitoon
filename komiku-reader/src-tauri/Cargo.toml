@@ -1,6 +1,6 @@
 [package]
 name = "toonamora-desktop"
-version = "1.0.63"
+version = "1.0.64"
 description = "ToonAmora desktop"
 edition = "2021"
 license = "GPL-3.0-only"
@@ -16,7 +16,7 @@ tauri-build = { version = "=2.7.4", features = [] }
 tauri = { version = "=2.12.5", features = [] }
 toonamora = { path = "../../rust-server" }
 axum = "0.8"
-tokio = { version = "1", features = ["rt-multi-thread", "sync", "time"] }
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "fs", "net", "macros"] }
 url = "2"
 
 [target.'cfg(not(target_os = "android"))'.dependencies]

@@ -1,0 +1,503 @@
+/* Shared shell, catalog gate, avatar, and loading styles that ship with
+   the main bundle. Auth-page-only rules stay in Auth.css and load with the
+   lazy auth routes. */
+
+.auth-page {
+  position: relative;
+  display: block;
+  min-height: 100vh;
+  min-height: 100dvh;
+  overflow-x: hidden;
+  background: var(--ui-bg);
+  color: var(--ui-text);
+}
+
+.auth-glow {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    radial-gradient(44rem 34rem at 10% 6%, rgba(241, 90, 59, 0.16), transparent 64%),
+    radial-gradient(40rem 32rem at 90% 94%, rgba(241, 90, 59, 0.12), transparent 66%);
+}
+
+html.light .auth-glow {
+  background:
+    radial-gradient(44rem 34rem at 10% 6%, rgba(194, 65, 12, 0.1), transparent 64%),
+    radial-gradient(40rem 32rem at 90% 94%, rgba(194, 65, 12, 0.08), transparent 66%);
+}
+
+/* Cover collage frames the centered login on desktop. */
+.auth-showcase {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  background: var(--ui-bg);
+  -webkit-mask-image: radial-gradient(ellipse 82% 88% at 50% 48%, transparent 16%, rgba(0, 0, 0, 0.5) 54%, #000 92%);
+  mask-image: radial-gradient(ellipse 82% 88% at 50% 48%, transparent 16%, rgba(0, 0, 0, 0.5) 54%, #000 92%);
+}
+
+.auth-showcase img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 42%;
+  filter: saturate(1.02) brightness(0.56);
+}
+
+.auth-showcase::after {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(58% 64% at 50% 48%, rgba(13, 13, 15, 0.84) 0%, rgba(13, 13, 15, 0.36) 56%, transparent 88%),
+    linear-gradient(180deg, rgba(13, 13, 15, 0.34), transparent 28%, transparent 68%, rgba(13, 13, 15, 0.5));
+  content: "";
+  pointer-events: none;
+}
+
+html.light .auth-showcase img {
+  filter: saturate(0.88) brightness(0.9);
+}
+
+html.light .auth-showcase::after {
+  background:
+    radial-gradient(58% 64% at 50% 48%, rgba(255, 255, 255, 0.88) 0%, rgba(255, 255, 255, 0.46) 56%, transparent 88%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.36), transparent 28%, transparent 68%, rgba(255, 255, 255, 0.5));
+}
+
+.auth-panel {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: clamp(3.5rem, 7vh, 5rem) 1.5rem;
+}
+
+.auth-panel-inner {
+  display: flex;
+  flex-direction: column;
+  width: min(25.5rem, 100%);
+}
+
+.auth-card {
+  padding: clamp(1.5rem, 3vw, 2.1rem);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-radius: 20px;
+  background: rgba(20, 20, 23, 0.76);
+  box-shadow:
+    0 28px 80px rgba(0, 0, 0, 0.48),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  -webkit-backdrop-filter: blur(24px) saturate(120%);
+  backdrop-filter: blur(24px) saturate(120%);
+}
+
+html.light .auth-card {
+  border-color: rgba(24, 24, 27, 0.1);
+  background: rgba(255, 255, 255, 0.88);
+  box-shadow:
+    0 24px 64px rgba(24, 24, 27, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+
+.auth-card-head .kicker {
+  margin: 0;
+}
+
+.auth-card-head h1 {
+  margin-top: 0.4rem;
+  font-family: var(--font-display);
+  font-size: clamp(1.75rem, 3vw, 2.2rem);
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  line-height: 1.02;
+}
+
+.auth-card-head p:last-child {
+  margin-top: 0.65rem;
+  color: var(--ui-muted);
+  font-size: 0.84rem;
+  line-height: 1.65;
+}
+
+.auth-card-head p strong {
+  color: var(--ui-text);
+  overflow-wrap: anywhere;
+}
+
+.auth-page button:disabled,
+.auth-page a.btn-primary[aria-disabled="true"] {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+/* ---------- Settings account row ---------- */
+.settings-account-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.8rem 0;
+  border-top: 1px solid var(--ui-line);
+  border-bottom: 1px solid var(--ui-line-soft);
+  color: inherit;
+  text-decoration: none;
+  transition: color 0.15s ease;
+}
+
+@media (hover: hover) {
+  .settings-account-row:hover .settings-account-main strong {
+    color: var(--ui-accent);
+  }
+}
+
+.settings-account-main {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.settings-account-avatar {
+  width: 2.25rem;
+  height: 2.25rem;
+}
+
+.settings-account-avatar .avatar-diamond-body {
+  font-size: 0.9rem;
+}
+
+.settings-account-avatar .avatar-diamond-body svg {
+  width: 1.05rem;
+  height: 1.05rem;
+}
+
+.settings-account-main strong {
+  display: block;
+  font-size: 0.95rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.settings-account-main small {
+  display: block;
+  margin-top: 0.15rem;
+  overflow: hidden;
+  color: var(--ui-muted);
+  font-size: 0.76rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-account-row > svg {
+  width: 1rem;
+  height: 1rem;
+  flex: 0 0 auto;
+  color: var(--ui-muted);
+}
+
+/* ---------- Diamond avatars ---------- */
+
+/* Account marks follow the side rail's diamond instead of a circular chip. */
+.avatar-diamond {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  line-height: 1;
+  isolation: isolate;
+}
+
+.avatar-diamond-shape {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 108%;
+  height: 108%;
+  overflow: visible;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.avatar-diamond-shape path {
+  fill: var(--ui-accent-soft);
+  stroke: var(--ui-line);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.avatar-diamond-body {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  color: var(--ui-accent);
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.avatar-diamond.is-solid .avatar-diamond-shape path {
+  fill: var(--ui-accent);
+  stroke: transparent;
+}
+
+.avatar-diamond.is-solid .avatar-diamond-body {
+  color: var(--ui-accent-ink);
+}
+
+/* ---------- Navbar avatar ---------- */
+.nav-avatar {
+  width: 1.6rem;
+  height: 1.6rem;
+}
+
+.nav-avatar .avatar-diamond-body {
+  font-family: inherit;
+  font-size: 0.68rem;
+}
+
+@media (max-width: 900px) {
+  .auth-page {
+    display: block;
+    min-height: 100dvh;
+    overflow-x: clip;
+    background:
+      radial-gradient(26rem 22rem at 100% 0%, var(--ui-accent-soft), transparent 72%),
+      var(--ui-bg);
+  }
+
+  .auth-glow {
+    display: none;
+  }
+
+  .auth-showcase {
+    display: none;
+  }
+
+  .auth-panel {
+    display: block;
+    min-height: 100dvh;
+    padding: 0;
+  }
+
+  .auth-panel-inner {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    min-height: 100dvh;
+    margin: 0;
+    padding: 0 1.1rem calc(0.55rem + env(safe-area-inset-bottom));
+  }
+
+  html.native-shell .auth-panel-inner {
+    padding-bottom: 0.55rem;
+  }
+
+  .auth-card {
+    width: 100%;
+    max-width: 30rem;
+    margin: 0 auto;
+    padding: 0;
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  html.light .auth-card {
+    border-color: transparent;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .auth-card-head {
+    max-width: 34rem;
+  }
+
+  .auth-card-head h1 {
+    max-width: 12ch;
+    margin-top: 0.3rem;
+    font-size: clamp(2rem, 8.8vw, 2.55rem);
+    line-height: 0.98;
+    letter-spacing: -0.05em;
+    text-wrap: balance;
+  }
+
+  .auth-card-head p:last-child {
+    max-width: 32ch;
+    margin-top: 0.6rem;
+    font-size: 0.86rem;
+    text-wrap: pretty;
+  }
+}
+
+@media (max-width: 480px) {
+  .auth-panel-inner {
+    padding: 0 1rem calc(0.5rem + env(safe-area-inset-bottom));
+  }
+
+  html.native-shell .auth-panel-inner {
+    padding-bottom: 0.5rem;
+  }
+
+  .auth-card-head h1 {
+    font-size: clamp(1.95rem, 9vw, 2.35rem);
+  }
+}
+
+@media (max-width: 360px) {
+  .auth-panel-inner {
+    padding-left: 0.9rem;
+    padding-right: 0.9rem;
+  }
+
+  .auth-card-head h1 {
+    font-size: 1.95rem;
+  }
+
+  .auth-card-head p:last-child {
+    font-size: 0.82rem;
+  }
+}
+
+/* ---------- Auth loading skeleton ---------- */
+.auth-loading-brand {
+  display: block;
+  align-self: flex-start;
+  width: 8.4rem;
+  height: 1.7rem;
+  border-radius: 4px;
+}
+
+.auth-loading-content {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.auth-loading-card {
+  display: grid;
+  gap: 0.9rem;
+}
+
+.auth-loading-kicker {
+  display: block;
+  width: 4rem;
+  height: 0.7rem;
+  border-radius: 3px;
+}
+
+.auth-loading-title {
+  display: block;
+  width: 92%;
+  height: 2.2rem;
+  border-radius: 4px;
+}
+
+.auth-loading-title--short {
+  width: 62%;
+}
+
+.auth-loading-lede {
+  display: block;
+  width: 80%;
+  height: 0.85rem;
+  margin-bottom: 0.15rem;
+  border-radius: 3px;
+}
+
+.auth-loading-field {
+  display: block;
+  height: 3rem;
+  border-radius: 8px;
+}
+
+.auth-loading-button {
+  display: block;
+  height: 3rem;
+  margin-top: 0.2rem;
+  border-radius: 8px;
+}
+
+.auth-loading-note {
+  display: block;
+  width: 60%;
+  height: 0.7rem;
+  margin-top: 0.2rem;
+  border-radius: 3px;
+}
+
+.auth-loading-bar {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .auth-loading-brand {
+    display: none;
+  }
+
+  .auth-loading-content {
+    justify-content: flex-start;
+    padding: 1.5rem 0 2rem;
+  }
+
+  .auth-loading-bar {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    min-height: 4.05rem;
+    margin: 0 -1.1rem;
+    padding: max(0.65rem, env(safe-area-inset-top)) 1.1rem 0.65rem;
+    border-bottom: 1px solid var(--ui-line-soft);
+  }
+
+  html.native-shell .auth-loading-bar {
+    padding-top: 0.65rem;
+  }
+
+  .auth-loading-bar span {
+    display: block;
+    height: 1rem;
+    border-radius: 4px;
+  }
+
+  .auth-loading-bar span:first-child {
+    justify-self: start;
+    width: 5rem;
+  }
+
+  .auth-loading-bar span:last-child {
+    justify-self: center;
+    width: 7.4rem;
+    height: 1.35rem;
+  }
+
+  .auth-loading-card {
+    padding: 1.25rem 0 1.75rem;
+  }
+
+  .auth-loading-title {
+    height: clamp(2rem, 9vw, 2.35rem);
+  }
+
+  .auth-loading-field {
+    height: 3.35rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .auth-loading-bar {
+    margin: 0 -1rem;
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+}

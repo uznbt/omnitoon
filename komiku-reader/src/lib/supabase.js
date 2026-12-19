@@ -1,5 +1,3 @@
-import { createClient } from '@supabase/supabase-js';
-
 // Vite menanam nilai ini saat build. Publishable key memang dirancang untuk
 // dikirim ke client; yang membatasi data adalah RLS di sisi Postgres.
 const rawUrl = import.meta.env.VITE_SUPABASE_URL;
@@ -71,14 +69,39 @@ export function usernameToEmail(value) {
   return `${normalizeUsername(value)}@${USERNAME_EMAIL_DOMAIN}`;
 }
 
-export const supabase = isSupabaseConfigured
-  ? createClient(url, key, {
-      auth: {
-        persistSession: true,
-        autoRefreshToken: true,
-        detectSessionInUrl: true,
-        flowType: 'pkce',
-        storageKey: 'toonamora_auth_v1',
-      },
-    })
-  : null;
+let supabaseClient = null;
+let supabaseClientPromise = null;
+
+export function getSupabase() {
+  return supabaseClient;
+}
+
+// Muat @supabase/supabase-js terpisah dari bundel utama dan buat client hanya
+// saat dibutuhkan (setelah paint pertama atau ketika pengguna menekan aksi
+// akun), supaya pengunjung tamu tidak membayar biaya parse library ini.
+export function ensureSupabase() {
+  if (!isSupabaseConfigured) return Promise.resolve(null);
+  if (supabaseClient) return Promise.resolve(supabaseClient);
+  if (!supabaseClientPromise) {
+    supabaseClientPromise = import('@supabase/supabase-js')
+      .then(({ createClient }) => {
+        if (!supabaseClient) {
+          supabaseClient = createClient(url, key, {
+            auth: {
+              persistSession: true,
+              autoRefreshToken: true,
+              detectSessionInUrl: true,
+              flowType: 'pkce',
+              storageKey: 'toonamora_auth_v1',
+            },
+          });
+        }
+        return supabaseClient;
+      })
+      .catch((error) => {
+        supabaseClientPromise = null;
+        throw error;
+      });
+  }
+  return supabaseClientPromise;
+}

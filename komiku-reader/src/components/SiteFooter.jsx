@@ -19,7 +19,7 @@ export default function SiteFooter() {
       <div className="footer-wordmark footer-wrap" aria-hidden="true">
         <img
           className="footer-ink"
-          src="/assets/brand/wordmark-all-ink.png?v=2"
+          src="/assets/brand/wordmark-all-ink.webp?v=2"
           width="1472"
           height="274"
           alt=""
@@ -28,7 +28,7 @@ export default function SiteFooter() {
         />
         <img
           className="footer-light"
-          src="/assets/brand/wordmark-paper.png?v=2"
+          src="/assets/brand/wordmark-paper.webp?v=2"
           width="1472"
           height="274"
           alt=""

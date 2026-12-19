@@ -4,7 +4,7 @@ import { ArrowRight, Bookmark, LibraryBig, PanelLeftClose, PanelLeftOpen, Search
 import Wordmark from './Wordmark';
 import DiamondAvatar from './DiamondAvatar';
 import RailDiamond from './RailDiamond';
-import { useAuth } from '../lib/auth';
+import { useAuth } from '../lib/authContext';
 import { isTunnelCommand, tunnelPassphrase, tunnelPlatform, tunnelResultNote, unlockTunnel } from '../lib/tunnel';
 
 const DEFAULT_INACTIVE = ['harem', 'ecchi', 'adult', 'smut', 'doujinshi', 'gore', 'yaoi', 'yuri', 'hentai', 'mature'];

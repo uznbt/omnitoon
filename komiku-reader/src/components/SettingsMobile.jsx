@@ -15,8 +15,8 @@ import {
   Trash2,
   UserRound,
 } from 'lucide-react';
-import { useAuth } from '../lib/auth';
-import { useSync } from '../lib/SyncProvider';
+import { useAuth } from '../lib/authContext';
+import { useSync } from '../lib/syncContext';
 import DiamondAvatar from './DiamondAvatar';
 import { isNativeShell, isLocalServer, supportsOfflineDownloads } from '../lib/mobileApp';
 import { readNotifyPrefs, writeNotifyPrefs } from '../lib/notifyPrefs';
@@ -1549,10 +1549,10 @@ export default function SettingsMobile() {
           </div>
           <img
             className="settings-coffee-qr"
-            src="/qris-kopi.jpeg"
+            src="/qris-kopi.webp"
             alt="QRIS untuk traktir kopi pengembang ToonAmora"
-            width="880"
-            height="1239"
+            width="640"
+            height="901"
             loading="lazy"
           />
         </div>

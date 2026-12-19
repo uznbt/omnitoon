@@ -1,11 +1,5 @@
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-} from 'react';
-import { useAuth } from './auth';
+import { useEffect, useMemo, useState } from 'react';
+import { useAuth } from './authContext';
 import {
   getLocalSummary,
   getSyncStatus,
@@ -15,9 +9,9 @@ import {
   syncNow,
 } from './sync';
 
-const SyncContext = createContext(null);
-
-export function SyncProvider({ children }) {
+// Modul ini diunduh setelah paint pertama. Ia membaca sesi dari AuthContext,
+// menjalankan sinkronisasi, lalu mendorong nilainya ke shell SyncContext.
+export default function SyncBridge({ onChange }) {
   const { user, loading, configured } = useAuth();
   const [status, setStatus] = useState(() => getSyncStatus());
   const [summary, setSummary] = useState(() => getLocalSummary());
@@ -53,11 +47,9 @@ export function SyncProvider({ children }) {
     syncNow,
   }), [status, summary]);
 
-  return <SyncContext.Provider value={value}>{children}</SyncContext.Provider>;
-}
+  useEffect(() => {
+    onChange(value);
+  }, [onChange, value]);
 
-export function useSync() {
-  const context = useContext(SyncContext);
-  if (!context) throw new Error('useSync must be used inside SyncProvider');
-  return context;
+  return null;
 }

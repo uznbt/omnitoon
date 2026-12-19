@@ -2,13 +2,12 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
 import App from './App.jsx'
-import { AuthProvider } from './lib/auth.jsx'
-import { SyncProvider } from './lib/SyncProvider.jsx'
+import { AccountProviders } from './lib/AccountProviders.jsx'
 import { parseDeepLinkRoute } from './lib/deepLink.js'
 import { HOME_CACHE_KEY } from './lib/homeCache.js'
 import './index.css'
 import './HomeMobile.css'
-import './Auth.css'
+import './AuthShared.css'
 import './Catalog.css'
 
 // Intercept all fetches to inject parental filters (age and blocked genres) to the server
@@ -128,11 +127,9 @@ if (nativeBridge && typeof nativeBridge.ready === 'function') {
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <BrowserRouter>
-      <AuthProvider>
-        <SyncProvider>
-          <App />
-        </SyncProvider>
-      </AuthProvider>
+      <AccountProviders>
+        <App />
+      </AccountProviders>
     </BrowserRouter>
   </React.StrictMode>,
 )

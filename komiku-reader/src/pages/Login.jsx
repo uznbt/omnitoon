@@ -9,7 +9,7 @@ import {
   PasswordField,
   SetupNotice,
 } from '../components/auth/AuthFields';
-import { useAuth } from '../lib/auth';
+import { useAuth } from '../lib/authContext';
 import { isValidUsername } from '../lib/supabase';
 
 const USERNAME_ERROR = 'Username harus 3–24 karakter: huruf, angka, titik, garis bawah, atau tanda hubung.';

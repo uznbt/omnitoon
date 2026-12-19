@@ -2438,7 +2438,7 @@ async fn api_share_image(Query(params): Query<HashMap<String, String>>) -> Respo
             .map(|count| format!("{count} Chapter"))
     };
     let rendered = tokio::task::spawn_blocking(move || {
-        let logo = read_dist_asset("toonamora-wordmark-nav.png");
+        let logo = read_dist_asset("toonamora-wordmark-nav.webp");
         render_share_card(
             &cover,
             logo.as_deref(),

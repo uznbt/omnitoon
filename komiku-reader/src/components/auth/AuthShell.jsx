@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import Wordmark from '../Wordmark';
+import '../../Auth.css';
 
 export default function AuthShell({ children }) {
   return (

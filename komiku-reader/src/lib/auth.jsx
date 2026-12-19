@@ -1,27 +1,24 @@
 import {
-  createContext,
   useCallback,
-  useContext,
   useEffect,
   useMemo,
   useState,
 } from 'react';
 import {
+  ensureSupabase,
   isSupabaseConfigured,
   isValidUsername,
   normalizeUsername,
-  supabase,
   usernameToEmail,
 } from './supabase';
 import { authErrorMessage } from './authErrors';
 
-const AuthContext = createContext(null);
-
-function requireClient() {
-  if (!supabase) {
+async function requireClient() {
+  const client = await ensureSupabase();
+  if (!client) {
     throw new Error('Login belum dikonfigurasi pada build ini.');
   }
-  return supabase;
+  return client;
 }
 
 function cleanUsername(value) {
@@ -34,41 +31,54 @@ function cleanUsername(value) {
   return username;
 }
 
-export function AuthProvider({ children }) {
+// Modul ini baru diunduh setelah paint pertama oleh AccountProviders. Ia
+// mengurus sesi Supabase lalu mendorong nilai context ke shell; shell tidak
+// pernah diganti elemennya sehingga App tidak di-remount.
+export default function AuthBridge({ onChange }) {
   const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(isSupabaseConfigured);
 
   useEffect(() => {
-    if (!supabase) {
+    if (!isSupabaseConfigured) {
       setLoading(false);
       return undefined;
     }
 
     let active = true;
-    supabase.auth.getSession()
-      .then(({ data }) => {
-        if (!active) return;
-        setSession(data.session || null);
-        setLoading(false);
+    let subscription = null;
+    ensureSupabase()
+      .then((client) => {
+        if (!active) return undefined;
+        if (!client) {
+          setLoading(false);
+          return undefined;
+        }
+
+        const { data: listener } = client.auth.onAuthStateChange((_event, nextSession) => {
+          if (!active) return;
+          setSession(nextSession || null);
+          setLoading(false);
+        });
+        subscription = listener.subscription;
+
+        return client.auth.getSession().then(({ data }) => {
+          if (!active) return;
+          setSession(data.session || null);
+          setLoading(false);
+        });
       })
       .catch(() => {
         if (active) setLoading(false);
       });
 
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      if (!active) return;
-      setSession(nextSession || null);
-      setLoading(false);
-    });
-
     return () => {
       active = false;
-      listener.subscription.unsubscribe();
+      subscription?.unsubscribe();
     };
   }, []);
 
   const signIn = useCallback(async (username, password) => {
-    const client = requireClient();
+    const client = await requireClient();
     const clean = cleanUsername(username);
     const { data, error } = await client.auth.signInWithPassword({
       email: usernameToEmail(clean),
@@ -80,7 +90,7 @@ export function AuthProvider({ children }) {
   }, []);
 
   const signUp = useCallback(async ({ username, password }) => {
-    const client = requireClient();
+    const client = await requireClient();
     const clean = cleanUsername(username);
     const { data, error } = await client.auth.signUp({
       email: usernameToEmail(clean),
@@ -101,14 +111,14 @@ export function AuthProvider({ children }) {
   }, []);
 
   const updatePassword = useCallback(async (password) => {
-    const client = requireClient();
+    const client = await requireClient();
     const { data, error } = await client.auth.updateUser({ password });
     if (error) throw new Error(authErrorMessage(error));
     return data;
   }, []);
 
   const signOut = useCallback(async () => {
-    const client = requireClient();
+    const client = await requireClient();
     // Hanya perangkat ini yang keluar; sesi di HP lain tetap aktif.
     const { error } = await client.auth.signOut({ scope: 'local' });
     if (error) throw new Error(authErrorMessage(error));
@@ -153,11 +163,9 @@ export function AuthProvider({ children }) {
     signOut,
   ]);
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
-}
+  useEffect(() => {
+    onChange(value);
+  }, [onChange, value]);
 
-export function useAuth() {
-  const context = useContext(AuthContext);
-  if (!context) throw new Error('useAuth must be used inside AuthProvider');
-  return context;
+  return null;
 }
