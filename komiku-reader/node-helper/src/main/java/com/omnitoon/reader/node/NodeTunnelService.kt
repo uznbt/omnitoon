@@ -21,7 +21,7 @@ import java.net.Socket
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Headless Cloudflare connector for the Omnitoon reader.
+ * Headless Cloudflare connector for the ToonAmora reader.
  *
  * The reader app owns the loopback Rust core and the Keystore-sealed token.
  * This service receives the token in memory over a signature-protected Binder,

@@ -1,6 +1,6 @@
-# Omnitoon desktop
+# ToonAmora desktop
 
-Shell Tauri 2 untuk Omnitoon. Frontend React tetap di `komiku-reader/`, core
+Shell Tauri 2 untuk ToonAmora. Frontend React tetap di `komiku-reader/`, core
 Rust tetap di `rust-server/` sebagai crate `omnitoon`.
 
 ## Cara kerja

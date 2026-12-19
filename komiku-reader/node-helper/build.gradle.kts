@@ -43,7 +43,7 @@ android {
     compileSdk = 37
 
     // CI restores the same release key as the main app. The signature-level
-    // service permission only lets the matching Omnitoon package bind.
+    // service permission only lets the matching ToonAmora package bind.
     val releaseKeystorePath = System.getenv("OMNITOON_ANDROID_KEYSTORE")?.trim().orEmpty()
     val releaseKeystoreFile = releaseKeystorePath.takeIf { it.isNotEmpty() }?.let { file(it) }
     signingConfigs {

@@ -1,4 +1,4 @@
-# Omnitoon core
+# ToonAmora core
 
 `rust-server/` berisi dua target:
 
@@ -47,7 +47,7 @@ Semua path data bisa diatur lewat `CoreConfig` atau environment:
 | Frontend ter-embed | `assets` | — |
 
 Nama `MANGATERMUX_*` juga diterima sebagai alias, tetapi nama resmi aplikasi
-tetap **Omnitoon**.
+tetap **ToonAmora**.
 
 Path relatif diselesaikan dari folder kerja. Untuk aplikasi terpasang, selalu
 berikan path absolut dari shell.

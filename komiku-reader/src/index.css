@@ -301,16 +301,32 @@ img { max-width: 100%; }
   min-width: 0;
 }
 
-.brand-o {
-  display: inline-block;
-  width: 0.854em;
-  height: 0.854em;
-  margin-right: -0.02em;
-  vertical-align: -0.097em;
-  flex: 0 0 auto;
+/* Live ToonAmora wordmark: the two O's in "Toon" are crab eyes. Spacing is
+   tuned to the Bricolage Grotesque ExtraBold metrics used by the brand PNGs. */
+.brand-word {
+  display: inline-flex;
+  align-items: baseline;
+  letter-spacing: 0;
+  white-space: nowrap;
 }
 
+.brand-letter { display: inline-block; }
+.brand-letter-t { margin-right: -0.033em; }
+.brand-letter-n { margin-left: 0.032em; }
+
+.brand-eye {
+  display: block;
+  flex: 0 0 auto;
+  width: 0.548em;
+  height: 0.556em;
+  transform: translateY(0.014em);
+}
+
+.brand-eye + .brand-eye { margin-left: 0.064em; }
+
 .brand-name {
+  display: inline-flex;
+  align-items: center;
   font-family: "Bricolage Grotesque", "Manrope", sans-serif;
   font-size: 1.35rem;
   font-weight: 800;
@@ -319,7 +335,7 @@ img { max-width: 100%; }
   color: var(--ui-text);
 }
 
-.brand-name span { color: var(--ui-accent); }
+.brand-name .brand-amora { color: var(--ui-accent); }
 
 @media (min-width: 768px) {
   .brand-name { font-size: 1.55rem; }
@@ -5270,10 +5286,8 @@ html.reader-immersive .tunnel-note { bottom: calc(1.25rem + env(safe-area-inset-
 .download-brand {
   display: inline-flex;
   align-items: center;
-  gap: 0.55rem;
+  gap: 0.15rem;
 }
-
-.download-mark { width: 1.85rem; height: 1.85rem; }
 
 .download-word {
   font-family: "Bricolage Grotesque", "Manrope", sans-serif;
@@ -5282,7 +5296,7 @@ html.reader-immersive .tunnel-note { bottom: calc(1.25rem + env(safe-area-inset-
   letter-spacing: -0.055em;
   line-height: 1;
 }
-.download-word span { color: var(--ui-accent); }
+.download-word .brand-amora { color: var(--ui-accent); }
 
 .download-web-link {
   display: inline-flex;

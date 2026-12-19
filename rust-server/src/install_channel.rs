@@ -359,12 +359,12 @@ mod tests {
     #[test]
     fn reads_dpkg_owner() {
         assert_eq!(
-            dpkg_package("omnitoon: /usr/bin/omnitoon"),
-            Some("omnitoon".to_string())
+            dpkg_package("toon-amora: /usr/bin/omnitoon-desktop"),
+            Some("toon-amora".to_string())
         );
         assert_eq!(
-            dpkg_package("omnitoon: /usr/bin/omnitoon\nother: /usr/bin/other"),
-            Some("omnitoon".to_string())
+            dpkg_package("toon-amora: /usr/bin/omnitoon-desktop\nother: /usr/bin/other"),
+            Some("toon-amora".to_string())
         );
         assert_eq!(dpkg_package("dpkg-query: no path found"), None);
     }
@@ -372,8 +372,8 @@ mod tests {
     #[test]
     fn reads_pacman_owner() {
         assert_eq!(
-            pacman_package("/usr/lib/omnitoon/omnitoon is owned by omnitoon-bin 1.0.17-1"),
-            Some("omnitoon-bin".to_string())
+            pacman_package("/usr/lib/toonamora/toonamora is owned by toonamora-bin 1.0.17-1"),
+            Some("toonamora-bin".to_string())
         );
         assert_eq!(pacman_package("error: No package owns /tmp/app"), None);
     }
@@ -382,7 +382,7 @@ mod tests {
     fn file_channels_carry_their_package_suffix() {
         let deb = InstallInfo {
             kind: Kind::DebFile,
-            package: Some("omnitoon".to_string()),
+            package: Some("toon-amora".to_string()),
             label: "",
             detail: "",
             managed: false,
@@ -390,7 +390,7 @@ mod tests {
         };
         let rpm = InstallInfo {
             kind: Kind::RpmFile,
-            package: Some("omnitoon".to_string()),
+            package: Some("toon-amora".to_string()),
             label: "",
             detail: "",
             managed: false,
@@ -398,22 +398,22 @@ mod tests {
         };
         let arch = InstallInfo {
             kind: Kind::PacmanForeign,
-            package: Some("omnitoon-bin".to_string()),
+            package: Some("toonamora-bin".to_string()),
             label: "",
             detail: "",
             managed: true,
-            command: Some("yay -Syu omnitoon-bin".to_string()),
+            command: Some("yay -Syu toonamora-bin".to_string()),
         };
 
         assert_eq!(deb.asset_suffix(), Some(".deb"));
         assert_eq!(rpm.asset_suffix(), Some(".rpm"));
         assert_eq!(arch.asset_suffix(), Some(".pkg.tar.zst"));
         assert!(deb
-            .command_for("Omnitoon_1.0.18_amd64.deb")
+            .command_for("ToonAmora_1.0.18_amd64.deb")
             .unwrap()
             .contains("apt install"));
         assert!(arch
-            .command_for("omnitoon-bin-1.0.18-1-x86_64.pkg.tar.zst")
+            .command_for("toonamora-bin-1.0.18-1-x86_64.pkg.tar.zst")
             .unwrap()
             .contains("pacman -U"));
     }

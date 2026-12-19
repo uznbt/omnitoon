@@ -581,14 +581,14 @@ export default function SettingsMobile() {
     openBatterySettings();
     setBackgroundNote(
       background.oem === 'xiaomi'
-        ? 'Pilih Tanpa batasan atau izinkan di dialog sistem, lalu kembali ke Omnitoon.'
-        : 'Ikuti dialog sistem, lalu kembali ke Omnitoon.',
+        ? 'Pilih Tanpa batasan atau izinkan di dialog sistem, lalu kembali ke ToonAmora.'
+        : 'Ikuti dialog sistem, lalu kembali ke ToonAmora.',
     );
   };
 
   const openAutostart = () => {
     openAutostartSettings();
-    setBackgroundNote('Aktifkan Autostart untuk Omnitoon, lalu kembali ke aplikasi.');
+    setBackgroundNote('Aktifkan Autostart untuk ToonAmora, lalu kembali ke aplikasi.');
   };
 
   const restoreBackground = async () => {
@@ -803,7 +803,7 @@ export default function SettingsMobile() {
     if (state === 'verifying') return 'Memeriksa berkas pembaruan…';
     if (state === 'installing') return 'Membuka pemasang Android…';
     if (state === 'permission') {
-      return message || 'Izinkan pemasangan dari Omnitoon, lalu kembali ke aplikasi.';
+      return message || 'Izinkan pemasangan dari ToonAmora, lalu kembali ke aplikasi.';
     }
     if (state === 'error') return message || 'Terjadi kesalahan.';
     return '';
@@ -897,7 +897,7 @@ export default function SettingsMobile() {
             <div className="settings-update-head">
               <div>
                 <p className="settings-update-title">
-                  Omnitoon {appVersion ? `v${appVersion}` : ''}
+                  ToonAmora {appVersion ? `v${appVersion}` : ''}
                 </p>
                 <p className="settings-update-copy">
                   {updateInfo?.update_available
@@ -1027,7 +1027,7 @@ export default function SettingsMobile() {
           <div className="settings-row" onClick={() => toggleNotifyPref('release')}>
             <div>
               <p className="font-semibold">Rilis aplikasi</p>
-              <p className="mt-0.5 text-[11px] text-slate-500">Kabar versi baru Omnitoon.</p>
+              <p className="mt-0.5 text-[11px] text-slate-500">Kabar versi baru ToonAmora.</p>
             </div>
             <Switch
               checked={notifyPrefs.release}
@@ -1168,10 +1168,10 @@ export default function SettingsMobile() {
           <h2 id="settings-tautan" className="settings-label">Buka tautan</h2>
           <div className="settings-links">
             <div>
-              <p className="settings-links-title">Link Omnitoon bisa terbuka langsung di aplikasi.</p>
+              <p className="settings-links-title">Link ToonAmora bisa terbuka langsung di aplikasi.</p>
               <p className="settings-links-copy">
                 Kalau link omnitoon.my.id masih membuka browser, buka pengaturan
-                di bawah, pilih Omnitoon, lalu aktifkan tautan omnitoon.my.id.
+                di bawah, pilih ToonAmora, lalu aktifkan tautan omnitoon.my.id.
                 Untuk link dari Komiku, Wurmz, dan CGBUM, centang juga ketiga
                 situs itu.
               </p>
@@ -1181,7 +1181,7 @@ export default function SettingsMobile() {
               Buka pengaturan tautan
             </button>
             <p className="settings-links-hint">
-              Bisa juga dari WhatsApp: tahan pesan berisi link, pilih Bagikan, lalu pilih Omnitoon.
+              Bisa juga dari WhatsApp: tahan pesan berisi link, pilih Bagikan, lalu pilih ToonAmora.
             </p>
           </div>
         </section>
@@ -1216,7 +1216,7 @@ export default function SettingsMobile() {
                 <p className="font-semibold">Aktifkan Cloudflare Tunnel</p>
                 <p className="mt-0.5 text-[11px] text-slate-500">
                   {nodeStatus.running
-                    ? 'Aktif — HP ini sedang membagikan Omnitoon ke internet.'
+                    ? 'Aktif — HP ini sedang membagikan ToonAmora ke internet.'
                     : 'Mati — tunnel tidak berjalan dan tidak menyala otomatis.'}
                 </p>
               </div>
@@ -1236,7 +1236,7 @@ export default function SettingsMobile() {
             ini agar mirror menyala otomatis. Mirror memakai kuota internet.
           </p>
           <p className="settings-links-hint mt-2">
-            Saat mirror aktif, Omnitoon tetap berjalan di latar belakang dan
+            Saat mirror aktif, ToonAmora tetap berjalan di latar belakang dan
             kartunya selalu tampil di Recent Apps.
           </p>
         </section>
@@ -1311,7 +1311,7 @@ export default function SettingsMobile() {
                 <div>
                   <p className="font-semibold text-amber-400">Notifikasi diblokir</p>
                   <p className="mt-0.5 text-[11px] text-slate-500">
-                    Izinkan notifikasi Omnitoon agar notifikasi layanan latar belakang tampil di panel atas.
+                    Izinkan notifikasi ToonAmora agar notifikasi layanan latar belakang tampil di panel atas.
                   </p>
                 </div>
                 <button
@@ -1332,10 +1332,10 @@ export default function SettingsMobile() {
                   <p className="font-semibold">Izinkan di latar belakang</p>
                   <p className="mt-0.5 text-[11px] text-slate-500">
                     {background.batteryOptimized
-                      ? `Optimasi baterai masih aktif. Izinkan Omnitoon agar tidak dimatikan saat layar mati.${background.oem === 'xiaomi' ? ' Di MIUI/HyperOS pilih Tanpa batasan.' : ''}`
+                      ? `Optimasi baterai masih aktif. Izinkan ToonAmora agar tidak dimatikan saat layar mati.${background.oem === 'xiaomi' ? ' Di MIUI/HyperOS pilih Tanpa batasan.' : ''}`
                       : background.oem === 'xiaomi'
-                        ? 'Aktif — pastikan Battery saver untuk Omnitoon disetel Tanpa batasan.'
-                        : 'Aktif — Omnitoon dikecualikan dari optimasi baterai.'}
+                        ? 'Aktif — pastikan Battery saver untuk ToonAmora disetel Tanpa batasan.'
+                        : 'Aktif — ToonAmora dikecualikan dari optimasi baterai.'}
                   </p>
                 </div>
                 <button
@@ -1355,7 +1355,7 @@ export default function SettingsMobile() {
                 <div>
                   <p className="font-semibold">Autostart {oemLabel}</p>
                   <p className="mt-0.5 text-[11px] text-slate-500">
-                    Aktifkan Autostart untuk Omnitoon agar layanan boleh hidup lagi setelah di-swipe.
+                    Aktifkan Autostart untuk ToonAmora agar layanan boleh hidup lagi setelah di-swipe.
                   </p>
                 </div>
                 <button
@@ -1375,7 +1375,7 @@ export default function SettingsMobile() {
                 <div>
                   <p className="font-semibold">Kunci kartu di Recent Apps</p>
                   <p className="mt-0.5 text-[11px] text-slate-500">
-                    Buka Recent Apps, tahan kartu Omnitoon, lalu ketuk ikon kunci. {oemLabel} menghentikan paksa aplikasi yang kartunya tidak dikunci saat di-swipe.
+                    Buka Recent Apps, tahan kartu ToonAmora, lalu ketuk ikon kunci. {oemLabel} menghentikan paksa aplikasi yang kartunya tidak dikunci saat di-swipe.
                   </p>
                 </div>
               </div>
@@ -1541,7 +1541,7 @@ export default function SettingsMobile() {
         <h2 id="settings-kopi" className="settings-label">Traktir kopi</h2>
         <div className="settings-coffee">
           <div className="settings-coffee-copy">
-            <p className="settings-coffee-title">Omnitoon tetap gratis.</p>
+            <p className="settings-coffee-title">ToonAmora tetap gratis.</p>
             <p>
               Kalau mau mendukung, pindai QRIS ini pakai e-wallet atau m-banking.
               Sekali scan, secangkir kopi untuk pengembang.
@@ -1550,7 +1550,7 @@ export default function SettingsMobile() {
           <img
             className="settings-coffee-qr"
             src="/qris-kopi.jpeg"
-            alt="QRIS untuk traktir kopi pengembang Omnitoon"
+            alt="QRIS untuk traktir kopi pengembang ToonAmora"
             width="880"
             height="1239"
             loading="lazy"

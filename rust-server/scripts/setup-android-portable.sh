@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Portable Android toolchain for Omnitoon (no Android Studio, no root install).
+# Portable Android toolchain for ToonAmora (no Android Studio, no root install).
 #
 # Installs:
 #   - Temurin JDK 17

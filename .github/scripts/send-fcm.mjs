@@ -11,7 +11,7 @@ if (!account) {
 
 const tag = process.env.RELEASE_TAG || process.env.GITHUB_REF_NAME || '';
 const version = tag.replace(/^v/, '') || 'baru';
-const title = process.env.FCM_TITLE || `Omnitoon v${version} tersedia`;
+const title = process.env.FCM_TITLE || `ToonAmora v${version} tersedia`;
 const body = process.env.FCM_BODY
   || 'Versi baru sudah bisa dipasang. Ketuk untuk membuka Pengaturan > Pembaruan.';
 const topic = process.env.FCM_TOPIC || 'omnitoon-release';

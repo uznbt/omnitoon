@@ -17,12 +17,12 @@ pub fn relaunch_without_root() -> Result<(), String> {
     }
 
     let user = invoking_user().ok_or_else(|| {
-        "Omnitoon tidak boleh dijalankan sebagai root/sudo. Jalankan sebagai user biasa tanpa sudo."
+        "ToonAmora tidak boleh dijalankan sebagai root/sudo. Jalankan sebagai user biasa tanpa sudo."
             .to_string()
     })?;
     if user == "root" {
         return Err(
-            "Omnitoon tidak boleh dijalankan sebagai root/sudo. Jalankan sebagai user biasa tanpa sudo."
+            "ToonAmora tidak boleh dijalankan sebagai root/sudo. Jalankan sebagai user biasa tanpa sudo."
                 .to_string(),
         );
     }
@@ -47,13 +47,13 @@ pub fn relaunch_without_root() -> Result<(), String> {
     };
     if uid == 0 {
         return Err(
-            "Omnitoon tidak boleh dijalankan sebagai root/sudo. Jalankan sebagai user biasa tanpa sudo."
+            "ToonAmora tidak boleh dijalankan sebagai root/sudo. Jalankan sebagai user biasa tanpa sudo."
                 .to_string(),
         );
     }
 
     let exe =
-        std::env::current_exe().map_err(|err| format!("gagal menemukan binary Omnitoon: {err}"))?;
+        std::env::current_exe().map_err(|err| format!("gagal menemukan binary ToonAmora: {err}"))?;
     let args: Vec<_> = std::env::args_os().skip(1).collect();
 
     // Build the replacement command's environment without mutating the

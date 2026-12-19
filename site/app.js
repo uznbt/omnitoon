@@ -1,5 +1,5 @@
 const API_URL = "/api/releases";
-const GITHUB_RELEASES = "https://github.com/uznbt/omnitoon/releases/latest";
+const GITHUB_RELEASES = "https://github.com/uznbt/toonamora/releases/latest";
 
 const platformList = document.querySelector("[data-platform-list]");
 const platformFilter = platformList?.dataset.platformFilter?.trim() || "";

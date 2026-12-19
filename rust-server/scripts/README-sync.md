@@ -89,8 +89,8 @@ memakai daftar chapter ringkas; container memakai chunk zstd 512 KiB dan
 format lama tetap bisa dibaca. Jika clone dilakukan tanpa LFS:
 
 ```sh
-GIT_LFS_SKIP_SMUDGE=1 git clone https://github.com/uznbt/omnitoon.git
-cd omnitoon
+GIT_LFS_SKIP_SMUDGE=1 git clone https://github.com/uznbt/toonamora.git
+cd toonamora
 xz -dc play.db.xz > play.db
 ```
 

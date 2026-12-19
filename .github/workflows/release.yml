@@ -45,7 +45,7 @@ jobs:
             exit 0
           fi
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
-            --title "Omnitoon $TAG" \
+            --title "ToonAmora $TAG" \
             --notes "Rilis $TAG sedang diunggah." \
             --target "$GITHUB_SHA"
 
@@ -62,25 +62,25 @@ jobs:
       matrix:
         include:
           - name: universal
-            apk: Omnitoon-universal.apk
+            apk: ToonAmora-universal.apk
             output: universal
             targets: aarch64 armv7
             split: ""
             abis: arm64-v8a armeabi-v7a
           - name: arm64-v8a
-            apk: Omnitoon-arm64-v8a.apk
+            apk: ToonAmora-arm64-v8a.apk
             output: arm64
             targets: aarch64
             split: --split-per-abi
             abis: arm64-v8a
           - name: armeabi-v7a
-            apk: Omnitoon-armeabi-v7a.apk
+            apk: ToonAmora-armeabi-v7a.apk
             output: arm
             targets: armv7
             split: --split-per-abi
             abis: armeabi-v7a
           - name: x86_64
-            apk: Omnitoon-x86_64.apk
+            apk: ToonAmora-x86_64.apk
             output: x86_64
             targets: x86_64
             split: --split-per-abi
@@ -219,7 +219,7 @@ jobs:
             certs="$("$TOOLS/apksigner" verify --print-certs "$apk")"
             echo "$certs" | head -n 3
             echo "$certs" | grep -q "CN=Omnitoon" \
-              || { echo "::error::$apk tidak ditandatangani release key Omnitoon."; exit 1; }
+              || { echo "::error::$apk tidak ditandatangani release key ToonAmora."; exit 1; }
           }
 
           check_reader() {
@@ -338,7 +338,7 @@ jobs:
           rm -rf "$STAGE"
           mkdir -p "$STAGE"
           cp "$BIN" "$STAGE/"
-          tar -C "$STAGE" -czf "$OUT/Omnitoon-${RELEASE_TAG}-linux-x86_64-portable.tar.gz" .
+          tar -C "$STAGE" -czf "$OUT/ToonAmora-${RELEASE_TAG}-linux-x86_64-portable.tar.gz" .
           ls -lh "$OUT"
 
       - name: Unggah paket Linux ke rilis
@@ -433,7 +433,7 @@ jobs:
           Remove-Item -Recurse -Force $stage -ErrorAction SilentlyContinue
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
           Copy-Item $bin.FullName -Destination $stage
-          $zip = Join-Path $out "Omnitoon-${env:RELEASE_TAG}-windows-x64-portable.zip"
+          $zip = Join-Path $out "ToonAmora-${env:RELEASE_TAG}-windows-x64-portable.zip"
           Compress-Archive -Path (Join-Path $stage "*") -DestinationPath $zip -Force
           Get-ChildItem $out | Format-Table Name,Length
 
@@ -530,10 +530,10 @@ jobs:
             BUNDLE="src-tauri/target/$TARGET/release/bundle"
             DMG="$(find "$BUNDLE/dmg" -maxdepth 1 -type f -name '*.dmg' | head -n1)"
             test -n "$DMG"
-            cp "$DMG" "$OUT/Omnitoon-${RELEASE_TAG}-macos-$SUFFIX.dmg"
+            cp "$DMG" "$OUT/ToonAmora-${RELEASE_TAG}-macos-$SUFFIX.dmg"
             APP="$(find "$BUNDLE/macos" -maxdepth 1 -type d -name '*.app' | head -n1)"
             test -n "$APP"
-            ditto -c -k --sequesterRsrc --keepParent "$APP" "$OUT/Omnitoon-${RELEASE_TAG}-macos-$SUFFIX.zip"
+            ditto -c -k --sequesterRsrc --keepParent "$APP" "$OUT/ToonAmora-${RELEASE_TAG}-macos-$SUFFIX.zip"
           done
           ls -lh "$OUT"
 
@@ -565,7 +565,7 @@ jobs:
           set -euo pipefail
           mkdir -p artifacts/linux
           gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
-            --pattern 'Omnitoon-*-linux-x86_64-portable.tar.gz' \
+            --pattern 'ToonAmora-*-linux-x86_64-portable.tar.gz' \
             --dir artifacts/linux --clobber
           ls -lh artifacts/linux
 
@@ -574,7 +574,7 @@ jobs:
           set -euo pipefail
           chmod +x .github/scripts/build-arch-package.sh
           .github/scripts/build-arch-package.sh \
-            artifacts/linux/Omnitoon-*-linux-x86_64-portable.tar.gz \
+            artifacts/linux/ToonAmora-*-linux-x86_64-portable.tar.gz \
             komiku-reader/src-tauri/icons/linux/omnitoon-mark-128.png \
             komiku-reader/src-tauri/icons/linux/omnitoon-mark-256.png \
             "${RELEASE_TAG#v}" \
@@ -614,7 +614,7 @@ jobs:
           TAG="$RELEASE_TAG"
           shopt -s nullglob
           rm -f release-assets/SHA256SUMS.txt release-assets/SHA256SUMS-apk.txt
-          (cd release-assets && sha256sum Omnitoon-*.apk > SHA256SUMS-apk.txt && sha256sum * > SHA256SUMS.txt)
+          (cd release-assets && sha256sum ToonAmora-*.apk > SHA256SUMS-apk.txt && sha256sum * > SHA256SUMS.txt)
           files=(release-assets/*)
           if [ ${#files[@]} -eq 0 ]; then
             echo "::error::Tidak ada paket untuk diunggah."
@@ -622,45 +622,52 @@ jobs:
           fi
           ls -lh "${files[@]}"
           for pattern in \
-            'Omnitoon-universal.apk' \
-            'Omnitoon-arm64-v8a.apk' \
-            'Omnitoon-armeabi-v7a.apk' \
-            'Omnitoon-x86_64.apk' \
-            'Omnitoon-*-windows-x64-portable.zip' \
-            'Omnitoon-*-linux-x86_64-portable.tar.gz' \
-            'Omnitoon-*-macos-intel.dmg' \
-            'Omnitoon-*-macos-intel.zip' \
-            'Omnitoon-*-macos-apple-silicon.dmg' \
-            'Omnitoon-*-macos-apple-silicon.zip' \
-            'Omnitoon-*-macos-universal.dmg' \
-            'Omnitoon-*-macos-universal.zip'; do
+            'ToonAmora-universal.apk' \
+            'ToonAmora-arm64-v8a.apk' \
+            'ToonAmora-armeabi-v7a.apk' \
+            'ToonAmora-x86_64.apk' \
+            'ToonAmora_*-setup.exe' \
+            'ToonAmora_*.msi' \
+            'omnitoon-desktop.exe' \
+            'ToonAmora_*_amd64.deb' \
+            'ToonAmora-*-1.x86_64.rpm' \
+            'ToonAmora_*_amd64.AppImage' \
+            'toonamora-bin-*-1-x86_64.pkg.tar.zst' \
+            'ToonAmora-*-windows-x64-portable.zip' \
+            'ToonAmora-*-linux-x86_64-portable.tar.gz' \
+            'ToonAmora-*-macos-intel.dmg' \
+            'ToonAmora-*-macos-intel.zip' \
+            'ToonAmora-*-macos-apple-silicon.dmg' \
+            'ToonAmora-*-macos-apple-silicon.zip' \
+            'ToonAmora-*-macos-universal.dmg' \
+            'ToonAmora-*-macos-universal.zip'; do
             compgen -G "release-assets/$pattern" >/dev/null \
               || { echo "::error::Aset $pattern tidak ditemukan di rilis."; exit 1; }
           done
 
           cat > NOTES.md <<'EOF'
-          Omnitoon @TAG@
+          ToonAmora @TAG@
 
           Satu rilis berisi APK Android dan paket desktop Windows/Linux/macOS.
           Katalog Komiku/Wurmz/CGBUM tertanam di setiap paket dan disemai ke
           folder data saat pertama jalan, jadi tidak perlu mengunduh play.db.omz
           terpisah.
 
-          Omnitoon 1.0 adalah rilis stabil pertama: katalog lengkap, indeks
+          ToonAmora 1.0 adalah rilis stabil pertama: katalog lengkap, indeks
           genre Pustaka, dan gambar pratinjau tautan yang baru.
 
           Android (Android 7.0+, minSdk 24):
-          - APK ditandatangani release key Omnitoon. Jika memperbarui dari
+          - APK ditandatangani release key ToonAmora. Jika memperbarui dari
             v0.1.8 atau lebih lama, uninstall sekali dulu karena sertifikat
             tanda tangannya berbeda.
           - APK dasar kini reader-only: cloudflared dan vault tunnel tidak lagi
             ikut di dalam paket. Ukurannya turun karena beban terbesar ada di
             connector.
-          - Omnitoon-universal.apk: katalog arm64-v8a + armeabi-v7a untuk
+          - ToonAmora-universal.apk: katalog arm64-v8a + armeabi-v7a untuk
             hampir semua HP. Pilih ini kalau ragu.
-          - Omnitoon-arm64-v8a.apk / Omnitoon-armeabi-v7a.apk: split per ABI,
+          - ToonAmora-arm64-v8a.apk / ToonAmora-armeabi-v7a.apk: split per ABI,
             lebih kecil, hanya untuk perangkat dengan ABI tersebut.
-          - Omnitoon-x86_64.apk: eksperimental untuk emulator x86_64.
+          - ToonAmora-x86_64.apk: eksperimental untuk emulator x86_64.
           - Untuk menyalakan tunnel, ketik `kunci <kata sandi>` di kotak
             pencarian. APK dasar akan mengunduh aplikasi dukungan terpisah
             (`com.omnitoon.reader.node`) yang cocok dengan perangkat dari rilis
@@ -696,7 +703,7 @@ jobs:
             menyediakan tombol Autostart, tombol optimasi baterai, serta
             peringatan bila notifikasi layanan hilang. Untuk MIUI/HyperOS dan
             OEM lain yang agresif, aktifkan Autostart, pilih baterai tanpa
-            batasan, dan kunci kartu Omnitoon di Recent Apps; tanpa kunci itu
+            batasan, dan kunci kartu ToonAmora di Recent Apps; tanpa kunci itu
             sistem dapat menghentikan paksa aplikasi saat di-swipe.
           - Kartu Recent Apps selalu tampil dan tidak bisa disembunyikan.
           - /api/apk hanya melayani loopback; request lewat domain publik
@@ -724,6 +731,8 @@ jobs:
             kanan aplikasi lalu pilih Open pada peluncuran pertama.
 
           Baru:
+          - Nama aplikasi dan situs resmi kini ToonAmora dengan logo kepiting
+            kawaii baru. Identifier internal, domain, dan data pengguna tetap.
           - Akun opsional dengan username dan kata sandi. Bookmark, riwayat,
             chapter terbaca, dan pengaturan tersinkron antarperangkat lewat
             Supabase. Perubahan dari perangkat lain masuk lewat Realtime tanpa
@@ -731,10 +740,10 @@ jobs:
             data tiap menit sampai tersambung lagi.
           - Tautan omnitoon.my.id untuk manga dan chapter terbuka langsung di
             aplikasi Android. Kalau Android belum memverifikasi tautannya,
-            aktifkan omnitoon.my.id di Pengaturan > Aplikasi > Omnitoon >
+            aktifkan omnitoon.my.id di Pengaturan > Aplikasi > ToonAmora >
             Buka secara default.
-          - Gambar pratinjau tautan di WhatsApp dan media sosial: hiasan O
-            gelap yang terpotong di sisi kanan diganti tanda O oranye utuh.
+          - Gambar pratinjau tautan di WhatsApp dan media sosial memakai logo
+            kepiting dan wordmark ToonAmora yang baru.
           - Panel chapter yang gagal dimuat sekarang menampilkan tombol muat
             ulang di tengah panel, tanpa teks error.
           - Notifikasi: Android menerima push dari Firebase walau aplikasi
@@ -756,7 +765,7 @@ jobs:
           - Tombol Bagikan di detail manga dan reader mengirim link lewat
             chooser Android, atau menyalinnya ke clipboard di desktop.
             Di halaman detail, tombolnya berupa ikon di kanan bilah atas.
-          - Wordmark footer memakai tanda O yang sama dengan logo di header.
+          - Wordmark footer memakai ikon kepiting yang sama dengan logo di header.
           - Indeks genre Pustaka memuat seluruh genre katalog, bukan hanya
             daftar pilihan singkat. Genre sensitif ikut muncul setelah
             dinyalakan di Pengaturan.
@@ -791,12 +800,12 @@ jobs:
 
           Perbaikan:
           - Halaman masuk dan daftar di ponsel ditata ulang tanpa kartu: bilah
-            atas dengan tombol kembali dan wordmark yang menyambung dengan
-            tanda O, judul besar rata kiri, kolom isian 16 px supaya tidak
-            memicu zoom otomatis, label yang naik ke garis atas kolom saat
-            diisi, dan tautan lanjut tanpa akun.
-          - Di desktop, wordmark juga menyambung dengan tanda O dan label
-            kolom masuk/daftar duduk di dalam kolom, lalu naik ke garis atas
+            atas dengan tombol kembali dan wordmark ToonAmora, judul besar rata
+            kiri, kolom isian 16 px supaya tidak memicu zoom otomatis, label
+            yang naik ke garis atas kolom saat diisi, dan tautan lanjut tanpa
+            akun.
+          - Di desktop, wordmark ToonAmora juga tampil dan label kolom
+            masuk/daftar duduk di dalam kolom, lalu naik ke garis atas
             saat kolom diisi.
           - Halaman masuk dan daftar punya skeleton sendiri saat dimuat,
             tidak lagi memakai skeleton beranda.
@@ -837,7 +846,7 @@ jobs:
             traktir kopi tidak lagi memakai kartu terpisah, label bagian lebih
             rapat, judul halaman yang berulang dihapus, sakelar kembali bulat,
             catatan rilis dilipat, dan kode QRIS diperkecil.
-          - Notifikasi desktop di Linux memakai ikon Omnitoon, bukan ikon
+          - Notifikasi desktop di Linux memakai ikon ToonAmora, bukan ikon
             berkas kosong.
           - Daftar unduhan, ruang penyimpanan, dan berkas offline hanya bisa
             diakses dari perangkat host, tidak lewat domain publik. Alamat
@@ -854,7 +863,7 @@ jobs:
           sed -i "s/@TAG@/$TAG/g" NOTES.md
 
           gh release upload "$TAG" release-assets/SHA256SUMS.txt release-assets/SHA256SUMS-apk.txt --repo "$GITHUB_REPOSITORY" --clobber
-          edit_args=(release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "Omnitoon $TAG" --notes-file NOTES.md --draft=false)
+          edit_args=(release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "ToonAmora $TAG" --notes-file NOTES.md --draft=false)
           if [ "$PRERELEASE" = "true" ]; then
             edit_args+=(--prerelease)
           fi

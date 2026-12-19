@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { ArrowRight, Check, CircleAlert, Download, ShieldCheck, Smartphone } from 'lucide-react';
-import BrandMark from '../components/BrandMark';
+import Wordmark from '../components/Wordmark';
 import { isLocalServer, isNativeShell } from '../lib/mobileApp';
 
 const STEPS = [
@@ -14,7 +14,7 @@ const STEPS = [
     copy: 'Buka berkas APK, lalu izinkan "Instal aplikasi tidak dikenal" untuk browser yang kamu pakai.',
   },
   {
-    title: 'Buka Omnitoon',
+    title: 'Buka ToonAmora',
     copy: 'Setelah terpasang, buka aplikasinya. Rak baca tersimpan di HP dan bisa dibuka lagi kapan saja.',
   },
 ];
@@ -64,9 +64,8 @@ export default function DownloadApp() {
   return (
     <main className="download-page">
       <header className="download-top" data-tauri-drag-region>
-        <Link to="/" className="download-brand" aria-label="Omnitoon, ke beranda">
-          <BrandMark className="download-mark" />
-          <span className="download-word">omni<span>toon</span></span>
+        <Link to="/" className="download-brand" aria-label="ToonAmora, ke beranda">
+          <span className="download-word"><Wordmark /></span>
         </Link>
         <button type="button" className="download-web-link" onClick={continueInBrowser}>
           Buka situs web <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -77,7 +76,7 @@ export default function DownloadApp() {
         <div className="download-copy">
           <p className="kicker">Aplikasi Android</p>
           <h1 className="download-title">
-            Omnitoon,<br />
+            ToonAmora,<br />
             langsung di HP.
           </h1>
           <p className="download-lede">
@@ -122,7 +121,7 @@ export default function DownloadApp() {
               <Smartphone className="h-5 w-5" aria-hidden="true" />
             </span>
             <div>
-              <p className="download-card-name">Omnitoon</p>
+              <p className="download-card-name">ToonAmora</p>
               <p className="download-card-meta">Versi Android</p>
             </div>
           </div>

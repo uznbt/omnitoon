@@ -362,7 +362,7 @@ export default function MangaDetail() {
     if (!manga) return;
     const result = await shareLink({
       title: manga.title,
-      text: `${manga.title} di Omnitoon`,
+      text: `${manga.title} di ToonAmora`,
       url: mangaShareUrl(slug),
     });
     if (result === 'copied') {

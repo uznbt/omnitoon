@@ -1661,7 +1661,7 @@ export default function Reader() {
   const handleShareChapter = async () => {
     const result = await shareLink({
       title: currentTitle,
-      text: `${mangaInfo?.title || 'Omnitoon'} — ${currentTitle}`,
+      text: `${mangaInfo?.title || 'ToonAmora'} — ${currentTitle}`,
       url: chapterShareUrl(slug, chapterUrl),
     });
     if (result === 'copied') {

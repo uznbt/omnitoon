@@ -1,6 +1,6 @@
 # Akun & sinkronisasi Supabase
 
-Omnitoon tetap reader lokal-first. Tanpa akun, tanpa internet, dan tanpa
+ToonAmora tetap reader lokal-first. Tanpa akun, tanpa internet, dan tanpa
 konfigurasi Supabase, aplikasi berjalan seperti biasa. Supabase hanya dipakai
 untuk akun dan data pengguna:
 
@@ -31,7 +31,7 @@ tidak boleh masuk ke frontend, APK, atau repository.
 
 ## 2. Aktifkan login username
 
-Omnitoon tidak memakai email sungguhan. Supabase Auth tetap menjadi pengelola
+ToonAmora tidak memakai email sungguhan. Supabase Auth tetap menjadi pengelola
 akun, jadi username dipetakan ke alamat internal:
 
 ```text

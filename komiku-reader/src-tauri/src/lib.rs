@@ -315,7 +315,7 @@ pub fn run() {
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("gagal menjalankan Omnitoon")
+        .expect("gagal menjalankan ToonAmora")
         .run(|app, event| {
             #[cfg(target_os = "android")]
             if let RunEvent::ExitRequested { api, .. } = &event {

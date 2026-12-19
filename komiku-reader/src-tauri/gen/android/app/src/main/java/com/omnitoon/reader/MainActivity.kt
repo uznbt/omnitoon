@@ -151,7 +151,7 @@ class MainActivity : TauriActivity() {
     ensureRecentsVisible()
     NotificationTopics.retry(this)
     LibraryWatch.ensureScheduled(this)
-    // The user may have just allowed installs from Omnitoon. Resume the step
+    // The user may have just allowed installs from ToonAmora. Resume the step
     // that was waiting on that permission instead of asking them to tap again.
     if (!canInstallPackages()) return
     val waiting = pendingUpdate ?: loadPendingUpdate()
@@ -600,7 +600,7 @@ class MainActivity : TauriActivity() {
             OmnitoonMessagingService.show(
               this@MainActivity,
               OmnitoonMessagingService.KIND_CHAPTER,
-              "Notifikasi Omnitoon aktif",
+              "Notifikasi ToonAmora aktif",
               "Kabar chapter baru, judul baru, dan rilis muncul seperti ini.",
               "/?mobile_view=settings",
               "test-${System.currentTimeMillis()}",
@@ -985,7 +985,7 @@ class MainActivity : TauriActivity() {
     if (!canInstallPackages()) {
       pendingUpdate = request
       savePendingUpdate(request)
-      emitUpdateStatus("permission", 0, "Izinkan pemasangan dari Omnitoon, lalu kembali ke aplikasi")
+      emitUpdateStatus("permission", 0, "Izinkan pemasangan dari ToonAmora, lalu kembali ke aplikasi")
       openInstallPermission()
       return
     }
@@ -1006,7 +1006,7 @@ class MainActivity : TauriActivity() {
     pendingUpdate = null
     try {
       deleteUpdateFile(request.kind)
-      val title = if (request.kind == UPDATE_KIND_NODE) "Omnitoon Node" else "Omnitoon"
+      val title = if (request.kind == UPDATE_KIND_NODE) "ToonAmora Node" else "ToonAmora"
       val description = if (request.kind == UPDATE_KIND_NODE) {
         "Mengunduh aplikasi dukungan tunnel"
       } else {
@@ -1295,7 +1295,7 @@ class MainActivity : TauriActivity() {
     if (!canInstallPackages()) {
       pendingInstallKind = kind
       savePendingInstallKind(kind)
-      emitUpdateStatus("permission", 0, "Izinkan pemasangan dari Omnitoon, lalu kembali ke aplikasi")
+      emitUpdateStatus("permission", 0, "Izinkan pemasangan dari ToonAmora, lalu kembali ke aplikasi")
       openInstallPermission()
       return
     }

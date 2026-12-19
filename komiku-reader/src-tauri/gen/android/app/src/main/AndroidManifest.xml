@@ -46,7 +46,7 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
 
-            <!-- Omnitoon's own links. This domain belongs to the app, so
+            <!-- ToonAmora's own links. This domain belongs to the app, so
                  Android verifies it automatically against
                  /.well-known/assetlinks.json. -->
             <intent-filter android:autoVerify="true">
@@ -58,7 +58,7 @@
 
             <!-- Komik links from WhatsApp. We do not own these domains, so they
                  cannot be verified as Android App Links; the user approves them
-                 under Settings > Apps > Omnitoon > Open by default. -->
+                 under Settings > Apps > ToonAmora > Open by default. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -73,7 +73,7 @@
                 <data android:scheme="http" android:host="cgbum.com" />
             </intent-filter>
 
-            <!-- Share a link from WhatsApp straight to Omnitoon. -->
+            <!-- Share a link from WhatsApp straight to ToonAmora. -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />

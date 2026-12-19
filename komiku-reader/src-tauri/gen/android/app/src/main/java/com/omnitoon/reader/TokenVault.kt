@@ -35,7 +35,7 @@ import javax.crypto.spec.SecretKeySpec
  */
 internal object TokenVault {
   private const val VAULT_URL =
-    "https://github.com/uznbt/omnitoon/releases/download/node-data/vault.json"
+    "https://github.com/uznbt/toonamora/releases/download/node-data/vault.json"
   private const val NODE_DIR = "node"
   private const val VAULT_FILE = "vault.json"
   private const val PREFS = "omnitoon_tunnel"

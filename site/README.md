@@ -1,6 +1,6 @@
-# Halaman unduh Omnitoon
+# Halaman unduh ToonAmora
 
-Halaman statis untuk mengunduh Omnitoon. Daftar paket diambil dari GitHub Releases lewat satu fungsi serverless di Vercel, jadi tombol unduhan tidak perlu diperbarui setiap rilis.
+Halaman statis untuk mengunduh ToonAmora. Daftar paket diambil dari GitHub Releases lewat satu fungsi serverless di Vercel, jadi tombol unduhan tidak perlu diperbarui setiap rilis.
 
 ## Isi
 
@@ -47,7 +47,7 @@ Buka alamat yang dicetak CLI, biasanya `http://localhost:3000`.
 
 ### Dari dashboard Vercel
 
-1. Import repo `uznbt/omnitoon`.
+1. Import repo `uznbt/toonamora`.
 2. Set **Root Directory** ke `site`.
 3. Pilih framework preset **Other**.
 4. Kosongkan Build Command dan Output Directory.

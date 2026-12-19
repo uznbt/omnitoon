@@ -21,7 +21,7 @@ if [ -z "$binary" ]; then
   exit 1
 fi
 chmod 755 "$binary"
-cp "$binary" "$work/payload/omnitoon"
+cp "$binary" "$work/payload/toonamora"
 
 work="$(cd "$work" && pwd)"
 outdir="$(cd "$outdir" && pwd)"
@@ -42,44 +42,44 @@ docker run --rm \
 
     mkdir -p /home/builder/build/root
     cp -r /src/. /home/builder/build/root/
-    chmod 755 /home/builder/build/root/omnitoon
+    chmod 755 /home/builder/build/root/toonamora
 
-    cat > /home/builder/build/omnitoon.desktop <<"DESKTOP"
+    cat > /home/builder/build/ToonAmora.desktop <<"DESKTOP"
 [Desktop Entry]
 Type=Application
-Name=Omnitoon
-Comment=Manga reader dan node katalog Komiku/Wurmz/CGBUM
-Exec=omnitoon
-StartupWMClass=omnitoon
+Name=ToonAmora
+Comment=Rak baca manga dan node katalog Komiku/Wurmz/CGBUM
+Exec=toonamora
+StartupWMClass=toonamora
 Icon=omnitoon-mark
 Terminal=false
 Categories=Network;Viewer;
 DESKTOP
 
     cat > /home/builder/build/PKGBUILD <<EOF
-pkgname=omnitoon-bin
+pkgname=toonamora-bin
 pkgver=${PKGVER}
 pkgrel=1
-pkgdesc="Omnitoon manga reader dan node katalog Komiku/Wurmz/CGBUM"
+pkgdesc="ToonAmora — rak baca manga dan node katalog Komiku/Wurmz/CGBUM"
 arch=(x86_64)
 url="https://omnitoon.my.id"
 license=(MIT)
 depends=(webkit2gtk-4.1 gtk3 librsvg libayatana-appindicator)
 options=("!strip")
 package() {
-  install -Dm755 /home/builder/build/root/omnitoon "\$pkgdir/usr/lib/omnitoon/omnitoon"
+  install -Dm755 /home/builder/build/root/toonamora "\$pkgdir/usr/lib/toonamora/toonamora"
   if [ -x /home/builder/build/root/bin/cloudflared ]; then
-    install -Dm755 /home/builder/build/root/bin/cloudflared "\$pkgdir/usr/lib/omnitoon/bin/cloudflared"
+    install -Dm755 /home/builder/build/root/bin/cloudflared "\$pkgdir/usr/lib/toonamora/bin/cloudflared"
   fi
   if [ -f /home/builder/build/root/vault/manifest.json ]; then
-    install -Dm644 /home/builder/build/root/vault/manifest.json "\$pkgdir/usr/lib/omnitoon/vault/manifest.json"
-    install -Dm644 /home/builder/build/root/vault/tkn_*.bin "\$pkgdir/usr/lib/omnitoon/vault/"
+    install -Dm644 /home/builder/build/root/vault/manifest.json "\$pkgdir/usr/lib/toonamora/vault/manifest.json"
+    install -Dm644 /home/builder/build/root/vault/tkn_*.bin "\$pkgdir/usr/lib/toonamora/vault/"
   fi
   mkdir -p "\$pkgdir/usr/bin"
-  ln -s /usr/lib/omnitoon/omnitoon "\$pkgdir/usr/bin/omnitoon"
+  ln -s /usr/lib/toonamora/toonamora "\$pkgdir/usr/bin/toonamora"
   install -Dm644 /icon-128.png "\$pkgdir/usr/share/icons/hicolor/128x128/apps/omnitoon-mark.png"
   install -Dm644 /icon-256.png "\$pkgdir/usr/share/icons/hicolor/256x256/apps/omnitoon-mark.png"
-  install -Dm644 /home/builder/build/omnitoon.desktop "\$pkgdir/usr/share/applications/omnitoon.desktop"
+  install -Dm644 /home/builder/build/ToonAmora.desktop "\$pkgdir/usr/share/applications/ToonAmora.desktop"
 }
 EOF
 

@@ -94,7 +94,7 @@ async function sendSystemNotification(title, body, tag, url) {
 export async function notifyUpdate(info) {
   if (isNativeShell()) return false;
   return sendSystemNotification(
-    `Omnitoon v${info.latest} tersedia`,
+    `ToonAmora v${info.latest} tersedia`,
     `Versi baru sudah bisa dipasang. Kamu memakai v${info.current}.`,
     `omnitoon-${info.latest}`,
     '/?mobile_view=settings',
@@ -111,7 +111,7 @@ export async function notifySystem({ title, body, tag, url }) {
 export async function notifyTest() {
   if (isNativeShell()) return false;
   return sendSystemNotification(
-    'Notifikasi Omnitoon aktif',
+    'Notifikasi ToonAmora aktif',
     'Kabar chapter dan rilis baru akan muncul seperti ini.',
     'omnitoon-test',
   );

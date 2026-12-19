@@ -1,7 +1,7 @@
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useState, useEffect, useRef } from 'react';
 import { ArrowRight, Bookmark, LibraryBig, PanelLeftClose, PanelLeftOpen, Search, Settings, Moon, Sun, UserRound, X } from 'lucide-react';
-import BrandMark from './BrandMark';
+import Wordmark from './Wordmark';
 import DiamondAvatar from './DiamondAvatar';
 import RailDiamond from './RailDiamond';
 import { useAuth } from '../lib/auth';
@@ -181,9 +181,9 @@ export default function Navbar({ railCollapsed = false, onToggleRail }) {
         data-tauri-drag-region
       >
         <div className="nav-brand-group flex min-w-0 items-center gap-2 md:gap-2.5">
-          <Link to="/" className="brand flex-shrink-0" aria-label="Omnitoon, ke beranda">
+          <Link to="/" className="brand flex-shrink-0" aria-label="ToonAmora, ke beranda">
             <span className="brand-name">
-              <BrandMark className="brand-o" />mni<span>toon</span>
+              <Wordmark />
             </span>
           </Link>
           <button

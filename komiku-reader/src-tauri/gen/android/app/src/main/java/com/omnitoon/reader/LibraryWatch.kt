@@ -331,12 +331,12 @@ object LibraryWatch {
     val url: String
     if (recent.size == 1) {
       title = truncate(first.title, 45)
-      body = truncate("${first.genre} · Chapter 1 · baru di Omnitoon.", 90)
+      body = truncate("${first.genre} · Chapter 1 · baru di ToonAmora.", 90)
       url = "/manga/${Uri.encode(first.slug)}"
     } else {
       val picks = recent.take(3).map { truncate(it.title, 20) }
       val rest = recent.size - picks.size
-      title = "${recent.size} judul baru di Omnitoon"
+      title = "${recent.size} judul baru di ToonAmora"
       body = truncate(
         picks.joinToString(", ") + if (rest > 0) ", +$rest lagi." else ".",
         90,

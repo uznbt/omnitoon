@@ -8,9 +8,9 @@ const FOOTER_LINKS = [
   { label: 'Cara pasang', href: `${DOWNLOAD_SITE}/pasang` },
   { label: 'FAQ', href: `${DOWNLOAD_SITE}/faq` },
   { label: 'Sumber', href: `${DOWNLOAD_SITE}/sumber` },
-  { label: 'GitHub', href: 'https://github.com/uznbt/omnitoon' },
-  { label: 'Rilis', href: 'https://github.com/uznbt/omnitoon/releases' },
-  { label: 'Lisensi', href: 'https://github.com/uznbt/omnitoon/blob/main/LICENSE' },
+  { label: 'GitHub', href: 'https://github.com/uznbt/toonamora' },
+  { label: 'Rilis', href: 'https://github.com/uznbt/toonamora/releases' },
+  { label: 'Lisensi', href: 'https://github.com/uznbt/toonamora/blob/main/LICENSE' },
 ];
 
 export default function SiteFooter() {
@@ -37,7 +37,7 @@ export default function SiteFooter() {
         />
       </div>
       <div className="footer-row footer-wrap">
-        <p>Omnitoon. Rak baca manga untuk Android dan desktop.</p>
+        <p>ToonAmora. Rak baca manga untuk Android dan desktop.</p>
         <nav aria-label="Tautan footer">
           {FOOTER_LINKS.map((link) => (
             <a

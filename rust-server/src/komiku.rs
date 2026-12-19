@@ -243,7 +243,7 @@ fn parse_home_html(html: &str) -> Vec<Value> {
             if has_any {
                 ranking.insert(
                     "title".to_string(),
-                    Value::String("Peringkat Omni".to_string()),
+                    Value::String("Peringkat ToonAmora".to_string()),
                 );
                 ranking.insert("isRanking".to_string(), Value::Bool(true));
                 sections.push(Value::Object(ranking));

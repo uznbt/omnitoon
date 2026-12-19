@@ -35,7 +35,7 @@ if not exist "rust-server\Cargo.toml" (
 
     echo [*] Mengunduh dari GitHub...
     powershell -NoProfile -NonInteractive -Command ^
-        "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; $ProgressPreference='SilentlyContinue'; Invoke-WebRequest -Uri 'https://github.com/uznbt/omnitoon/archive/refs/heads/main.zip' -OutFile '!DL_ZIP!'"
+        "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; $ProgressPreference='SilentlyContinue'; Invoke-WebRequest -Uri 'https://github.com/uznbt/toonamora/archive/refs/heads/main.zip' -OutFile '!DL_ZIP!'"
 
     if not exist "!DL_ZIP!" (
         echo [ERROR] Gagal mengunduh. Periksa koneksi internet.
@@ -366,7 +366,7 @@ echo 1^) Download data saja ^(tanpa menjalankan web^)
 echo 2^) Jalankan web dan download data ^(bisa sambil baca^)
 choice /c 12 /n /t 15 /d 2 /m "Pilihan [1/2, default 2]: "
 if errorlevel 2 (
-    start "OmnitoonWeb" /b "!RUST_WEB_BIN!" > "logs\web.log" 2>&1
+    start "ToonAmoraWeb" /b "!RUST_WEB_BIN!" > "logs\web.log" 2>&1
     set "PRELOAD_WITH_WEB=1"
     echo [+] Web Reader dijalankan di latar belakang.
 )
@@ -523,7 +523,7 @@ taskkill /f /im omnitoon-preload.exe >nul 2>&1
 
 :start_services
 echo [*] Menjalankan Web Server...
-start "OmnitoonWeb" /b "!RUST_WEB_BIN!" > "logs\web.log" 2>&1
+start "ToonAmoraWeb" /b "!RUST_WEB_BIN!" > "logs\web.log" 2>&1
 echo [*] Web Server dijalankan di background ^(log: logs\web.log^)
 
 timeout /t 2 /nobreak >nul
@@ -626,7 +626,7 @@ exit /b 0
 :: =====================================================
 :do_uninstall
 echo.
-echo [!] Memulai proses uninstalasi Omnitoon...
+echo [!] Memulai proses uninstalasi ToonAmora...
 echo.
 taskkill /f /im omnitoon-server.exe >nul 2>&1
 taskkill /f /im omnitoon-preload.exe >nul 2>&1

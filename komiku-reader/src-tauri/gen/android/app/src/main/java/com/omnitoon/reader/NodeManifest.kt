@@ -16,7 +16,7 @@ import java.net.URL
  */
 internal object NodeManifest {
   private const val ORIGIN =
-    "https://github.com/uznbt/omnitoon/releases/download/node-data"
+    "https://github.com/uznbt/toonamora/releases/download/node-data"
   private const val CACHE_TTL_MS = 60 * 60 * 1000L
   private val lock = Any()
   private var cached: Pair<Long, String>? = null

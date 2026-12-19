@@ -1,6 +1,6 @@
-# Omnitoon: arah desain
+# ToonAmora: arah desain
 
-Dokumen ini adalah sumber arah visual untuk Omnitoon. Filter antislop dipakai di atas dokumen ini, bukan sebagai pengganti arah.
+Dokumen ini adalah sumber arah visual untuk ToonAmora. Filter antislop dipakai di atas dokumen ini, bukan sebagai pengganti arah.
 
 ## Design Read
 
@@ -12,9 +12,9 @@ Reading this as: aplikasi rak baca manga untuk pembaca Indonesia, dengan bahasa 
 
 ## Identitas
 
-Omnitoon adalah rak baca yang tenang untuk sesi membaca panjang. Nuansa yang dituju adalah halaman komik cetak: kertas hangat, tinta cokelat gelap, dan satu aksen merah vermilion seperti stempel editor.
+ToonAmora adalah rak baca yang tenang untuk sesi membaca panjang. Nuansa yang dituju adalah halaman komik cetak: kertas hangat, tinta cokelat gelap, dan satu aksen merah vermilion seperti stempel editor.
 
-Nama, logo teks, dan aksen tidak boleh terasa seperti produk lain. Kalau nama diganti, kombinasi warna, tipografi, dan ritme halaman harus tetap terasa milik Omnitoon.
+Nama, logo teks, dan aksen tidak boleh terasa seperti produk lain. Kalau nama diganti, kombinasi warna, tipografi, dan ritme halaman harus tetap terasa milik ToonAmora.
 
 ## Palet
 

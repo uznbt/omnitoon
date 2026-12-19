@@ -52,7 +52,7 @@ export const isSupabaseConfigured = Boolean(
 
 export const SUPABASE_TABLE = 'user_sync_items';
 
-// Akun Omnitoon tidak memakai email sungguhan. Supabase Auth tetap butuh
+// Akun ToonAmora tidak memakai email sungguhan. Supabase Auth tetap butuh
 // identitas berbentuk email, jadi username dipetakan ke alamat internal ini.
 // Alamat tersebut tidak pernah ditampilkan dan tidak untuk dikirimi pesan.
 export const USERNAME_EMAIL_DOMAIN = 'users.omnitoon.my.id';

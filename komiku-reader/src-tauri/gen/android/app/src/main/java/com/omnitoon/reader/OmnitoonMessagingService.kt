@@ -110,8 +110,8 @@ class OmnitoonMessagingService : FirebaseMessagingService() {
           NotificationManager.IMPORTANCE_DEFAULT,
         )
         else -> Triple(
-          "Pembaruan Omnitoon",
-          "Kabar rilis baru Omnitoon",
+          "Pembaruan ToonAmora",
+          "Kabar rilis baru ToonAmora",
           NotificationManager.IMPORTANCE_HIGH,
         )
       }
@@ -184,16 +184,16 @@ class OmnitoonMessagingService : FirebaseMessagingService() {
 
     private fun defaultTitle(kind: String): String = when (kind) {
       KIND_CHAPTER -> "Chapter baru"
-      KIND_NEW_SERIES -> "Judul baru di Omnitoon"
+      KIND_NEW_SERIES -> "Judul baru di ToonAmora"
       KIND_REMINDER -> "Lanjutkan bacaan"
-      else -> "Omnitoon"
+      else -> "ToonAmora"
     }
 
     private fun defaultBody(kind: String): String = when (kind) {
       KIND_CHAPTER -> "Ada chapter baru di Pustaka kamu."
-      KIND_NEW_SERIES -> "Ada judul baru di katalog Omnitoon."
+      KIND_NEW_SERIES -> "Ada judul baru di katalog ToonAmora."
       KIND_REMINDER -> "Pustaka kamu menunggu."
-      else -> "Versi baru Omnitoon sudah tersedia."
+      else -> "Versi baru ToonAmora sudah tersedia."
     }
   }
 }

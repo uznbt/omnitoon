@@ -543,9 +543,9 @@ class NodeService : Service() {
       PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
     val title = when {
-      tunnelWanted && helperRunning -> "Omnitoon mirror aktif"
-      tunnelWanted -> "Omnitoon mirror menyambung ulang"
-      else -> "Omnitoon tetap berjalan"
+      tunnelWanted && helperRunning -> "ToonAmora mirror aktif"
+      tunnelWanted -> "ToonAmora mirror menyambung ulang"
+      else -> "ToonAmora tetap berjalan"
     }
     val text = when {
       tunnelWanted && helperRunning -> "Cloudflare Tunnel berjalan di latar belakang"
@@ -581,10 +581,10 @@ class NodeService : Service() {
     val manager = getSystemService(NotificationManager::class.java) ?: return
     val channel = NotificationChannel(
       CHANNEL_ID,
-      "Latar belakang Omnitoon",
+      "Latar belakang ToonAmora",
       NotificationManager.IMPORTANCE_LOW,
     ).apply {
-      description = "Menjaga Omnitoon tetap hidup dan, bila aktif, menjalankan Cloudflare Tunnel"
+      description = "Menjaga ToonAmora tetap hidup dan, bila aktif, menjalankan Cloudflare Tunnel"
       setShowBadge(false)
     }
     manager.createNotificationChannel(channel)

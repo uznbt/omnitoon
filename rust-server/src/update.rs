@@ -1,7 +1,7 @@
 //! Update check backed by the GitHub releases API.
 //!
 //! The source repo is private, so releases are mirrored to the public
-//! `uznbt/omnitoon` repo by the release workflow. The frontend never
+//! `uznbt/toonamora` repo by the release workflow. The frontend never
 //! talks to GitHub directly: the request would be blocked by the WebView CSP on
 //! Android and would expose every client's IP to GitHub. The local server
 //! fetches the latest release once, caches it, and hands the Android shell the
@@ -23,7 +23,7 @@ use crate::state::state;
 use crate::util;
 
 const RELEASE_URL: &str =
-    "https://api.github.com/repos/uznbt/omnitoon/releases/latest";
+    "https://api.github.com/repos/uznbt/toonamora/releases/latest";
 const CACHE_TTL: Duration = Duration::from_secs(10 * 60);
 const NOTES_LIMIT: usize = 4000;
 const DOWNLOAD_ATTEMPTS: usize = 8;
@@ -836,10 +836,10 @@ mod tests {
     fn release(assets: &[(&str, &str)]) -> Value {
         json!({
             "tag_name": "v0.1.6",
-            "name": "Omnitoon v0.1.6",
+            "name": "ToonAmora v0.1.6",
             "body": "Catatan rilis",
             "published_at": "2026-11-25T00:00:00Z",
-            "html_url": "https://github.com/uznbt/omnitoon/releases/tag/v0.1.6",
+            "html_url": "https://github.com/uznbt/toonamora/releases/tag/v0.1.6",
             "assets": assets
                 .iter()
                 .map(|(name, url)| json!({
@@ -864,9 +864,9 @@ mod tests {
     #[test]
     fn picks_the_matching_apk_then_universal() {
         let assets = [
-            ("Omnitoon-universal.apk", "https://example.test/u.apk"),
-            ("Omnitoon-arm64-v8a.apk", "https://example.test/a64.apk"),
-            ("Omnitoon-armeabi-v7a.apk", "https://example.test/a32.apk"),
+            ("ToonAmora-universal.apk", "https://example.test/u.apk"),
+            ("ToonAmora-arm64-v8a.apk", "https://example.test/a64.apk"),
+            ("ToonAmora-armeabi-v7a.apk", "https://example.test/a32.apk"),
             ("SHA256SUMS.apk", "https://example.test/sums.apk"),
             ("SHA256SUMS.txt", "https://example.test/sums"),
         ];
@@ -875,15 +875,15 @@ mod tests {
 
         assert_eq!(
             asset_name(pick_apk(list, "arm64-v8a").unwrap()),
-            "omnitoon-arm64-v8a.apk"
+            "toonamora-arm64-v8a.apk"
         );
         assert_eq!(
             asset_name(pick_apk(list, "armeabi-v7a").unwrap()),
-            "omnitoon-armeabi-v7a.apk"
+            "toonamora-armeabi-v7a.apk"
         );
         assert_eq!(
             asset_name(pick_apk(list, "mips").unwrap()),
-            "omnitoon-universal.apk"
+            "toonamora-universal.apk"
         );
     }
 
@@ -892,7 +892,7 @@ mod tests {
         let release = json!({
             "assets": [
                 {"name": "SHA256SUMS.apk", "size": 355, "browser_download_url": "https://example.test/s.apk"},
-                {"name": "Omnitoon-arm64-v8a.apk", "size": 31, "browser_download_url": "https://example.test/a.apk"},
+                {"name": "ToonAmora-arm64-v8a.apk", "size": 31, "browser_download_url": "https://example.test/a.apk"},
             ],
         });
         let list = release["assets"].as_array().unwrap();
@@ -903,18 +903,18 @@ mod tests {
     #[test]
     fn picks_linux_asset_for_each_channel() {
         let assets = [
-            ("Omnitoon_0.1.6_amd64.deb", "https://example.test/a.deb"),
-            ("Omnitoon-0.1.6-1.x86_64.rpm", "https://example.test/a.rpm"),
+            ("ToonAmora_0.1.6_amd64.deb", "https://example.test/a.deb"),
+            ("ToonAmora-0.1.6-1.x86_64.rpm", "https://example.test/a.rpm"),
             (
-                "omnitoon-bin-0.1.6-1-x86_64.pkg.tar.zst",
+                "toonamora-bin-0.1.6-1-x86_64.pkg.tar.zst",
                 "https://example.test/a.pkg.tar.zst",
             ),
             (
-                "Omnitoon_0.1.6_amd64.AppImage",
+                "ToonAmora_0.1.6_amd64.AppImage",
                 "https://example.test/a.AppImage",
             ),
             (
-                "Omnitoon-v0.1.6-linux-x86_64-portable.tar.gz",
+                "ToonAmora-v0.1.6-linux-x86_64-portable.tar.gz",
                 "https://example.test/a.tar.gz",
             ),
             ("SHA256SUMS.txt", "https://example.test/sums"),
@@ -924,23 +924,23 @@ mod tests {
 
         assert_eq!(
             asset_name(pick_install_asset(list, ".deb").unwrap()),
-            "omnitoon_0.1.6_amd64.deb"
+            "toonamora_0.1.6_amd64.deb"
         );
         assert_eq!(
             asset_name(pick_install_asset(list, ".rpm").unwrap()),
-            "omnitoon-0.1.6-1.x86_64.rpm"
+            "toonamora-0.1.6-1.x86_64.rpm"
         );
         assert_eq!(
             asset_name(pick_install_asset(list, ".pkg.tar.zst").unwrap()),
-            "omnitoon-bin-0.1.6-1-x86_64.pkg.tar.zst"
+            "toonamora-bin-0.1.6-1-x86_64.pkg.tar.zst"
         );
         assert_eq!(
             asset_name(pick_install_asset(list, ".appimage").unwrap()),
-            "omnitoon_0.1.6_amd64.appimage"
+            "toonamora_0.1.6_amd64.appimage"
         );
         assert_eq!(
             asset_name(pick_install_asset(list, "portable.tar.gz").unwrap()),
-            "omnitoon-v0.1.6-linux-x86_64-portable.tar.gz"
+            "toonamora-v0.1.6-linux-x86_64-portable.tar.gz"
         );
     }
 
@@ -949,7 +949,7 @@ mod tests {
         let release = json!({
             "assets": [
                 {"name": "SHA256SUMS.deb", "size": 355, "browser_download_url": "https://example.test/s.deb"},
-                {"name": "Omnitoon-placeholder.deb", "size": 31, "browser_download_url": "https://example.test/p.deb"},
+                {"name": "ToonAmora-placeholder.deb", "size": 31, "browser_download_url": "https://example.test/p.deb"},
             ],
         });
         let list = release["assets"].as_array().unwrap();
@@ -959,13 +959,13 @@ mod tests {
 
     #[test]
     fn payload_marks_newer_release_and_keeps_notes() {
-        let release = release(&[("Omnitoon-universal.apk", "https://example.test/u.apk")]);
+        let release = release(&[("ToonAmora-universal.apk", "https://example.test/u.apk")]);
         let value = payload(&release, "arm64-v8a", "0.1.5");
 
         assert_eq!(value["current"], "0.1.5");
         assert_eq!(value["latest"], "0.1.6");
         assert_eq!(value["notes"], "Catatan rilis");
-        assert_eq!(value["asset"]["name"], "Omnitoon-universal.apk");
+        assert_eq!(value["asset"]["name"], "ToonAmora-universal.apk");
         assert_eq!(value["asset"]["digest"], "sha256:abc");
         assert_eq!(value["local_url"], "/api/update/apk?abi=arm64-v8a");
         assert_eq!(value["asset"]["local_url"], "/api/update/apk?abi=arm64-v8a");
@@ -974,7 +974,7 @@ mod tests {
 
     #[test]
     fn payload_uses_shell_version_instead_of_crate_version() {
-        let release = release(&[("Omnitoon-universal.apk", "https://example.test/u.apk")]);
+        let release = release(&[("ToonAmora-universal.apk", "https://example.test/u.apk")]);
         let value = payload(&release, "arm64-v8a", "0.1.6");
 
         assert_eq!(value["current"], "0.1.6");
@@ -984,13 +984,13 @@ mod tests {
     #[test]
     fn only_accepts_apk_names_and_github_urls() {
         assert_eq!(
-            safe_filename("Omnitoon-arm64-v8a.apk").as_deref(),
-            Some("Omnitoon-arm64-v8a.apk")
+            safe_filename("ToonAmora-arm64-v8a.apk").as_deref(),
+            Some("ToonAmora-arm64-v8a.apk")
         );
         assert!(safe_filename("SHA256SUMS.apk").is_none());
         assert!(safe_filename("../evil.apk").is_some());
 
-        assert!(is_trusted_asset_url("https://github.com/u/r/releases/download/v/Omnitoon.apk"));
+        assert!(is_trusted_asset_url("https://github.com/u/r/releases/download/v/ToonAmora.apk"));
         assert!(is_trusted_asset_url("https://release-assets.githubusercontent.com/a.apk"));
         assert!(!is_trusted_asset_url("http://github.com/a.apk"));
         assert!(!is_trusted_asset_url("https://example.test/a.apk"));

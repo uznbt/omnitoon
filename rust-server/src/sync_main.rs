@@ -95,7 +95,7 @@ fn repo_root() -> PathBuf {
 
 fn usage() {
     println!(
-        "Omnitoon sync katalog Komiku/Wurmz/CGBUM
+        "ToonAmora sync katalog Komiku/Wurmz/CGBUM
 
 Pemakaian:
   omnitoon-sync --source komiku [--source wurmz] [--source cgbum] [opsi]

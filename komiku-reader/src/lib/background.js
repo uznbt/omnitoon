@@ -138,17 +138,17 @@ export function batteryHint(oem) {
   const tag = oem && oem !== 'other' ? oem : detectOemFromUa();
   switch (tag) {
     case 'xiaomi':
-      return 'Di MIUI/HyperOS, aktifkan Autostart, pilih baterai Tanpa batasan, lalu kunci kartu Omnitoon di Recent Apps (tahan kartu, ketuk ikon kunci). Tanpa kunci itu, MIUI menghentikan paksa aplikasi saat di-swipe.';
+      return 'Di MIUI/HyperOS, aktifkan Autostart, pilih baterai Tanpa batasan, lalu kunci kartu ToonAmora di Recent Apps (tahan kartu, ketuk ikon kunci). Tanpa kunci itu, MIUI menghentikan paksa aplikasi saat di-swipe.';
     case 'oppo':
-      return 'Di ColorOS/realme UI, aktifkan Autostart, pilih baterai Tanpa batasan, lalu kunci kartu Omnitoon di Recent Apps.';
+      return 'Di ColorOS/realme UI, aktifkan Autostart, pilih baterai Tanpa batasan, lalu kunci kartu ToonAmora di Recent Apps.';
     case 'vivo':
-      return 'Di Funtouch OS, aktifkan Autostart, izinkan aktivitas latar belakang, lalu kunci kartu Omnitoon di Recent Apps.';
+      return 'Di Funtouch OS, aktifkan Autostart, izinkan aktivitas latar belakang, lalu kunci kartu ToonAmora di Recent Apps.';
     case 'oneplus':
-      return 'Di OxygenOS, pilih baterai Tanpa batasan dan kunci kartu Omnitoon di Recent Apps.';
+      return 'Di OxygenOS, pilih baterai Tanpa batasan dan kunci kartu ToonAmora di Recent Apps.';
     case 'huawei':
-      return 'Di EMUI/HarmonyOS, aktifkan Kelola otomatis/Manual management untuk Omnitoon dan kunci kartunya di Recent Apps.';
+      return 'Di EMUI/HarmonyOS, aktifkan Kelola otomatis/Manual management untuk ToonAmora dan kunci kartunya di Recent Apps.';
     case 'samsung':
-      return 'Di One UI, pilih baterai Tanpa batasan agar Omnitoon tidak dimatikan saat di-swipe dari Recent Apps.';
+      return 'Di One UI, pilih baterai Tanpa batasan agar ToonAmora tidak dimatikan saat di-swipe dari Recent Apps.';
     default:
       return '';
   }

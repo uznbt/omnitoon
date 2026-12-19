@@ -61,7 +61,7 @@ export default function AgeGate() {
     <div className="age-gate" role="dialog" aria-modal="true" aria-labelledby="age-gate-title">
       <div className="age-gate-grid">
         <div>
-          <p className="kicker">Omnitoon / Konfirmasi</p>
+          <p className="kicker">ToonAmora / Konfirmasi</p>
           <h1 id="age-gate-title" className="age-gate-display">
             Umur<span>.</span>
           </h1>
@@ -117,7 +117,7 @@ export default function AgeGate() {
               <div>
                 <p className="kicker">Aplikasi Android</p>
                 <p className="age-gate-app-copy">
-                  Buka Omnitoon tanpa browser. APK diunduh langsung dari server ini.
+                  Buka ToonAmora tanpa browser. APK diunduh langsung dari server ini.
                 </p>
               </div>
               <Link to="/download" className="btn-secondary age-gate-app-btn">

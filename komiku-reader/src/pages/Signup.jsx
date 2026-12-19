@@ -101,7 +101,7 @@ export default function Signup() {
             <li>Buka Supabase Dashboard → <strong>Authentication</strong> → <strong>Users</strong>.</li>
             <li>Cari akun username yang barusan dibuat. Hapus, atau konfirmasi manual.</li>
             <li>Buka <strong>Authentication → Providers → Email</strong>, lalu matikan <strong>Confirm email</strong>.</li>
-            <li>Kembali ke Omnitoon dan daftar lagi.</li>
+            <li>Kembali ke ToonAmora dan daftar lagi.</li>
           </ol>
 
           <div className="auth-form">
@@ -124,7 +124,6 @@ export default function Signup() {
         <header className="auth-card-head">
           <p className="kicker">Daftar</p>
           <h1>Buat akun.</h1>
-          <p>Tanpa email. Cukup username dan kata sandi.</p>
         </header>
 
         {!configured ? <SetupNotice /> : null}
@@ -146,7 +145,7 @@ export default function Signup() {
               autoCapitalize="none"
               autoCorrect="off"
               spellCheck={false}
-              placeholder="pembaca_kamu"
+              placeholder=" "
               maxLength={24}
               disabled={disabled}
               aria-invalid={error ? 'true' : undefined}
@@ -185,8 +184,6 @@ export default function Signup() {
           <Link to={`/masuk?next=${encodeURIComponent(nextPath)}`}>Masuk</Link>
         </div>
       </div>
-
-      <p className="auth-legal">Kata sandi di-hash oleh Supabase Auth.</p>
     </AuthShell>
   );
 }

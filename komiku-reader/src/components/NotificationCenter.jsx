@@ -256,12 +256,12 @@ async function checkNewSeries() {
   if (recent.length === 1) {
     const [item] = recent;
     title = truncate(item.title, 45);
-    body = truncate(`${item.genre} · Chapter 1 · baru di Omnitoon.`, 90);
+    body = truncate(`${item.genre} · Chapter 1 · baru di ToonAmora.`, 90);
     url = `/manga/${encodeURIComponent(item.slug)}`;
   } else {
     const picks = recent.slice(0, 3).map((item) => truncate(item.title, 20));
     const rest = recent.length - picks.length;
-    title = `${recent.length} judul baru di Omnitoon`;
+    title = `${recent.length} judul baru di ToonAmora`;
     body = truncate(`${picks.join(', ')}${rest > 0 ? `, +${rest} lagi.` : '.'}`, 90);
   }
 

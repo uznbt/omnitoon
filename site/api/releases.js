@@ -1,4 +1,4 @@
-const REPO = 'uznbt/omnitoon';
+const REPO = 'uznbt/toonamora';
 const REPO_URL = `https://github.com/${REPO}`;
 const RELEASES_URL = `${REPO_URL}/releases`;
 const API_URL = `https://api.github.com/repos/${REPO}/releases/latest`;
@@ -26,7 +26,7 @@ const PLATFORMS = [
         detail: 'Zip, tanpa instalasi',
       },
       {
-        test: /^Omnitoon-desktop\.exe$/i,
+        test: /^omnitoon-desktop\.exe$/i,
         label: 'Exe langsung',
         detail: 'Binary tanpa installer',
       },
@@ -109,23 +109,23 @@ const PLATFORMS = [
     note: 'Android 7.0 ke atas. Pasang lewat file APK.',
     files: [
       {
-        test: /Omnitoon-universal\.apk$/i,
+        test: /ToonAmora-universal\.apk$/i,
         label: 'Universal',
         detail: 'arm64-v8a + armeabi-v7a',
         primary: true,
       },
       {
-        test: /Omnitoon-arm64-v8a\.apk$/i,
+        test: /ToonAmora-arm64-v8a\.apk$/i,
         label: 'arm64-v8a',
         detail: 'HP 64-bit modern',
       },
       {
-        test: /Omnitoon-armeabi-v7a\.apk$/i,
+        test: /ToonAmora-armeabi-v7a\.apk$/i,
         label: 'armeabi-v7a',
         detail: 'HP 32-bit',
       },
       {
-        test: /Omnitoon-x86_64\.apk$/i,
+        test: /ToonAmora-x86_64\.apk$/i,
         label: 'x86_64',
         detail: 'Emulator, eksperimental',
       },

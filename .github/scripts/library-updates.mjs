@@ -209,14 +209,14 @@ async function main() {
     const titles = picks.map((item) => truncate(item.title, 20));
     const rest = recent.length - titles.length;
     const body = recent.length === 1
-      ? `${genreOf(recent[0])} · Chapter 1 · baru di Omnitoon.`
+      ? `${genreOf(recent[0])} · Chapter 1 · baru di ToonAmora.`
       : truncate(`${titles.join(', ')}${rest > 0 ? `, +${rest} lagi.` : '.'}`, 90);
     try {
       await sendMessage(account, accessToken, {
         topic: 'omnitoon-new-series',
         data: {
           kind: 'new_series',
-          title: recent.length === 1 ? truncate(recent[0].title, 45) : `${recent.length} judul baru di Omnitoon`,
+          title: recent.length === 1 ? truncate(recent[0].title, 45) : `${recent.length} judul baru di ToonAmora`,
           body,
           url: recent.length === 1
             ? `${API_BASE}/manga/${encodeURIComponent(recent[0].slug)}`

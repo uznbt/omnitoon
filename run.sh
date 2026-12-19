@@ -5,7 +5,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" 2>/dev/null && pwd)" || exit 1
 SELF="$SCRIPT_DIR/$(basename "$0")"
 cd "$SCRIPT_DIR" || exit 1
 
-# Never keep Omnitoon running as root. When sudo/doas/pkexec started this
+# Never keep ToonAmora running as root. When sudo/doas/pkexec started this
 # script, re-run it as the original user instead of writing root-owned data.
 if [ "$(id -u)" -eq 0 ]; then
     RUN_AS="${SUDO_USER:-${DOAS_USER:-}}"
@@ -13,14 +13,14 @@ if [ "$(id -u)" -eq 0 ]; then
         RUN_AS="$(id -nu "$PKEXEC_UID" 2>/dev/null || true)"
     fi
     if [ -n "$RUN_AS" ] && [ "$RUN_AS" != "root" ]; then
-        echo "[*] Omnitoon tidak dijalankan sebagai root. Mengalihkan ke user '$RUN_AS' tanpa sudo..."
+        echo "[*] ToonAmora tidak dijalankan sebagai root. Mengalihkan ke user '$RUN_AS' tanpa sudo..."
         if command -v sudo >/dev/null 2>&1; then
             exec sudo -u "$RUN_AS" -H -- bash "$SELF" "$@"
         elif command -v runuser >/dev/null 2>&1; then
             exec runuser -u "$RUN_AS" -- bash "$SELF" "$@"
         fi
     fi
-    echo "[-] Jangan jalankan Omnitoon dengan sudo/root." >&2
+    echo "[-] Jangan jalankan ToonAmora dengan sudo/root." >&2
     echo "    Jalankan langsung sebagai user biasa: bash \"$SELF\"" >&2
     exit 1
 fi

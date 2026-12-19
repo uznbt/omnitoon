@@ -1,4 +1,4 @@
-//! Compressed SQLite storage for Omnitoon.
+//! Compressed SQLite storage for ToonAmora.
 //!
 //! The logical database (`play.db`) is stored as fixed-size chunks inside an
 //! ordinary SQLite container (`play.db.omz`). Each chunk is compressed with

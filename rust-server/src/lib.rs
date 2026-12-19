@@ -2381,7 +2381,7 @@ async fn api_share_image(Query(params): Query<HashMap<String, String>>) -> Respo
     }
     let chapter = truncate_text(&decode_text(&param(&params, "chapter")), 48);
     let is_chapter = !chapter.trim().is_empty();
-    let cache_key = format!("share-card:v7:{slug}:{chapter}");
+    let cache_key = format!("share-card:v8:{slug}:{chapter}");
     if let Some(cached) = image_cache::read(&cache_key).await {
         return image_response(cached.bytes, &cached.content_type);
     }
@@ -2610,12 +2610,12 @@ fn share_meta_for_path(raw_path: &str) -> Option<ShareMeta> {
 
     if section == "manga" {
         let description = if synopsis.is_empty() {
-            format!("Baca {manga_title} bahasa Indonesia gratis di Omnitoon.")
+            format!("Baca {manga_title} bahasa Indonesia gratis di ToonAmora.")
         } else {
             synopsis
         };
         return Some(ShareMeta {
-            title: format!("{manga_title} — Baca Manga di Omnitoon"),
+            title: format!("{manga_title} — Baca Manga di ToonAmora"),
             description,
             url,
             image: image_base,
@@ -2636,13 +2636,13 @@ fn share_meta_for_path(raw_path: &str) -> Option<ShareMeta> {
         .or_else(|| guessed_chapter_label(chapter_segment));
     let (title, description, image) = match label {
         Some(label) => (
-            format!("{manga_title} {label} — Omnitoon"),
-            format!("Baca {manga_title} {label} bahasa Indonesia gratis di Omnitoon."),
+            format!("{manga_title} {label} — ToonAmora"),
+            format!("Baca {manga_title} {label} bahasa Indonesia gratis di ToonAmora."),
             format!("{image_base}&chapter={}", urlencoding::encode(&label)),
         ),
         None => (
-            format!("{manga_title} — Baca Chapter di Omnitoon"),
-            format!("Baca chapter {manga_title} bahasa Indonesia gratis di Omnitoon."),
+            format!("{manga_title} — Baca Chapter di ToonAmora"),
+            format!("Baca chapter {manga_title} bahasa Indonesia gratis di ToonAmora."),
             image_base,
         ),
     };
@@ -2672,7 +2672,7 @@ fn inject_share_meta(html: &str, meta: &ShareMeta) -> String {
 
     let block = format!(
         "\n    <meta name=\"description\" content=\"{description}\" />\n\
-         \x20   <meta property=\"og:site_name\" content=\"Omnitoon\" />\n\
+         \x20   <meta property=\"og:site_name\" content=\"ToonAmora\" />\n\
          \x20   <meta property=\"og:type\" content=\"website\" />\n\
          \x20   <meta property=\"og:locale\" content=\"id_ID\" />\n\
          \x20   <meta property=\"og:title\" content=\"{title}\" />\n\
@@ -2985,7 +2985,7 @@ async fn app_only_gate(
     if !peer.ip().is_loopback() {
         return error(
             StatusCode::FORBIDDEN,
-            "Hanya bisa diakses dari aplikasi Omnitoon.",
+            "Hanya bisa diakses dari aplikasi ToonAmora.",
         );
     }
     if is_tunnel_proxy_request(request.headers()) {
@@ -3003,7 +3003,7 @@ async fn app_only_gate(
     }
     error(
         StatusCode::FORBIDDEN,
-        "Hanya bisa diakses dari aplikasi Omnitoon.",
+        "Hanya bisa diakses dari aplikasi ToonAmora.",
     )
 }
 

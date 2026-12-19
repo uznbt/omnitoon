@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tauri::Manager;
 
-const NODE_ORIGIN: &str = "https://github.com/uznbt/omnitoon/releases/download/node-data";
+const NODE_ORIGIN: &str = "https://github.com/uznbt/toonamora/releases/download/node-data";
 const CORE_ORIGIN: &str = "http://127.0.0.1:8080";
 
 #[derive(Default)]
@@ -528,7 +528,7 @@ pub fn lock_tunnel(state: tauri::State<'_, TunnelState>) -> TunnelResult {
 }
 
 /// Stops the connector and wipes the in-memory token. Called by `lock_tunnel`
-/// and by the app exit hook so closing Omnitoon never leaves an orphaned
+/// and by the app exit hook so closing ToonAmora never leaves an orphaned
 /// cloudflared process behind.
 pub fn shutdown(state: &TunnelState) {
     state.desired.store(false, Ordering::SeqCst);

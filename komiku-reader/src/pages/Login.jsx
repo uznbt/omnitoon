@@ -65,7 +65,6 @@ export default function Login() {
         <header className="auth-card-head">
           <p className="kicker">Masuk</p>
           <h1>Lanjutkan rak bacamu.</h1>
-          <p>Cukup username dan kata sandi.</p>
         </header>
 
         {!configured ? <SetupNotice /> : null}
@@ -87,7 +86,7 @@ export default function Login() {
               autoCapitalize="none"
               autoCorrect="off"
               spellCheck={false}
-              placeholder="pembaca_kamu"
+              placeholder=" "
               disabled={disabled}
               aria-invalid={error ? 'true' : undefined}
             />
@@ -113,8 +112,6 @@ export default function Login() {
           <Link to={`/daftar?next=${encodeURIComponent(nextPath)}`}>Daftar</Link>
         </div>
       </div>
-
-      <p className="auth-legal">Kata sandi di-hash oleh Supabase Auth.</p>
     </AuthShell>
   );
 }

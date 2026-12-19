@@ -1516,7 +1516,7 @@ export default function Home() {
                     <div className="feed-head-row">
                       <div>
                         <h2 className="feed-title">Update Terbaru</h2>
-                        <p className="feed-sub">Chapter baru dari katalog Omnitoon.</p>
+                        <p className="feed-sub">Chapter baru dari katalog ToonAmora.</p>
                       </div>
                       <Link to="/pustaka" className="section-link">Semua</Link>
                     </div>
@@ -1554,7 +1554,7 @@ export default function Home() {
                   <div className="section-head">
                     <div>
                       <p className="kicker">Papan pilihan</p>
-                      <h2>Peringkat Omni</h2>
+                      <h2>Peringkat ToonAmora</h2>
                     </div>
                   </div>
 

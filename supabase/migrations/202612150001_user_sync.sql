@@ -1,4 +1,4 @@
--- Omnitoon account sync
+-- ToonAmora account sync
 -- Jalankan di Supabase SQL Editor atau simpan sebagai migration:
 --   supabase db push
 --

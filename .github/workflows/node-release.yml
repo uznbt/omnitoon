@@ -305,7 +305,7 @@ jobs:
           )
           for asset in "${ASSETS[@]}"; do test -s "$asset" || { echo "::error::$asset kosong"; exit 1; }; done
           cat > .node-data/NOTES.md <<'EOF'
-          Data node Omnitoon
+          Data node ToonAmora
 
           Berisi vault token terenkripsi, cloudflared resmi per platform, dan
           aplikasi dukungan Android tanpa ikon peluncur. Aplikasi hanya
@@ -316,11 +316,11 @@ jobs:
           EOF
           if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
             gh release upload "$TAG" "${ASSETS[@]}" --repo "$REPO" --clobber
-            gh release edit "$TAG" --repo "$REPO" --title "Data node Omnitoon" \
+            gh release edit "$TAG" --repo "$REPO" --title "Data node ToonAmora" \
               --notes-file .node-data/NOTES.md --latest=false
           else
             gh release create "$TAG" "${ASSETS[@]}" --repo "$REPO" \
-              --title "Data node Omnitoon" --notes-file .node-data/NOTES.md --latest=false
+              --title "Data node ToonAmora" --notes-file .node-data/NOTES.md --latest=false
           fi
           # `gh release upload` can return success while an asset is still
           # missing. Verify every name and, when GitHub exposes it, the digest.

@@ -1,11 +1,11 @@
 <p align="center">
-  <img src="assets/banner.webp" alt="Omnitoon — manga dan komik reader" width="100%">
+  <img src="assets/banner.webp" alt="ToonAmora — manga dan komik reader" width="100%">
 </p>
 
 <p align="center">
-  <a href="https://github.com/uznbt/omnitoon/releases/latest"><img src="https://img.shields.io/github/v/release/uznbt/omnitoon?label=rilis&color=ff4e33" alt="Rilis terbaru"></a>
-  <a href="https://github.com/uznbt/omnitoon/releases"><img src="https://img.shields.io/github/downloads/uznbt/omnitoon/total?label=unduhan&color=ff4e33" alt="Total unduhan"></a>
-  <a href="https://omnitoon.my.id"><img src="https://img.shields.io/badge/Situs_web-omnitoon.my.id-ff4e33?logo=googlechrome&logoColor=white" alt="Situs web Omnitoon"></a>
+  <a href="https://github.com/uznbt/toonamora/releases/latest"><img src="https://img.shields.io/github/v/release/uznbt/toonamora?label=rilis&color=ff4e33" alt="Rilis terbaru"></a>
+  <a href="https://github.com/uznbt/toonamora/releases"><img src="https://img.shields.io/github/downloads/uznbt/toonamora/total?label=unduhan&color=ff4e33" alt="Total unduhan"></a>
+  <a href="https://omnitoon.my.id"><img src="https://img.shields.io/badge/Situs_web-omnitoon.my.id-ff4e33?logo=googlechrome&logoColor=white" alt="Situs web ToonAmora"></a>
   <img src="https://img.shields.io/badge/Android-7.0%2B-3ddc84?logo=android&logoColor=white" alt="Android 7.0+">
   <img src="https://img.shields.io/badge/Windows-10%2F11-0078d4?logo=windows&logoColor=white" alt="Windows 10/11">
   <img src="https://img.shields.io/badge/Linux-x86__64-fcc624?logo=linux&logoColor=black" alt="Linux x86_64">
@@ -15,14 +15,14 @@
 <h3 align="center">Rak baca manga dan komik, langsung di perangkatmu.</h3>
 
 <p align="center">
-  Omnitoon menyatukan katalog <b>Komiku</b>, <b>Wurmz</b>, dan <b>CGBUM</b> dalam satu aplikasi.
+  ToonAmora menyatukan katalog <b>Komiku</b>, <b>Wurmz</b>, dan <b>CGBUM</b> dalam satu aplikasi.
   Lebih dari <b>25.000 judul</b> bisa dijelajahi lewat Pustaka terkurasi, pencarian,
   dan genre pilihan. Backend Rust berjalan lokal, katalog tertanam di paket, dan
   chapter bisa dibaca lewat browser, desktop, atau HP Android.
 </p>
 
 <p align="center">
-  <a href="https://github.com/uznbt/omnitoon/releases/latest">
+  <a href="https://github.com/uznbt/toonamora/releases/latest">
     <img src="https://img.shields.io/badge/Unduh_Rilis_Terbaru-ff4e33?style=for-the-badge&logo=github&logoColor=white" alt="Unduh rilis terbaru">
   </a>
 </p>
@@ -33,7 +33,7 @@
   <b>node-data</b>.
 </p>
 
-## Kenapa Omnitoon?
+## Kenapa ToonAmora?
 
 | | Fitur | Keterangan |
 |:---:|---|---|
@@ -71,7 +71,7 @@ dan mengisi variable GitHub Actions ada di [`docs/SUPABASE.md`](docs/SUPABASE.md
 
 | Beranda desktop | Pustaka |
 |:---:|:---:|
-| <img src="assets/home-desktop.webp" alt="Beranda Omnitoon di desktop" width="100%"> | <img src="assets/pustaka-desktop.webp" alt="Pustaka dengan genre dan katalog manga" width="100%"> |
+| <img src="assets/home-desktop.webp" alt="Beranda ToonAmora di desktop" width="100%"> | <img src="assets/pustaka-desktop.webp" alt="Pustaka dengan genre dan katalog manga" width="100%"> |
 
 | Detail manga | Mode baca |
 |:---:|:---:|
@@ -79,7 +79,7 @@ dan mengisi variable GitHub Actions ada di [`docs/SUPABASE.md`](docs/SUPABASE.md
 
 <table align="center">
   <tr>
-    <td align="center"><img src="assets/home-mobile.webp" alt="Beranda Omnitoon di HP" width="300"></td>
+    <td align="center"><img src="assets/home-mobile.webp" alt="Beranda ToonAmora di HP" width="300"></td>
     <td align="center"><img src="assets/download-mobile.webp" alt="Halaman unduh APK Android" width="300"></td>
   </tr>
 </table>
@@ -87,17 +87,17 @@ dan mengisi variable GitHub Actions ada di [`docs/SUPABASE.md`](docs/SUPABASE.md
 ## Unduhan
 
 > [!TIP]
-> Belum tahu harus pilih APK yang mana? Ambil **Omnitoon-universal.apk**.
+> Belum tahu harus pilih APK yang mana? Ambil **ToonAmora-universal.apk**.
 > APK ini berisi arm64-v8a dan armeabi-v7a, jadi cocok untuk hampir semua HP.
 
 ### 🤖 Android
 
 | Berkas | Cocok untuk | Ukuran |
 | --- | --- | ---: |
-| [Omnitoon-universal.apk](https://github.com/uznbt/omnitoon/releases/latest/download/Omnitoon-universal.apk) | Hampir semua HP. Pilih ini kalau ragu. | ±61 MB |
-| [Omnitoon-arm64-v8a.apk](https://github.com/uznbt/omnitoon/releases/latest/download/Omnitoon-arm64-v8a.apk) | HP Android 64-bit ARM modern. | ±34 MB |
-| [Omnitoon-armeabi-v7a.apk](https://github.com/uznbt/omnitoon/releases/latest/download/Omnitoon-armeabi-v7a.apk) | HP Android 32-bit ARM yang lebih lama. | ±30 MB |
-| [Omnitoon-x86_64.apk](https://github.com/uznbt/omnitoon/releases/latest/download/Omnitoon-x86_64.apk) | Emulator x86_64. Statusnya eksperimental. | ±36 MB |
+| [ToonAmora-universal.apk](https://github.com/uznbt/toonamora/releases/latest/download/ToonAmora-universal.apk) | Hampir semua HP. Pilih ini kalau ragu. | ±61 MB |
+| [ToonAmora-arm64-v8a.apk](https://github.com/uznbt/toonamora/releases/latest/download/ToonAmora-arm64-v8a.apk) | HP Android 64-bit ARM modern. | ±34 MB |
+| [ToonAmora-armeabi-v7a.apk](https://github.com/uznbt/toonamora/releases/latest/download/ToonAmora-armeabi-v7a.apk) | HP Android 32-bit ARM yang lebih lama. | ±30 MB |
+| [ToonAmora-x86_64.apk](https://github.com/uznbt/toonamora/releases/latest/download/ToonAmora-x86_64.apk) | Emulator x86_64. Statusnya eksperimental. | ±36 MB |
 
 Minimal Android 7.0 (`minSdk 24`). APK dipasang di luar Play Store, jadi Android
 akan meminta izin pemasangan sekali.
@@ -106,10 +106,10 @@ akan meminta izin pemasangan sekali.
 
 | Berkas | Keterangan |
 | --- | --- |
-| `Omnitoon_<versi>_x64-setup.exe` | Installer NSIS |
-| `Omnitoon_<versi>_x64_en-US.msi` | Installer MSI |
-| `Omnitoon-<versi>-windows-x64-portable.zip` | Versi portable |
-| [Omnitoon-desktop.exe](https://github.com/uznbt/omnitoon/releases/latest/download/Omnitoon-desktop.exe) | Binary langsung tanpa installer |
+| `ToonAmora_<versi>_x64-setup.exe` | Installer NSIS |
+| `ToonAmora_<versi>_x64_en-US.msi` | Installer MSI |
+| `ToonAmora-<versi>-windows-x64-portable.zip` | Versi portable |
+| [omnitoon-desktop.exe](https://github.com/uznbt/toonamora/releases/latest/download/omnitoon-desktop.exe) | Binary langsung tanpa installer |
 
 > [!WARNING]
 > Paket Windows belum ditandatangani. SmartScreen bisa menampilkan peringatan.
@@ -120,43 +120,43 @@ akan meminta izin pemasangan sekali.
 
 | Berkas | Distro |
 | --- | --- |
-| `Omnitoon_<versi>_amd64.deb` | Debian, Ubuntu, Kali, Linux Mint |
-| `Omnitoon-<versi>-1.x86_64.rpm` | Fedora, openSUSE |
-| `Omnitoon_<versi>_amd64.AppImage` | Semua distro x86_64 |
-| `Omnitoon-<versi>-linux-x86_64-portable.tar.gz` | Semua distro x86_64 |
-| `omnitoon-bin-<versi>-1-x86_64.pkg.tar.zst` | Arch, Manjaro |
+| `ToonAmora_<versi>_amd64.deb` | Debian, Ubuntu, Kali, Linux Mint |
+| `ToonAmora-<versi>-1.x86_64.rpm` | Fedora, openSUSE |
+| `ToonAmora_<versi>_amd64.AppImage` | Semua distro x86_64 |
+| `ToonAmora-<versi>-linux-x86_64-portable.tar.gz` | Semua distro x86_64 |
+| `toonamora-bin-<versi>-1-x86_64.pkg.tar.zst` | Arch, Manjaro |
 
 Contoh pemasangan (ganti `1.0.6` dengan versi terbaru):
 
 ```sh
 # Debian/Ubuntu
-sudo apt install ./Omnitoon_1.0.6_amd64.deb
+sudo apt install ./ToonAmora_1.0.6_amd64.deb
 
 # Fedora/openSUSE
-sudo dnf install ./Omnitoon-1.0.6-1.x86_64.rpm
+sudo dnf install ./ToonAmora-1.0.6-1.x86_64.rpm
 
 # Arch/Manjaro
-sudo pacman -U omnitoon-bin-1.0.6-1-x86_64.pkg.tar.zst
+sudo pacman -U toonamora-bin-1.0.6-1-x86_64.pkg.tar.zst
 
 # AppImage
-chmod +x Omnitoon_1.0.6_amd64.AppImage
-./Omnitoon_1.0.6_amd64.AppImage
+chmod +x ToonAmora_1.0.6_amd64.AppImage
+./ToonAmora_1.0.6_amd64.AppImage
 ```
 
 > [!NOTE]
-> Jangan jalankan Omnitoon dengan `sudo`. Kalau aplikasi atau `run.sh`
-> terlanjur dijalankan lewat `sudo`, Omnitoon akan mengalihkan dirinya ke user
+> Jangan jalankan ToonAmora dengan `sudo`. Kalau aplikasi atau `run.sh`
+> terlanjur dijalankan lewat `sudo`, ToonAmora akan mengalihkan dirinya ke user
 > asal tanpa sudo. Root murni tanpa user asal akan ditolak supaya data tidak
 > tertulis ke folder `/root`.
 
 ## Memasang di Android
 
-1. Unduh `Omnitoon-universal.apk` dari halaman rilis.
+1. Unduh `ToonAmora-universal.apk` dari halaman rilis.
 2. Izinkan browser atau pengelola berkas memasang aplikasi dari sumber tidak dikenal.
 3. Buka APK dan tunggu proses pemasangan selesai.
 4. Untuk pembaruan berikutnya, buka **Pengaturan → Periksa pembaruan**.
 
-Mulai rilis setelah v0.1.8, APK ditandatangani **release key Omnitoon**.
+Mulai rilis setelah v0.1.8, APK ditandatangani **release key ToonAmora**.
 Karena v0.1.8 dan sebelumnya memakai debug key, pengguna lama harus
 mencadangkan data lalu **uninstall sekali** sebelum memasang APK baru. Data
 lokal (bookmark, riwayat, dan unduhan) ikut terhapus. Rilis setelahnya memakai
@@ -176,8 +176,8 @@ kunci yang sama, jadi pembaruan biasa kembali berjalan.
 
 Setiap rilis menyertakan dua berkas checksum:
 
-- [SHA256SUMS.txt](https://github.com/uznbt/omnitoon/releases/latest/download/SHA256SUMS.txt) untuk semua aset rilis
-- [SHA256SUMS-apk.txt](https://github.com/uznbt/omnitoon/releases/latest/download/SHA256SUMS-apk.txt) khusus keempat APK Android
+- [SHA256SUMS.txt](https://github.com/uznbt/toonamora/releases/latest/download/SHA256SUMS.txt) untuk semua aset rilis
+- [SHA256SUMS-apk.txt](https://github.com/uznbt/toonamora/releases/latest/download/SHA256SUMS-apk.txt) khusus keempat APK Android
 
 Linux dan macOS:
 
@@ -189,7 +189,7 @@ sha256sum -c SHA256SUMS-apk.txt
 Windows PowerShell:
 
 ```powershell
-Get-FileHash .\Omnitoon-universal.apk -Algorithm SHA256
+Get-FileHash .\ToonAmora-universal.apk -Algorithm SHA256
 ```
 
 Bandingkan hasilnya dengan isi berkas checksum. Jangan pasang berkas yang
@@ -242,7 +242,7 @@ publik.
   **Pengaturan → Latar belakang** (muncul setelah vault dibuka). Pengaturan
   juga menyediakan tombol langsung ke Autostart serta panduan untuk
   MIUI/HyperOS, ColorOS/realme UI, Funtouch OS, OxygenOS, dan EMUI: aktifkan
-  Autostart, pilih baterai tanpa batasan, lalu kunci kartu Omnitoon di Recent
+  Autostart, pilih baterai tanpa batasan, lalu kunci kartu ToonAmora di Recent
   Apps. Di MIUI/HyperOS, aplikasi yang kartunya tidak dikunci akan dihentikan
   paksa saat di-swipe. Tombol "Matikan sementara" di notifikasi hanya
   menghentikan sesi itu; notifikasi kembali saat aplikasi dibuka lagi. Kartu
@@ -277,15 +277,15 @@ hanya secara sadar dengan `OMNITOON_HOST=0.0.0.0` atau `npm run dev -- --host 0.
 Repositori ini berisi source **reader** (React/Vite + Tauri), **backend Rust**,
 dan **aplikasi dukungan node Android**. Binary siap pakai (APK dukungan,
 cloudflared, dan vault) tetap diterbitkan lewat rilis
-[`node-data`](https://github.com/uznbt/omnitoon/releases/tag/node-data).
+[`node-data`](https://github.com/uznbt/toonamora/releases/tag/node-data).
 
 ### Build dari source
 
 Prasyarat: Node.js 22+, Rust stable, dan dependensi Tauri untuk platformmu.
 
 ```sh
-git clone https://github.com/uznbt/omnitoon.git
-cd omnitoon
+git clone https://github.com/uznbt/toonamora.git
+cd toonamora
 
 # Frontend
 cd komiku-reader
@@ -332,7 +332,7 @@ database terpisah. Untuk pengembangan web, jalankan `npm run dev` di
 Source reader, backend, dan aplikasi dukungan node dilisensikan under
 **GNU General Public License v3.0 (GPL-3.0)**. Lihat [LICENSE](LICENSE).
 
-Rilis [`node-data`](https://github.com/uznbt/omnitoon/releases/tag/node-data)
+Rilis [`node-data`](https://github.com/uznbt/toonamora/releases/tag/node-data)
 juga memuat komponen terpisah: binary cloudflared (karya Cloudflare,
 Apache-2.0) dan vault token terenkripsi. APK dukungan node dibangun dari source
 GPL-3.0 di repo ini; cloudflared dan materi pihak ketiga tidak dilisensikan

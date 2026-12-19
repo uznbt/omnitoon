@@ -112,7 +112,7 @@ fn header(title: &str) {
 }
 
 fn usage() {
-    println!("Omnitoon preloader (Rust)");
+    println!("ToonAmora preloader (Rust)");
     println!();
     println!("Pemakaian:");
     println!("  omnitoon-preload --genre <genre> [-f] [--limit N]");

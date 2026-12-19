@@ -119,7 +119,7 @@ function DownloadsUnavailable() {
         <h2>Unduhan PDF lewat Reader</h2>
         <p>
           Buka chapter yang ingin disimpan, lalu tekan tombol unduh di Reader.
-          Omnitoon akan menyiapkan PDF chapter tersebut untuk diunduh.
+          ToonAmora akan menyiapkan PDF chapter tersebut untuk diunduh.
         </p>
         <Link to="/pustaka" className="btn-primary">
           Jelajahi pustaka
@@ -153,7 +153,7 @@ function DownloadsContent() {
         setNotice(`${data.pruned} unduhan lama dihapus otomatis sesuai batas penyimpanan.`);
       }
     } catch (err) {
-      setError(err.message || 'Tidak bisa menghubungi server Omnitoon.');
+      setError(err.message || 'Tidak bisa menghubungi server ToonAmora.');
       setItems([]);
     } finally {
       if (!silent) setLoading(false);
@@ -464,7 +464,7 @@ function DownloadsContent() {
         <div className="downloads-empty is-error" role="alert">
           <TriangleAlert aria-hidden="true" />
           <h2>Unduhan tidak bisa dimuat</h2>
-          <p>{error} Periksa koneksi ke server Omnitoon, lalu coba lagi.</p>
+          <p>{error} Periksa koneksi ke server ToonAmora, lalu coba lagi.</p>
           <button type="button" className="btn-secondary" onClick={() => load()}>
             Coba lagi
           </button>
