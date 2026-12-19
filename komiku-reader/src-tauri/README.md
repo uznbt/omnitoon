@@ -20,6 +20,22 @@ Frontend di-embed ke binary lewat fitur `custom-protocol`. Shell juga tetap
 membaca folder `dist` di samping executable atau resource bundle, sehingga
 build portabel Windows bisa diperbarui tanpa kompilasi ulang.
 
+## Katalog
+
+Paket desktop dan Android tidak lagi membawa `play.db.omz` di dalam binary.
+Jika folder data belum memiliki katalog, core membiarkan route API tertutup
+(503 `catalog_required`) sambil mengunduh `catalog-manifest.json` dan
+`play.db.omz` sekali dari rilis GitHub `catalog-data`. Frontend menampilkan
+gerbang katalog dengan progres unduhan, fase verifikasi/pemasangan, dan tombol
+coba lagi. Unduhan memakai retry + resume (`Range`) dan memeriksa ukuran serta
+SHA-256 sebelum disemai ke folder data. Setelah container valid tersimpan,
+peluncuran berikutnya tidak mengunduh ulang.
+
+Untuk pengujian tanpa jaringan, `TOONAMORA_SEED_ONLY=1` bersama
+`TOONAMORA_CATALOG_FILE=/path/ke/play.db.omz` (dan `TOONAMORA_BASE_DIR`)
+menyemai katalog lokal lalu keluar. `TOONAMORA_CATALOG_MANIFEST_URL` dapat
+diarahkan ke server HTTP lokal untuk menguji alur unduh penuh.
+
 ## Build Linux
 
 ```sh
@@ -82,7 +98,10 @@ pilih **Open** untuk melewati Gatekeeper.
 | Windows | `%APPDATA%\com.toonamora.reader\` |
 | macOS | `~/Library/Application Support/com.toonamora.reader/` |
 
-Isinya: `play.db`, `cache/`, dan `.env` opsional.
+Isinya: `play.db` atau container `play.db.omz` (beserta penanda
+`.installed`), `cache/` (termasuk `cache/catalog/` untuk sisa unduhan), dan
+`.env` opsional. Pada instalasi baru, container katalog diunduh dari rilis
+`catalog-data` saat pertama jalan.
 
 ## Kunci tunnel di desktop
 

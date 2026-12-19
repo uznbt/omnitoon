@@ -1,3 +1,4 @@
+pub mod catalog;
 pub mod catalog_sync;
 pub mod db;
 pub mod db_vfs;
@@ -116,9 +117,9 @@ async fn api_home(headers: HeaderMap, Query(params): Query<HashMap<String, Strin
         return ok(json!({ "sections": merged }));
     }
 
-    // Fresh install: play.db.omz is already inside the APK, so answer from the
-    // local catalog immediately. The live scrape keeps running in the
-    // background and replaces this fallback on the next request.
+    // Fresh install: the local catalog is already seeded, so answer from it
+    // immediately. The live scrape keeps running in the background and
+    // replaces this fallback on the next request.
     komiku::schedule_home_scrape();
     let sources = filters::genre_sources().await;
     let genre_items = filters::genre_index_items(&[], &sources);
@@ -2970,6 +2971,38 @@ fn app_bootstrap_response(token: &str) -> Response {
     response
 }
 
+async fn api_catalog_status() -> Response {
+    ok(catalog::status_json())
+}
+
+async fn api_catalog_download() -> Response {
+    if !catalog::is_ready() {
+        catalog::ensure_download_started();
+    }
+    ok(catalog::status_json())
+}
+
+/// Hold every API route except the catalog status/download endpoints until the
+/// one-time catalog download has been installed and the database is open.
+async fn catalog_gate(request: Request, next: Next) -> Response {
+    let path = request.uri().path();
+    let allowed = path == "/api/catalog/status" || path == "/api/catalog/download";
+    if !allowed
+        && request.method() != Method::OPTIONS
+        && path.starts_with("/api/")
+        && !catalog::is_ready()
+    {
+        return error_value(
+            StatusCode::SERVICE_UNAVAILABLE,
+            json!({
+                "error": "Katalog belum siap diunduh.",
+                "code": "catalog_required",
+            }),
+        );
+    }
+    next.run(request).await
+}
+
 /// In app-only mode every route requires the per-launch token. The shell opens
 /// `/?token=...`; the server swaps it for an HttpOnly cookie and redirects to
 /// `/`, so the WebView keeps working while other browsers on the same machine
@@ -3485,10 +3518,6 @@ pub struct CoreConfig {
     pub dist_dir: Option<PathBuf>,
     /// Frontend files embedded in a shell binary (Tauri desktop/Android).
     pub assets: Option<util::AssetProvider>,
-    /// Compressed catalog (`play.db.omz`) embedded by a desktop shell. The
-    /// core seeds it into the data directory before opening SQLite. Android
-    /// keeps its own copy inside the APK and seeds it separately.
-    pub catalog: Option<&'static [u8]>,
     /// Version of the shell app that embeds the core. The update check compares
     /// releases against this value instead of the core crate's own version.
     pub app_version: Option<String>,
@@ -3504,7 +3533,6 @@ impl std::fmt::Debug for CoreConfig {
             .field("db_path", &self.db_path)
             .field("dist_dir", &self.dist_dir)
             .field("assets", &self.assets.as_ref().map(|_| "embedded"))
-            .field("catalog", &self.catalog.map(<[u8]>::len))
             .field("app_version", &self.app_version)
             .field("app_only", &self.app_only)
             .finish()
@@ -3527,7 +3555,6 @@ impl CoreConfig {
             db_path: env_path(&["MANGATERMUX_DB", "TOONAMORA_DB"]),
             dist_dir: env_path(&["MANGATERMUX_DIST", "TOONAMORA_DIST"]),
             assets: None,
-            catalog: None,
             app_version: None,
             app_only: env_flag(&["MANGATERMUX_APP_ONLY", "TOONAMORA_APP_ONLY"]),
         }
@@ -3556,7 +3583,9 @@ fn env_flag(keys: &[&str]) -> bool {
 }
 
 /// Initialise the core: apply path overrides, create the data directories, and
-/// open the SQLite schema. Safe to call once per process.
+/// open the SQLite schema when a local catalog is already present. Fresh
+/// installs wait for the catalog downloader to seed the database. Safe to call
+/// once per process.
 pub fn init(config: CoreConfig) -> Result<(), String> {
     root_guard::relaunch_without_root()?;
     let app_only = config.app_only;
@@ -3591,14 +3620,14 @@ pub fn init(config: CoreConfig) -> Result<(), String> {
                 .map_err(|err| format!("gagal membuat folder database: {err}"))?;
         }
     }
-    #[cfg(target_os = "android")]
-    db::seed_compressed_store()
-        .map_err(|err| format!("gagal menyiapkan database terkompresi: {err}"))?;
-    if let Some(catalog) = config.catalog {
-        db::seed_compressed_store_from(catalog)
-            .map_err(|err| format!("gagal menyiapkan database terkompresi: {err}"))?;
+    if db::catalog_store_available() {
+        db::init().map_err(|err| format!("gagal inisialisasi database: {err}"))?;
+        catalog::mark_ready();
+    } else {
+        // Fresh install: do not open SQLite yet, because doing so would create
+        // an empty raw play.db. The catalog downloader seeds the data first.
+        catalog::mark_waiting();
     }
-    db::init().map_err(|err| format!("gagal inisialisasi database: {err}"))?;
     if app_only && APP_TOKEN.get().is_none() {
         use rand::RngCore;
         let mut bytes = [0u8; 32];
@@ -3608,9 +3637,13 @@ pub fn init(config: CoreConfig) -> Result<(), String> {
     Ok(())
 }
 
-/// Start the long-running background work (genre counts and external home
-/// warmup). Call after [`init`].
-pub fn start_background_tasks() {
+/// Warm the SQLite-backed indexes once the catalog is available.
+pub fn warm_catalog_tasks() {
+    static WARMED: std::sync::atomic::AtomicBool =
+        std::sync::atomic::AtomicBool::new(false);
+    if WARMED.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
     // A cold start must not wait for the genre taxonomy; warm the SQLite-backed
     // index and refresh the network copy quietly.
     tokio::task::spawn_blocking(filters::warm_db_genres);
@@ -3630,6 +3663,12 @@ pub fn start_background_tasks() {
     tokio::spawn(async {
         external::warm_external_home_cache().await;
     });
+}
+
+/// Start the long-running background work. If the catalog is not ready yet,
+/// launch the one-time download and defer the SQLite warmups until seeding
+/// finishes. Call after [`init`].
+pub fn start_background_tasks() {
     tokio::spawn(async {
         image_cache::cleanup().await;
         loop {
@@ -3637,6 +3676,11 @@ pub fn start_background_tasks() {
             image_cache::cleanup().await;
         }
     });
+    if catalog::is_ready() {
+        warm_catalog_tasks();
+    } else {
+        catalog::ensure_download_started();
+    }
 }
 
 async fn local_only(
@@ -3708,6 +3752,8 @@ pub fn router() -> Router {
         .route("/api/proxy_image", get(api_proxy_image))
         .route("/api/share_image", get(api_share_image))
         .route("/api/apk", get(api_apk))
+        .route("/api/catalog/status", get(api_catalog_status))
+        .route("/api/catalog/download", post(api_catalog_download))
         .route("/api/update", get(api_update))
         .route("/api/update/apk", get(api_update_apk))
         .route("/api/update/prepare", post(api_update_prepare))
@@ -3725,6 +3771,7 @@ pub fn router() -> Router {
                 .and(NotForContentType::const_new("application/vnd.android.package-archive")),
         ))
         .layer(cors)
+        .layer(middleware::from_fn(catalog_gate))
         .layer(middleware::from_fn(app_only_gate))
         .layer(middleware::from_fn(security_headers))
 }

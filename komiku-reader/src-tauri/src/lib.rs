@@ -76,12 +76,6 @@ fn embedded_assets(app: &tauri::AppHandle) -> toonamora::util::AssetProvider {
     Arc::new(move |path: &str| files.get(path.trim_start_matches('/')).cloned())
 }
 
-/// The compressed catalog travels inside desktop binaries so the packages work
-/// on a clean machine without a separate `play.db.omz` download. Android keeps
-/// its own copy in the APK and seeds it from the core crate instead.
-#[cfg(not(target_os = "android"))]
-const CATALOG: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../play.db.omz"));
-
 #[cfg(not(target_os = "android"))]
 fn seed_only_requested() -> bool {
     std::env::var_os("TOONAMORA_SEED_ONLY").is_some()
@@ -107,8 +101,6 @@ fn start_core(app: &tauri::App) -> Result<u16, String> {
         base_dir: Some(data_dir),
         dist_dir: Some(dist_dir),
         assets: Some(assets),
-        #[cfg(not(target_os = "android"))]
-        catalog: Some(CATALOG),
         app_version: Some(app.package_info().version.to_string()),
         app_only: true,
         ..Default::default()
@@ -244,17 +236,26 @@ pub fn run() {
     }
 
     // Headless hook used by CI and by users who want to pre-seed the catalog
-    // before launching the GUI for the first time.
+    // before launching the GUI for the first time. The container comes from
+    // TOONAMORA_CATALOG_FILE instead of being compiled into the binary.
     #[cfg(not(target_os = "android"))]
     if seed_only_requested() {
         let base = std::env::var_os("TOONAMORA_BASE_DIR")
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from("."));
-        if let Err(err) = toonamora::init(CoreConfig {
-            base_dir: Some(base),
-            catalog: Some(CATALOG),
-            ..Default::default()
-        }) {
+        let result = std::env::var_os("TOONAMORA_CATALOG_FILE")
+            .map(PathBuf::from)
+            .ok_or_else(|| {
+                "TOONAMORA_CATALOG_FILE wajib diisi saat TOONAMORA_SEED_ONLY aktif".to_string()
+            })
+            .and_then(|catalog_file| {
+                toonamora::init(CoreConfig {
+                    base_dir: Some(base),
+                    ..Default::default()
+                })?;
+                toonamora::catalog::seed_from_file(&catalog_file)
+            });
+        if let Err(err) = result {
             eprintln!("[TOONAMORA] {err}");
             std::process::exit(1);
         }

@@ -136,16 +136,14 @@ fn catalog_fingerprint(bytes: &[u8]) -> String {
     hex::encode(hasher.finalize())
 }
 
-/// Install the bundled catalog container into the writable data directory.
+/// Install a downloaded catalog container into the writable data directory.
 ///
-/// The first launch copies the embedded `play.db.omz`. Later launches merge
-/// only rows that are missing from the local container, so a catalog that was
-/// updated by the running app is never replaced by an older bundled copy.
-/// Offline downloads are part of the local container and therefore survive,
-/// and a legacy raw `play.db` is renamed instead of deleted.
-///
-/// Android passes the copy embedded in the APK; desktop shells pass the
-/// container embedded in their own binary.
+/// The first launch writes the verified `play.db.omz` into the data folder.
+/// Later catalogs merge only rows that are missing from the local container,
+/// so a catalog that was updated by the running app is never replaced by an
+/// older copy. Offline downloads are part of the local container and
+/// therefore survive, and a legacy raw `play.db` is renamed instead of
+/// deleted.
 pub fn seed_compressed_store_from(embedded: &[u8]) -> Result<(), String> {
     use std::io::Write as _;
 
@@ -341,11 +339,21 @@ fn merge_bundled_catalog(container: &Path, embedded: &[u8]) -> Result<usize, Str
     result
 }
 
-/// Android catalog entry point: the container is compiled into the APK.
-#[cfg(target_os = "android")]
-pub fn seed_compressed_store() -> Result<(), String> {
-    let embedded: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../play.db.omz"));
-    seed_compressed_store_from(embedded)
+/// True when a usable local catalog already exists on disk: either a valid
+/// compressed container or a real (non-LFS) raw database file.
+///
+/// Fresh installs no longer carry a catalog inside the binary, so `init()`
+/// consults this before opening SQLite to avoid creating an empty database.
+pub fn catalog_store_available() -> bool {
+    let db = util::db_path();
+    if uses_compressed(&db) {
+        let container = crate::db_vfs::container_path(&db);
+        return matches!(
+            crate::db_vfs::read_meta(&container),
+            Ok(meta) if meta.logical_size > 0
+        );
+    }
+    db.is_file() && !is_lfs_pointer(&db)
 }
 
 struct OfflineRow {

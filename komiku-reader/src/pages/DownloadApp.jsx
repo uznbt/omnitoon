@@ -7,7 +7,7 @@ import { isLocalServer, isNativeShell } from '../lib/mobileApp';
 const STEPS = [
   {
     title: 'Unduh berkasnya',
-    copy: 'Ketuk tombol unduh. Berkasnya sekitar 61 MB, jadi sebaiknya pakai WiFi.',
+    copy: 'Ketuk tombol unduh. Berkasnya ringan karena katalog diunduh terpisah saat pertama dibuka.',
   },
   {
     title: 'Izinkan pemasangan',
@@ -15,7 +15,7 @@ const STEPS = [
   },
   {
     title: 'Buka ToonAmora',
-    copy: 'Setelah terpasang, buka aplikasinya. Rak baca tersimpan di HP dan bisa dibuka lagi kapan saja.',
+    copy: 'Saat pertama dibuka, katalog diunduh sekali dengan progres dan verifikasi. Setelah selesai, rak baca siap dipakai tanpa internet.',
   },
 ];
 
@@ -129,7 +129,7 @@ export default function DownloadApp() {
           <ul className="download-facts">
             <li>
               <span>Ukuran</span>
-              <strong>{size || '±61 MB'}</strong>
+              <strong>{size || 'APK ringan'}</strong>
             </li>
             <li>
               <span>Minimal</span>

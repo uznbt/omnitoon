@@ -305,7 +305,7 @@ if exist "play.db.omz" (
 )
 if exist "play.db" echo [!] play.db masih berupa pointer Git LFS; mengekstrak ulang dari play.db.xz...
 if not exist "play.db.xz" (
-    echo [!] play.db dan play.db.xz tidak ditemukan. Server akan membuat database baru.
+    echo [!] play.db dan play.db.xz tidak ditemukan. Server akan mengunduh katalog saat pertama jalan.
     goto :eof
 )
 if not exist "play.db" echo [*] Mengekstrak database dari play.db.xz ^(sekali saja^)...

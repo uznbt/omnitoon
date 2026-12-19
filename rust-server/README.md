@@ -28,9 +28,18 @@ fn main() -> Result<(), String> {
 
 Urutannya penting:
 
-1. `init` — menentukan folder data, membuat `cache/`, membuka schema SQLite.
-2. `start_background_tasks` — genre counts dan warmup home eksternal.
-3. `router` — baru boleh melayani request.
+1. `init` — menentukan folder data, membuat `cache/`. Jika container katalog
+   `play.db.omz` atau database mentah non-LFS sudah ada, schema SQLite langsung
+   dibuka dan core siap melayani. Jika belum, core tidak membuat `play.db`
+   kosong; status katalog ditandai belum siap dan route `/api/*` selain
+   `/api/catalog/status` serta `/api/catalog/download` menjawab 503
+   `catalog_required`.
+2. `start_background_tasks` — bila katalog belum ada, memulai unduhan sekali
+   jalan dari rilis `catalog-data` (manifest + container, progres, retry/resume,
+   verifikasi SHA-256). Setelah terpasang, warmup genre, indeks pencarian,
+   cache home eksternal, dan pembersih cache gambar berjalan.
+3. `router` — melayani request. Frontend menampilkan gerbang katalog dengan
+   progres dan tombol coba lagi sampai katalog siap.
 
 `init` hanya boleh dipanggil sekali per proses. Memanggil dengan path berbeda
 akan mengembalikan error, bukan diam-diam memakai path lama.
@@ -45,6 +54,8 @@ Semua path data bisa diatur lewat `CoreConfig` atau environment:
 | File SQLite | `db_path` | `TOONAMORA_DB` |
 | Folder frontend | `dist_dir` | `TOONAMORA_DIST` |
 | Frontend ter-embed | `assets` | — |
+| URL manifest katalog | — | `TOONAMORA_CATALOG_MANIFEST_URL` (khusus pengujian) |
+| Berkas katalog seed-only | — | `TOONAMORA_CATALOG_FILE` (dipakai `TOONAMORA_SEED_ONLY`) |
 
 Nama `MANGATERMUX_*` juga diterima sebagai alias, tetapi nama resmi aplikasi
 tetap **ToonAmora**.
@@ -85,6 +96,9 @@ Environment yang didukung:
   header `X-ToonAmora-Token`. Request mirror publik yang datang lewat Cloudflare
   atau ngrok (Host publik + header proxy) tetap dilayani selama mirror memang
   dinyalakan.
+- `TOONAMORA_CATALOG_MANIFEST_URL` — URL manifest katalog untuk pengujian lokal.
+  Default produksi mengarah ke rilis GitHub `catalog-data`; override ini
+  menerima URL HTTP(S) lokal dan aset relatif di sebelah manifest.
 
 Untuk desktop, shell memakai `127.0.0.1` dan port tetap `47821` supaya origin
 WebView (localStorage bookmark, riwayat, tema) bertahan antar peluncuran. Port

@@ -351,7 +351,7 @@ sudo pacman -U \
             <details>
               <summary>Apakah katalog manga diunduh terpisah?</summary>
               <div class="details-body">
-                <p>Tidak. Katalog Komiku, Wurmz, dan CGBUM sudah tertanam di paket aplikasi. Saat pertama jalan, katalog disemai ke folder data aplikasi, jadi tidak ada unduhan play.db.omz terpisah.</p>
+                <p>Ya. Katalog Komiku, Wurmz, dan CGBUM tidak lagi tertanam di paket agar APK dan aplikasi desktop lebih kecil. Saat pertama jalan, aplikasi mengunduh play.db.omz sekali dari rilis catalog-data dengan progres dan verifikasi SHA-256, lalu menyimpannya di folder data. Setelah itu aplikasi bisa dibuka tanpa internet; instalasi lama yang sudah punya katalog tidak mengunduh ulang.</p>
               </div>
             </details>
 

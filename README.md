@@ -17,8 +17,8 @@
 <p align="center">
   ToonAmora menyatukan katalog <b>Komiku</b>, <b>Wurmz</b>, dan <b>CGBUM</b> dalam satu aplikasi.
   Lebih dari <b>25.000 judul</b> bisa dijelajahi lewat Pustaka terkurasi, pencarian,
-  dan genre pilihan. Backend Rust berjalan lokal, katalog tertanam di paket, dan
-  chapter bisa dibaca lewat browser, desktop, atau HP Android.
+  dan genre pilihan. Backend Rust berjalan lokal, katalog diunduh sekali saat
+  pertama jalan, dan chapter bisa dibaca lewat browser, desktop, atau HP Android.
 </p>
 
 <p align="center">
@@ -92,15 +92,17 @@ dan mengisi variable GitHub Actions ada di [`docs/SUPABASE.md`](docs/SUPABASE.md
 
 ### 🤖 Android
 
-| Berkas | Cocok untuk | Ukuran |
-| --- | --- | ---: |
-| [ToonAmora-universal.apk](https://github.com/uznbt/toonamora/releases/latest/download/ToonAmora-universal.apk) | Hampir semua HP. Pilih ini kalau ragu. | ±61 MB |
-| [ToonAmora-arm64-v8a.apk](https://github.com/uznbt/toonamora/releases/latest/download/ToonAmora-arm64-v8a.apk) | HP Android 64-bit ARM modern. | ±34 MB |
-| [ToonAmora-armeabi-v7a.apk](https://github.com/uznbt/toonamora/releases/latest/download/ToonAmora-armeabi-v7a.apk) | HP Android 32-bit ARM yang lebih lama. | ±30 MB |
-| [ToonAmora-x86_64.apk](https://github.com/uznbt/toonamora/releases/latest/download/ToonAmora-x86_64.apk) | Emulator x86_64. Statusnya eksperimental. | ±36 MB |
+| Berkas | Cocok untuk |
+| --- | --- |
+| [ToonAmora-universal.apk](https://github.com/uznbt/toonamora/releases/latest/download/ToonAmora-universal.apk) | Hampir semua HP. Pilih ini kalau ragu. |
+| [ToonAmora-arm64-v8a.apk](https://github.com/uznbt/toonamora/releases/latest/download/ToonAmora-arm64-v8a.apk) | HP Android 64-bit ARM modern. |
+| [ToonAmora-armeabi-v7a.apk](https://github.com/uznbt/toonamora/releases/latest/download/ToonAmora-armeabi-v7a.apk) | HP Android 32-bit ARM yang lebih lama. |
+| [ToonAmora-x86_64.apk](https://github.com/uznbt/toonamora/releases/latest/download/ToonAmora-x86_64.apk) | Emulator x86_64. Statusnya eksperimental. |
 
-Minimal Android 7.0 (`minSdk 24`). APK dipasang di luar Play Store, jadi Android
-akan meminta izin pemasangan sekali.
+Ukuran APK lebih kecil karena katalog `play.db.omz` tidak lagi tertanam dan
+diunduh sekali saat aplikasi pertama dibuka. Minimal Android 7.0 (`minSdk 24`).
+APK dipasang di luar Play Store, jadi Android akan meminta izin pemasangan
+sekali.
 
 ### 🪟 Windows
 
@@ -225,7 +227,8 @@ publik.
 > [!WARNING]
 > Rilis `node-data` menyertakan vault token Cloudflare Tunnel yang terenkripsi.
 > Token tidak disimpan sebagai teks, tetapi tetap bisa diekstrak dari perangkat
-> setelah vault dibuka.
+> setelah vault dibuka. Rilis `catalog-data` bersifat publik dan berisi katalog
+> manga.
 
 - Simpan salinan komponen node hanya di perangkat tepercaya. Jika vault atau
   token bocor, segera ganti token tunnel.
@@ -255,8 +258,11 @@ publik.
   Android lain mendapat 403. Mirror publik tetap opsional dan hanya terbuka
   setelah kunci tunnel dinyalakan.
 - Ingress Cloudflare harus diarahkan ke `http://127.0.0.1:8080`.
-- Katalog `play.db.omz` tertanam di paket dan disemai ke folder data saat
-  pertama dijalankan, jadi tidak perlu mengunduh database terpisah.
+- Katalog `play.db.omz` tidak lagi tertanam di APK/binary. Saat pertama
+  dijalankan, aplikasi mengunduhnya sekali dari rilis `catalog-data` dengan
+  progres dan verifikasi SHA-256, lalu menyimpannya di folder data. Setelah
+  itu aplikasi bisa dibuka tanpa internet; instalasi lama yang sudah punya
+  katalog tetap jalan tanpa unduh ulang.
 
 ## Dibangun dengan
 
@@ -315,9 +321,12 @@ cd komiku-reader/node-helper
 Build resmi memakai release key dan secret tunnel; instruksi lengkap ada di
 [`komiku-reader/src-tauri/README.md`](komiku-reader/src-tauri/README.md).
 
-Katalog `play.db.omz` sudah disertakan, jadi build tidak perlu mengunduh
-database terpisah. Untuk pengembangan web, jalankan `npm run dev` di
-`komiku-reader` dan backend Rust di port `8080`.
+Workflow rilis membangun `play.db.omz` dari repo menjadi rilis
+`catalog-data` (`play.db.omz` + `catalog-manifest.json`), jadi Aplikasi tidak
+perlu membawa katalog di dalam paket. Untuk pengembangan web, jalankan
+`npm run dev` di `komiku-reader` dan backend Rust di port `8080`; salin
+container ke folder data atau biarkan aplikasi mengunduhnya dari rilis
+`catalog-data`.
 
 ### Struktur repositori
 
@@ -325,14 +334,17 @@ database terpisah. Untuk pengembangan web, jalankan `npm run dev` di
 - `komiku-reader/node-helper/` — aplikasi dukungan node Android (tanpa ikon peluncur).
 - `rust-server/` — backend Rust, API, proxy gambar, dan katalog.
 - `run.sh` / `run.bat` — launcher Linux/Windows.
-- `.github/workflows/` — pemeriksaan build, rilis reader, dan rilis data node.
+- `.github/workflows/` — pemeriksaan build, rilis reader, rilis data katalog, dan rilis data node.
 
 ## Lisensi
 
 Source reader, backend, dan aplikasi dukungan node dilisensikan under
 **GNU General Public License v3.0 (GPL-3.0)**. Lihat [LICENSE](LICENSE).
 
-Rilis [`node-data`](https://github.com/uznbt/toonamora/releases/tag/node-data)
+Rilis [`catalog-data`](https://github.com/uznbt/toonamora/releases/tag/catalog-data)
+memuat container katalog `play.db.omz` beserta manifest ukuran/SHA-256 yang
+diunduh aplikasi sekali saat pertama jalan. Rilis
+[`node-data`](https://github.com/uznbt/toonamora/releases/tag/node-data)
 juga memuat komponen terpisah: binary cloudflared (karya Cloudflare,
 Apache-2.0) dan vault token terenkripsi. APK dukungan node dibangun dari source
 GPL-3.0 di repo ini; cloudflared dan materi pihak ketiga tidak dilisensikan

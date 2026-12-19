@@ -9,6 +9,7 @@ import { HOME_CACHE_KEY } from './lib/homeCache.js'
 import './index.css'
 import './HomeMobile.css'
 import './Auth.css'
+import './Catalog.css'
 
 // Intercept all fetches to inject parental filters (age and blocked genres) to the server
 const originalFetch = window.fetch;
@@ -70,7 +71,15 @@ async function migrateSensitiveGenres() {
     window.dispatchEvent(new Event('toonamora:settings'));
   } catch (e) {}
 }
-migrateSensitiveGenres();
+// The genre endpoint is gated until the catalog is installed, so wait for the
+// catalog gate to announce readiness before migrating.
+let genreMigrationStarted = false;
+function runGenreMigration() {
+  if (genreMigrationStarted) return;
+  genreMigrationStarted = true;
+  migrateSensitiveGenres();
+}
+window.addEventListener('toonamora:catalog-ready', runGenreMigration);
 
 // Android keeps the WebView clear of the system bars and paints the strip with
 // this colour. Follow the in-app theme so dark/paper stay consistent.

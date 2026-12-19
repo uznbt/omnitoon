@@ -206,7 +206,7 @@ ensure_database_ready() {
     fi
 
     if [ ! -f "$archive" ]; then
-        echo -e "${YELLOW}[!] $db dan $archive tidak ditemukan. Server akan membuat database baru.${RESET}"
+        echo -e "${YELLOW}[!] $db dan $archive tidak ditemukan. Server akan mengunduh katalog saat pertama jalan.${RESET}"
         return 0
     fi
 

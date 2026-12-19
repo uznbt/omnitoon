@@ -7,6 +7,7 @@ import SideRail from './components/SideRail';
 import NotificationCenter from './components/NotificationCenter';
 import WindowControls from './components/WindowControls';
 import { readHomeCache } from './lib/homeCache';
+import CatalogGate from './components/CatalogGate';
 
 import AgeGate from './components/AgeGate';
 import ReaderLoadingSkeleton from './components/ReaderLoadingSkeleton';
@@ -189,34 +190,36 @@ export default function App() {
       : <PageLoader />;
 
   return (
-    <MangaCacheContext.Provider value={{ homeCache, setHomeCache, detailCache, setDetailCache }}>
-      <div className={`app ${isBarePage ? 'p-0' : 'desktop-shell pt-[61px] md:pt-[65px] pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0'}`}>
-        <WindowControls />
-        {!isDownloadPage && !isAuthPage && <AgeGate />}
-        <ScrollToTop />
-        <DeepLinkBridge />
-        <GlobalShortcuts />
-        {!isBarePage && <RailChrome />}
-        <Suspense fallback={pageFallback}>
-          <Routes>
-            <Route path="/" element={<Home />} />
-            <Route path="/pustaka" element={<Pustaka />} />
-            <Route path="/bookmark" element={<Bookmark />} />
-            <Route path="/masuk" element={<Login />} />
-            <Route path="/daftar" element={<Signup />} />
-            <Route path="/akun" element={<Account />} />
-            <Route path="/cari" element={<SearchMobile />} />
-            <Route path="/unduhan" element={<Downloads />} />
-            <Route path="/download" element={<DownloadApp />} />
-            <Route path="/manga/:slug" element={<MangaDetail />} />
-            <Route path="/read/:slug/:chapterUrl" element={<Reader />} />
-            <Route path="*" element={<NotFound />} />
-          </Routes>
-        </Suspense>
-        {!isReaderPage && !isAuthPage && <SiteFooter />}
-        {!isBarePage && <MobileNav />}
-        <NotificationCenter />
-      </div>
-    </MangaCacheContext.Provider>
+    <CatalogGate>
+      <MangaCacheContext.Provider value={{ homeCache, setHomeCache, detailCache, setDetailCache }}>
+        <div className={`app ${isBarePage ? 'p-0' : 'desktop-shell pt-[61px] md:pt-[65px] pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0'}`}>
+          <WindowControls />
+          {!isDownloadPage && !isAuthPage && <AgeGate />}
+          <ScrollToTop />
+          <DeepLinkBridge />
+          <GlobalShortcuts />
+          {!isBarePage && <RailChrome />}
+          <Suspense fallback={pageFallback}>
+            <Routes>
+              <Route path="/" element={<Home />} />
+              <Route path="/pustaka" element={<Pustaka />} />
+              <Route path="/bookmark" element={<Bookmark />} />
+              <Route path="/masuk" element={<Login />} />
+              <Route path="/daftar" element={<Signup />} />
+              <Route path="/akun" element={<Account />} />
+              <Route path="/cari" element={<SearchMobile />} />
+              <Route path="/unduhan" element={<Downloads />} />
+              <Route path="/download" element={<DownloadApp />} />
+              <Route path="/manga/:slug" element={<MangaDetail />} />
+              <Route path="/read/:slug/:chapterUrl" element={<Reader />} />
+              <Route path="*" element={<NotFound />} />
+            </Routes>
+          </Suspense>
+          {!isReaderPage && !isAuthPage && <SiteFooter />}
+          {!isBarePage && <MobileNav />}
+          <NotificationCenter />
+        </div>
+      </MangaCacheContext.Provider>
+    </CatalogGate>
   )
 }

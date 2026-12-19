@@ -84,9 +84,11 @@ bergabung dengan data Wurmz/CGBUM.
 ## Database terkompresi
 
 Repo menyimpan `play.db` mentah (±104 MB) lewat Git LFS, arsip `play.db.xz`
-(±10 MB), dan container `play.db.omz` (±16 MB) yang dipakai APK. Ketiganya
-memakai daftar chapter ringkas; container memakai chunk zstd 512 KiB dan
-format lama tetap bisa dibaca. Jika clone dilakukan tanpa LFS:
+(±10 MB), dan container `play.db.omz` (±16 MB). Ketiganya memakai daftar
+chapter ringkas; container memakai chunk zstd 512 KiB dan format lama tetap
+bisa dibaca. `play.db.omz` dipublikasikan ke rilis `catalog-data` dan diunduh
+sekali oleh aplikasi saat pertama jalan, tidak lagi ditanam di APK/binary.
+Jika clone dilakukan tanpa LFS:
 
 ```sh
 GIT_LFS_SKIP_SMUDGE=1 git clone https://github.com/uznbt/toonamora.git
@@ -110,9 +112,13 @@ git add play.db.omz
 git commit -m "Perbarui katalog"
 ```
 
+Rilis `catalog-data` diperbarui oleh job `catalog_data` di
+`.github/workflows/release.yml` saat rilis aplikasi dijalankan.
+
 Container memakai chunk zstd 512 KiB dan dibuka lewat VFS `toonamora`, jadi
-tidak perlu ekstrak database mentah. Di Android, container disalin ke folder
-data saat pertama dijalankan. Saat APK diperbarui, baris katalog yang belum
-ada di database lokal ditambahkan dari bundel; baris yang sudah ada dibiarkan
-agar data lokal yang lebih baru tidak tertimpa. Baris `offline_downloads` juga
-tetap dipertahankan.
+tidak perlu ekstrak database mentah. Di Android dan desktop, container diunduh
+dari rilis `catalog-data` saat pertama jalan lalu disimpan di folder data.
+Saat katalog baru dipasang, baris katalog yang belum ada di database lokal
+ditambahkan dari katalog baru; baris yang sudah ada dibiarkan agar data lokal
+yang lebih baru tidak tertimpa. Baris `offline_downloads` juga tetap
+dipertahankan.

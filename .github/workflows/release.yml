@@ -49,6 +49,91 @@ jobs:
             --notes "Rilis $TAG sedang diunggah." \
             --target "$GITHUB_SHA"
 
+  catalog_data:
+    name: Publikasikan data katalog
+    needs: prepare
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          lfs: false
+
+      - name: Siapkan Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Bangun manifest katalog
+        run: |
+          set -euo pipefail
+          test -s play.db.omz
+          ls -lh play.db.omz
+          if ! command -v sqlite3 >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y sqlite3
+          fi
+          FORMAT="$(sqlite3 play.db.omz "select value from meta where key='format';")"
+          test "$FORMAT" = "toonamora-zstd-v1" || test "$FORMAT" = "omnitoon-zstd-v1"
+          node .github/scripts/build-catalog-manifest.mjs \
+            --file play.db.omz --out catalog-manifest.json
+          test -s catalog-manifest.json
+          cat catalog-manifest.json
+          ls -lh catalog-manifest.json
+
+      - name: Unggah ke rilis catalog-data
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: catalog-data
+        run: |
+          set -euo pipefail
+          ASSETS=(play.db.omz catalog-manifest.json)
+          cat > catalog-notes.md <<'EOF'
+          Data katalog ToonAmora
+
+          Berisi katalog play.db.omz serta catalog-manifest.json (ukuran dan
+          SHA-256). Aplikasi mengunduh kedua berkas ini sekali saat pertama
+          jalan, memeriksa checksum, lalu memasang katalog ke folder data.
+
+          Periksa catalog-manifest.json untuk ukuran dan SHA-256 katalog.
+          EOF
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${ASSETS[@]}" --repo "$REPO" --clobber
+            gh release edit "$TAG" --repo "$REPO" --title "Data katalog ToonAmora" \
+              --notes-file catalog-notes.md --latest=false
+          else
+            gh release create "$TAG" "${ASSETS[@]}" --repo "$REPO" \
+              --title "Data katalog ToonAmora" --notes-file catalog-notes.md --latest=false
+          fi
+          # `gh release upload` can return success while an asset is still
+          # missing. Verify every name and, when GitHub exposes it, the digest.
+          for asset in "${ASSETS[@]}"; do
+            name="$(basename "$asset")"
+            expected="$(sha256sum "$asset" | cut -d' ' -f1)"
+            found=""
+            remote_digest=""
+            for attempt in 1 2 3 4 5; do
+              release_json="$(gh api "repos/$REPO/releases/tags/$TAG")"
+              found="$(jq -r --arg name "$name" \
+                '.assets[] | select(.name == $name) | .name' <<<"$release_json")"
+              if [ -n "$found" ]; then
+                remote_digest="$(jq -r --arg name "$name" \
+                  '.assets[] | select(.name == $name) | (.digest // "")' <<<"$release_json" \
+                  | sed 's/^sha256://')"
+                break
+              fi
+              sleep 2
+            done
+            test -n "$found" || { echo "::error::Aset $name tidak ditemukan di rilis $TAG."; exit 1; }
+            if [ -n "$remote_digest" ] && [ "$remote_digest" != "$expected" ]; then
+              echo "::error::SHA-256 aset $name tidak cocok."
+              exit 1
+            fi
+          done
+          gh release view "$TAG" --repo "$REPO" --json tagName,isDraft,isPrerelease,url --jq '.'
+
   android:
     name: Android APK (${{ matrix.name }})
     needs: prepare
@@ -165,12 +250,6 @@ jobs:
         working-directory: komiku-reader
         run: npm ci --no-audit --no-fund
 
-      - name: Pastikan katalog terkompresi
-        run: |
-          set -euo pipefail
-          test -s play.db.omz
-          ls -lh play.db.omz
-
       - name: Build APK ${{ matrix.name }}
         working-directory: komiku-reader
         env:
@@ -233,9 +312,18 @@ jobs:
               echo "::error::APK dasar $apk masih membawa vault."
               exit 1
             fi
+            if unzip -Z1 "$apk" | grep -qE '(^|/)play\.db\.omz$'; then
+              echo "::error::APK dasar $apk masih membawa katalog play.db.omz."
+              exit 1
+            fi
             for abi in "$@"; do
-              unzip -p "$apk" "lib/$abi/libtoonamora_desktop_lib.so" | grep -a -q 'toonamora-zstd-v1' \
-                || { echo "::error::$apk tidak memuat katalog $abi."; exit 1; }
+              local so_size
+              so_size="$(unzip -p "$apk" "lib/$abi/libtoonamora_desktop_lib.so" | wc -c)"
+              echo "libtoonamora_desktop_lib.so $abi: $so_size byte"
+              test "$so_size" -gt 1000000 \
+                || { echo "::error::$apk tidak memuat pustaka inti $abi."; exit 1; }
+              test "$so_size" -lt 25000000 \
+                || { echo "::error::$apk $abi masih membawa katalog tertanam ($so_size byte)."; exit 1; }
             done
           }
 
@@ -290,12 +378,6 @@ jobs:
         working-directory: komiku-reader
         run: npm ci --no-audit --no-fund
 
-      - name: Pastikan katalog tersedia
-        run: |
-          set -euo pipefail
-          test -s play.db.omz
-          ls -lh play.db.omz
-
       - name: Build paket Linux
         working-directory: komiku-reader
         env:
@@ -304,14 +386,16 @@ jobs:
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
         run: npm run tauri -- build --features custom-protocol --bundles deb,rpm,appimage
 
-      - name: Uji katalog tertanam
+      - name: Uji semai katalog lokal
         run: |
           set -euo pipefail
           BIN="$(find komiku-reader/src-tauri/target/release -maxdepth 1 -type f -executable -name 'toonamora-desktop*' | head -n1)"
           test -n "$BIN"
           echo "binary: $BIN"
+          ls -lh "$BIN"
           rm -rf /tmp/toonamora-seed
-          TOONAMORA_SEED_ONLY=1 TOONAMORA_BASE_DIR=/tmp/toonamora-seed "$BIN"
+          TOONAMORA_SEED_ONLY=1 TOONAMORA_BASE_DIR=/tmp/toonamora-seed \
+            TOONAMORA_CATALOG_FILE="$GITHUB_WORKSPACE/play.db.omz" "$BIN"
           test -s /tmp/toonamora-seed/play.db.omz
           test -f /tmp/toonamora-seed/play.db.omz.installed
           test ! -f /tmp/toonamora-seed/play.db
@@ -322,7 +406,7 @@ jobs:
           LOGICAL="$(sqlite3 /tmp/toonamora-seed/play.db.omz "select value from meta where key='logical_size';")"
           test "$LOGICAL" -gt 100000000
           ls -lh /tmp/toonamora-seed/play.db.omz
-          echo "Katalog desktop tertanam dan tersemai dengan benar."
+          echo "Katalog lokal tersemai dengan benar."
 
       - name: Kumpulkan paket Linux
         run: |
@@ -382,13 +466,6 @@ jobs:
         working-directory: komiku-reader
         run: npm ci --no-audit --no-fund
 
-      - name: Pastikan katalog tersedia
-        run: |
-          if (!(Test-Path play.db.omz) -or (Get-Item play.db.omz).Length -lt 1000000) {
-            throw "play.db.omz tidak ada atau tidak lengkap"
-          }
-          Get-Item play.db.omz | Format-List Name,Length
-
       - name: Build paket Windows
         working-directory: komiku-reader
         env:
@@ -396,7 +473,7 @@ jobs:
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
         run: npm run tauri -- build --features custom-protocol --bundles nsis,msi
 
-      - name: Uji katalog tertanam
+      - name: Uji semai katalog lokal
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
@@ -407,6 +484,7 @@ jobs:
           Remove-Item -Recurse -Force $base -ErrorAction SilentlyContinue
           $env:TOONAMORA_SEED_ONLY = "1"
           $env:TOONAMORA_BASE_DIR = $base
+          $env:TOONAMORA_CATALOG_FILE = (Resolve-Path "play.db.omz").Path
           $proc = Start-Process -FilePath $bin.FullName -Wait -PassThru
           if ($proc.ExitCode -ne 0) { throw "seed katalog gagal (exit $($proc.ExitCode))" }
           $container = Join-Path $base "play.db.omz"
@@ -415,7 +493,7 @@ jobs:
           if ($size -lt 1000000) { throw "container terlalu kecil: $size" }
           if (!(Test-Path (Join-Path $base "play.db.omz.installed"))) { throw "penanda instalasi tidak ada" }
           Get-Item $container | Format-List FullName,Length
-          Write-Host "Katalog Windows tertanam dan tersemai dengan benar."
+          Write-Host "Katalog lokal Windows tersemai dengan benar."
 
       - name: Kumpulkan paket Windows
         shell: pwsh
@@ -485,12 +563,6 @@ jobs:
         working-directory: komiku-reader
         run: npm ci --no-audit --no-fund
 
-      - name: Pastikan katalog tersedia
-        run: |
-          set -euo pipefail
-          test -s play.db.omz
-          ls -lh play.db.omz
-
       - name: Build, uji, dan kumpulkan paket macOS
         working-directory: komiku-reader
         run: |
@@ -511,7 +583,8 @@ jobs:
               test -n "$BIN"
               echo "binary: $BIN"
               rm -rf /tmp/toonamora-seed
-              TOONAMORA_SEED_ONLY=1 TOONAMORA_BASE_DIR=/tmp/toonamora-seed "$BIN"
+              TOONAMORA_SEED_ONLY=1 TOONAMORA_BASE_DIR=/tmp/toonamora-seed \
+                TOONAMORA_CATALOG_FILE="$GITHUB_WORKSPACE/play.db.omz" "$BIN"
               test -s /tmp/toonamora-seed/play.db.omz
               test -f /tmp/toonamora-seed/play.db.omz.installed
               test ! -f /tmp/toonamora-seed/play.db
@@ -522,7 +595,7 @@ jobs:
               LOGICAL="$(sqlite3 /tmp/toonamora-seed/play.db.omz "select value from meta where key='logical_size';")"
               test "$LOGICAL" -gt 100000000
               ls -lh /tmp/toonamora-seed/play.db.omz
-              echo "Katalog macOS $SUFFIX tertanam dan tersemai dengan benar."
+              echo "Katalog lokal macOS $SUFFIX tersemai dengan benar."
             else
               echo "Lewati uji jalan: target $ARCH, runner $HOST_ARCH."
             fi
@@ -592,8 +665,8 @@ jobs:
 
   release:
     name: Publikasikan rilis
-    needs: [prepare, android, linux, windows, macos, arch]
-    if: always() && needs.prepare.result == 'success' && needs.android.result == 'success' && needs.linux.result == 'success' && needs.windows.result == 'success' && needs.macos.result == 'success'
+    needs: [prepare, catalog_data, android, linux, windows, macos, arch]
+    if: always() && needs.prepare.result == 'success' && needs.catalog_data.result == 'success' && needs.android.result == 'success' && needs.linux.result == 'success' && needs.windows.result == 'success' && needs.macos.result == 'success'
     runs-on: ubuntu-22.04
     steps:
       - name: Unduh paket dari draf rilis
@@ -649,9 +722,12 @@ jobs:
           ToonAmora @TAG@
 
           Satu rilis berisi APK Android dan paket desktop Windows/Linux/macOS.
-          Katalog Komiku/Wurmz/CGBUM tertanam di setiap paket dan disemai ke
-          folder data saat pertama jalan, jadi tidak perlu mengunduh play.db.omz
-          terpisah.
+          Katalog Komiku/Wurmz/CGBUM kini tidak lagi tertanam di APK atau
+          binary desktop. Saat pertama jalan, aplikasi mengunduh play.db.omz
+          sekali dari rilis `catalog-data` dengan progres dan verifikasi
+          SHA-256, lalu menyimpannya di folder data. Setelah itu aplikasi bisa
+          dibuka tanpa internet. Instalasi lama yang sudah punya katalog tetap
+          jalan tanpa unduh ulang. APK dan paket desktop jadi jauh lebih kecil.
 
           ToonAmora 1.0 adalah rilis stabil pertama: katalog lengkap, indeks
           genre Pustaka, dan gambar pratinjau tautan yang baru.
@@ -660,10 +736,14 @@ jobs:
           - APK ditandatangani release key ToonAmora. Jika memperbarui dari
             v0.1.8 atau lebih lama, uninstall sekali dulu karena sertifikat
             tanda tangannya berbeda.
-          - APK dasar kini reader-only: cloudflared dan vault tunnel tidak lagi
-            ikut di dalam paket. Ukurannya turun karena beban terbesar ada di
-            connector.
-          - ToonAmora-universal.apk: katalog arm64-v8a + armeabi-v7a untuk
+          - APK dasar kini reader-only: cloudflared, vault tunnel, dan katalog
+            play.db.omz tidak lagi ikut di dalam paket. Ukurannya turun jauh
+            karena katalog dan connector diunduh terpisah saat dibutuhkan.
+          - Saat pertama dibuka, aplikasi menampilkan layar unduh katalog dan
+            mengambil play.db.omz sekali (perlu internet). Unduhan punya
+            progres, bisa dilanjutkan bila terputus, dan diperiksa SHA-256
+            sebelum dipasang.
+          - ToonAmora-universal.apk: memuat arm64-v8a + armeabi-v7a untuk
             hampir semua HP. Pilih ini kalau ragu.
           - ToonAmora-arm64-v8a.apk / ToonAmora-armeabi-v7a.apk: split per ABI,
             lebih kecil, hanya untuk perangkat dengan ABI tersebut.
