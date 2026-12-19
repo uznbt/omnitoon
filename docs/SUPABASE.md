@@ -38,12 +38,6 @@ akun, jadi username dipetakan ke alamat internal:
 <username>@users.toonamora.my.id
 ```
 
-Akun yang dibuat sebelum rename memakai alamat internal lama
-`<username>@users.omnitoon.my.id`. Saat masuk, aplikasi mencoba alamat baru
-lebih dulu lalu otomatis mencoba alamat lama bila kredensial baru tidak
-ditemukan, jadi pengguna tetap cukup memasukkan username dan kata sandi yang
-sama. Pendaftaran baru selalu memakai alamat baru.
-
 Alamat itu tidak pernah ditampilkan ke pengguna dan tidak untuk dikirimi pesan.
 Password tetap di-hash oleh Supabase Auth (bcrypt dengan salt otomatis).
 
