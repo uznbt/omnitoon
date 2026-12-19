@@ -28,6 +28,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -48,6 +49,8 @@ class MainActivity : TauriActivity() {
   private var barPadding = intArrayOf(0, 0, 0, 0)
   private var webView: WebView? = null
   private var jsReady = false
+  @Volatile private var splashReady = false
+  private val splashTimeout = Runnable { splashReady = true }
   private var pendingLink: String? = null
   private var readerBackActive = false
   private var pendingUpdate: UpdateRequest? = null
@@ -70,9 +73,14 @@ class MainActivity : TauriActivity() {
   )
 
   override fun onCreate(savedInstanceState: Bundle?) {
+    val splashScreen = installSplashScreen()
     val recreated = activityWasDestroyed
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
+    // Hold the system splash until the bundled web app reports ready, with a
+    // timeout so a failed WebView load never leaves the splash stuck.
+    splashScreen.setKeepOnScreenCondition { !splashReady }
+    updateHandler.postDelayed(splashTimeout, SPLASH_TIMEOUT_MS)
     TokenVault.restore(this)
     publishApkPath()
 
@@ -115,6 +123,7 @@ class MainActivity : TauriActivity() {
   }
 
   override fun onDestroy() {
+    updateHandler.removeCallbacks(splashTimeout)
     stopProgressPolling()
     unregisterUpdateReceiver()
     // A configuration change keeps the Tauri window. A real destroy leaves the
@@ -473,6 +482,8 @@ class MainActivity : TauriActivity() {
         fun ready() {
           runOnUiThread {
             jsReady = true
+            splashReady = true
+            updateHandler.removeCallbacks(splashTimeout)
             deliverPendingLink()
           }
         }
@@ -1445,6 +1456,7 @@ class MainActivity : TauriActivity() {
 
   companion object {
     private const val NOTIFICATION_REQUEST = 47822
+    private const val SPLASH_TIMEOUT_MS = 3000L
     private const val REMINDER_WORK = "toonamora-reminder"
     private const val UPDATE_PREFS = "toonamora_update"
     private const val UPDATE_KIND_READER = "reader"
