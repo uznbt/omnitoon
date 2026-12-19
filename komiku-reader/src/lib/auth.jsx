@@ -12,6 +12,7 @@ import {
   normalizeUsername,
   supabase,
   usernameToEmail,
+  usernameToLegacyEmail,
 } from './supabase';
 import { authErrorMessage } from './authErrors';
 
@@ -32,6 +33,11 @@ function cleanUsername(value) {
     );
   }
   return username;
+}
+
+function isInvalidCredentials(error) {
+  return error?.code === 'invalid_credentials'
+    || /invalid login credentials/i.test(error?.message || '');
 }
 
 export function AuthProvider({ children }) {
@@ -70,10 +76,20 @@ export function AuthProvider({ children }) {
   const signIn = useCallback(async (username, password) => {
     const client = requireClient();
     const clean = cleanUsername(username);
-    const { data, error } = await client.auth.signInWithPassword({
+    let { data, error } = await client.auth.signInWithPassword({
       email: usernameToEmail(clean),
       password,
     });
+    if (error && isInvalidCredentials(error)) {
+      // Akun sebelum rename terdaftar dengan alamat internal lama. Login UI
+      // tetap hanya meminta username; fallback ini transparan bagi pengguna.
+      const legacy = await client.auth.signInWithPassword({
+        email: usernameToLegacyEmail(clean),
+        password,
+      });
+      data = legacy.data;
+      error = legacy.error;
+    }
     if (error) throw new Error(authErrorMessage(error));
     if (data?.session) setSession(data.session);
     return data;

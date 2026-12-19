@@ -5062,7 +5062,7 @@ dependencies = [
 
 [[package]]
 name = "toonamora-desktop"
-version = "1.0.60"
+version = "1.0.61"
 dependencies = [
  "aes-gcm",
  "axum",
