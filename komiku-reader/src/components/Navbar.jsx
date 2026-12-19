@@ -94,8 +94,8 @@ export default function Navbar({ railCollapsed = false, onToggleRail }) {
       const savedAge = parseInt(localStorage.getItem('komiku_user_age') || '18', 10);
       if (!Number.isNaN(savedAge)) setAge(savedAge);
     };
-    window.addEventListener('omnitoon:settings', refreshPreferences);
-    return () => window.removeEventListener('omnitoon:settings', refreshPreferences);
+    window.addEventListener('toonamora:settings', refreshPreferences);
+    return () => window.removeEventListener('toonamora:settings', refreshPreferences);
   }, []);
 
   const toggleTheme = () => {
@@ -103,7 +103,7 @@ export default function Navbar({ railCollapsed = false, onToggleRail }) {
     setIsLightMode(next);
     document.documentElement.classList.toggle('light', next);
     localStorage.setItem('komiku-theme', next ? 'light' : 'dark');
-    window.dispatchEvent(new Event('omnitoon:settings'));
+    window.dispatchEvent(new Event('toonamora:settings'));
     document.documentElement.style.colorScheme = next ? 'light' : 'dark';
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', next ? '#ffffff' : '#0d0d0f');
@@ -157,7 +157,7 @@ export default function Navbar({ railCollapsed = false, onToggleRail }) {
       localStorage.setItem('hidden_genres', JSON.stringify(inactiveGenres));
     }
 
-    window.dispatchEvent(new Event('omnitoon:settings'));
+    window.dispatchEvent(new Event('toonamora:settings'));
     setShowRules(false);
     window.location.reload();
   };

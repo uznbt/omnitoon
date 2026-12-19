@@ -1,4 +1,4 @@
-package com.omnitoon.reader
+package com.toonamora.reader
 
 import android.content.Context
 import android.util.Log
@@ -12,12 +12,12 @@ import com.google.firebase.messaging.FirebaseMessaging
  * resume instead of being treated as subscribed forever.
  */
 object NotificationTopics {
-  private const val TAG = "OmnitoonTopics"
-  private const val PREFS = "omnitoon_notify_topics"
+  private const val TAG = "ToonAmoraTopics"
+  private const val PREFS = "toonamora_notify_topics"
   private const val KEY_DESIRED = "desired"
   private const val KEY_SUBSCRIBED = "subscribed"
   private const val MAX_TOPICS = 500
-  private val TOPIC_REGEX = Regex("^(omnitoon-[a-z-]{1,40}|m-[a-z0-9._~-]{1,160})$")
+  private val TOPIC_REGEX = Regex("^(toonamora-[a-z-]{1,40}|m-[a-z0-9._~-]{1,160})$")
   private val lock = Any()
 
   fun allowed(topic: String): Boolean = TOPIC_REGEX.matches(topic)

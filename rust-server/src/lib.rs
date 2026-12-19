@@ -2350,7 +2350,7 @@ fn render_share_card(
         draw_text(
             &mut canvas,
             &font,
-            "omnitoon.my.id",
+            "toonamora.my.id",
             22.0,
             100.0,
             SHARE_IMAGE_HEIGHT as f32 - 56.0,
@@ -2368,7 +2368,7 @@ fn render_share_card(
 }
 
 async fn fallback_share_image() -> Response {
-    match read_dist_asset("omnitoon-share-v5.jpg") {
+    match read_dist_asset("toonamora-share-v5.jpg") {
         Some(bytes) => image_response(bytes, "image/jpeg"),
         None => error(StatusCode::NOT_FOUND, "Share image not found"),
     }
@@ -2381,7 +2381,7 @@ async fn api_share_image(Query(params): Query<HashMap<String, String>>) -> Respo
     }
     let chapter = truncate_text(&decode_text(&param(&params, "chapter")), 48);
     let is_chapter = !chapter.trim().is_empty();
-    let cache_key = format!("share-card:v8:{slug}:{chapter}");
+    let cache_key = format!("share-card:v9:{slug}:{chapter}");
     if let Some(cached) = image_cache::read(&cache_key).await {
         return image_response(cached.bytes, &cached.content_type);
     }
@@ -2437,7 +2437,7 @@ async fn api_share_image(Query(params): Query<HashMap<String, String>>) -> Respo
             .map(|count| format!("{count} Chapter"))
     };
     let rendered = tokio::task::spawn_blocking(move || {
-        let logo = read_dist_asset("omnitoon-wordmark-nav.png");
+        let logo = read_dist_asset("toonamora-wordmark-nav.png");
         render_share_card(
             &cover,
             logo.as_deref(),
@@ -2459,10 +2459,10 @@ async fn api_share_image(Query(params): Query<HashMap<String, String>>) -> Respo
     }
 }
 
-const DEFAULT_SITE_URL: &str = "https://omnitoon.my.id";
+const DEFAULT_SITE_URL: &str = "https://toonamora.my.id";
 
 fn site_url() -> String {
-    std::env::var("OMNITOON_PUBLIC_URL")
+    std::env::var("TOONAMORA_PUBLIC_URL")
         .or_else(|_| std::env::var("MANGATERMUX_PUBLIC_URL"))
         .ok()
         .map(|value| value.trim().trim_end_matches('/').to_string())
@@ -2821,8 +2821,8 @@ fn build_sitemap() -> Result<String, String> {
     Ok(out)
 }
 
-const APP_SESSION_COOKIE: &str = "omnitoon_session";
-const APP_TOKEN_HEADER: &str = "x-omnitoon-token";
+const APP_SESSION_COOKIE: &str = "toonamora_session";
+const APP_TOKEN_HEADER: &str = "x-toonamora-token";
 const PROXY_MARKERS: [&str; 3] = ["cf-ray", "cf-connecting-ip", "x-forwarded-for"];
 
 /// Per-launch capability token when the core runs in app-only mode. The shell
@@ -3051,7 +3051,7 @@ async fn api_apk(
     let Some(path) = util::apk_path() else {
         return error(StatusCode::NOT_FOUND, "APK belum tersedia di server ini");
     };
-    serve_apk_file(&headers, &path, "omnitoon.apk").await
+    serve_apk_file(&headers, &path, "toonamora.apk").await
 }
 
 /// Serves the newest APK for the caller's ABI. The server downloads it from
@@ -3079,7 +3079,7 @@ async fn api_update_apk(
     let name = path
         .file_name()
         .and_then(|name| name.to_str())
-        .unwrap_or("omnitoon.apk");
+        .unwrap_or("toonamora.apk");
     serve_apk_file(&headers, &path, name).await
 }
 
@@ -3404,8 +3404,10 @@ async fn security_headers(request: Request, next: Next) -> Response {
         .unwrap_or("")
         .to_ascii_lowercase();
 
-    if (host == "omnitoon.my.id" || host == "www.omnitoon.my.id")
-        && cf_visitor.contains("\"scheme\":\"http\"")
+    if matches!(
+        host.as_str(),
+        "toonamora.my.id" | "www.toonamora.my.id"
+    ) && cf_visitor.contains("\"scheme\":\"http\"")
     {
         let path = request
             .uri()
@@ -3474,7 +3476,7 @@ async fn security_headers(request: Request, next: Next) -> Response {
 ///
 /// A shell (the standalone server, Tauri desktop, or Android) should set these
 /// before touching any handler. `None` keeps the legacy detection based on the
-/// `OMNITOON_*` environment variables, the current working directory, and the
+/// `TOONAMORA_*` environment variables, the current working directory, and the
 /// build-time manifest directory.
 #[derive(Clone, Default)]
 pub struct CoreConfig {
@@ -3521,13 +3523,13 @@ impl CoreConfig {
     /// `run.sh` behaviour while giving desktop/mobile shells a stable API.
     pub fn from_env() -> Self {
         Self {
-            base_dir: env_path(&["MANGATERMUX_BASE_DIR", "OMNITOON_BASE_DIR"]),
-            db_path: env_path(&["MANGATERMUX_DB", "OMNITOON_DB"]),
-            dist_dir: env_path(&["MANGATERMUX_DIST", "OMNITOON_DIST"]),
+            base_dir: env_path(&["MANGATERMUX_BASE_DIR", "TOONAMORA_BASE_DIR"]),
+            db_path: env_path(&["MANGATERMUX_DB", "TOONAMORA_DB"]),
+            dist_dir: env_path(&["MANGATERMUX_DIST", "TOONAMORA_DIST"]),
             assets: None,
             catalog: None,
             app_version: None,
-            app_only: env_flag(&["MANGATERMUX_APP_ONLY", "OMNITOON_APP_ONLY"]),
+            app_only: env_flag(&["MANGATERMUX_APP_ONLY", "TOONAMORA_APP_ONLY"]),
         }
     }
 }
@@ -3654,8 +3656,8 @@ pub fn router() -> Router {
     let cors = CorsLayer::new()
         .allow_origin(AllowOrigin::list(
             [
-                "https://omnitoon.my.id",
-                "https://www.omnitoon.my.id",
+                "https://toonamora.my.id",
+                "https://www.toonamora.my.id",
                 "http://localhost:5173",
                 "http://127.0.0.1:5173",
                 "http://localhost:8080",
@@ -3736,9 +3738,9 @@ pub async fn run(addr: &str) -> Result<(), String> {
         .local_addr()
         .map(|value| value.to_string())
         .unwrap_or_else(|_| addr.to_string());
-    println!("[OMNITOON] Rust server listening on http://{local}");
+    println!("[TOONAMORA] Rust server listening on http://{local}");
     if let Some(token) = app_token() {
-        println!("[OMNITOON] Mode app-only aktif; bootstrap: http://{local}/?token={token}");
+        println!("[TOONAMORA] Mode app-only aktif; bootstrap: http://{local}/?token={token}");
     }
 
     let server = axum::serve(
@@ -3770,7 +3772,7 @@ pub async fn shutdown_signal() {
         _ = ctrl_c => {}
         _ = terminate => {}
     }
-    println!("[OMNITOON] Shutdown signal received");
+    println!("[TOONAMORA] Shutdown signal received");
 }
 
 #[cfg(test)]
@@ -3807,7 +3809,7 @@ mod tests {
 
     #[test]
     fn public_and_proxied_requests_are_denied() {
-        assert!(!is_loopback_request(&headers("omnitoon.my.id")));
+        assert!(!is_loopback_request(&headers("toonamora.my.id")));
         assert!(!is_loopback_request(&headers("127.0.0.1.evil.example")));
         assert!(!is_loopback_request(&HeaderMap::new()));
 
@@ -3822,14 +3824,14 @@ mod tests {
         let mut cookie = HeaderMap::new();
         cookie.insert(
             header::COOKIE,
-            HeaderValue::from_static("theme=dark; omnitoon_session=0123456789abcdef"),
+            HeaderValue::from_static("theme=dark; toonamora_session=0123456789abcdef"),
         );
         assert!(request_has_app_token(&cookie, token));
         assert!(!request_has_app_token(&cookie, "wrong-token"));
 
         let mut header = HeaderMap::new();
         header.insert(
-            "x-omnitoon-token",
+            "x-toonamora-token",
             HeaderValue::from_static("0123456789abcdef"),
         );
         assert!(request_has_app_token(&header, token));
@@ -3860,21 +3862,21 @@ mod tests {
             .unwrap()
             .to_str()
             .unwrap();
-        assert!(cookie.contains("omnitoon_session=abc123"));
+        assert!(cookie.contains("toonamora_session=abc123"));
         assert!(cookie.contains("HttpOnly"));
         assert!(cookie.contains("SameSite=Strict"));
     }
 
     #[test]
     fn only_public_proxied_hosts_bypass_the_app_gate() {
-        let mut proxied = headers("omnitoon.my.id");
+        let mut proxied = headers("toonamora.my.id");
         proxied.insert("cf-ray", HeaderValue::from_static("abc-SIN"));
         assert!(is_tunnel_proxy_request(&proxied));
 
         let mut local = headers("127.0.0.1:47821");
         local.insert("cf-ray", HeaderValue::from_static("abc-SIN"));
         assert!(!is_tunnel_proxy_request(&local));
-        assert!(!is_tunnel_proxy_request(&headers("omnitoon.my.id")));
+        assert!(!is_tunnel_proxy_request(&headers("toonamora.my.id")));
     }
 
     #[test]
@@ -3883,7 +3885,7 @@ mod tests {
         let lan: SocketAddr = "192.168.1.20:5000".parse().unwrap();
         assert!(is_local_request(local, &headers("127.0.0.1:8080")));
         assert!(!is_local_request(lan, &headers("127.0.0.1:8080")));
-        assert!(!is_local_request(local, &headers("omnitoon.my.id")));
+        assert!(!is_local_request(local, &headers("toonamora.my.id")));
     }
 
     #[test]
@@ -4055,7 +4057,7 @@ mod tests {
     #[test]
     fn tall_offline_images_are_split_into_paintable_tiles() {
         let dir = std::env::temp_dir().join(format!(
-            "omnitoon-tile-test-{}-{:?}",
+            "toonamora-tile-test-{}-{:?}",
             std::process::id(),
             std::thread::current().id()
         ));
@@ -4100,7 +4102,7 @@ mod tests {
     #[test]
     fn unsupported_offline_image_stays_whole_without_blocking_other_tiles() {
         let dir = std::env::temp_dir().join(format!(
-            "omnitoon-tile-skip-test-{}-{:?}",
+            "toonamora-tile-skip-test-{}-{:?}",
             std::process::id(),
             std::thread::current().id()
         ));
@@ -4124,7 +4126,7 @@ mod tests {
     #[test]
     fn offline_thumbnail_uses_middle_page() {
         let root = std::env::temp_dir().join(format!(
-            "omnitoon-thumb-test-{}-{:?}",
+            "toonamora-thumb-test-{}-{:?}",
             std::process::id(),
             std::thread::current().id()
         ));

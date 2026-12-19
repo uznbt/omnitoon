@@ -142,8 +142,8 @@ export default function Pustaka() {
 
   useEffect(() => {
     const refresh = () => setGenreRevision((value) => value + 1);
-    window.addEventListener('omnitoon:genres-changed', refresh);
-    return () => window.removeEventListener('omnitoon:genres-changed', refresh);
+    window.addEventListener('toonamora:genres-changed', refresh);
+    return () => window.removeEventListener('toonamora:genres-changed', refresh);
   }, []);
 
   const visibleGenres = useMemo(() => {

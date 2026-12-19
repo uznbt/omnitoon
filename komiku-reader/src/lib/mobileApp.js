@@ -1,7 +1,7 @@
 // The native Android shell must never be offered its own APK. The APK itself
 // is only served to loopback clients, so the public site hides it too.
 export function isNativeShell() {
-  return typeof window !== 'undefined' && Boolean(window.OmnitoonNative);
+  return typeof window !== 'undefined' && Boolean(window.ToonAmoraNative);
 }
 
 export function isDesktopShell() {

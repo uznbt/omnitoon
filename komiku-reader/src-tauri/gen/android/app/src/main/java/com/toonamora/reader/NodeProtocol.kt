@@ -1,20 +1,20 @@
-package com.omnitoon.reader
+package com.toonamora.reader
 
 /**
- * Binder contract with the separate `com.omnitoon.reader.node` helper.
+ * Binder contract with the separate `com.toonamora.reader.node` helper.
  *
  * Keep the values in sync with NodeTunnelService.kt in that package. The two
  * APKs do not share a Gradle module on purpose: the reader must build and ship
  * without cloudflared, and the helper must update independently.
  */
 internal object NodeProtocol {
-  const val HELPER_PACKAGE = "com.omnitoon.reader.node"
-  const val HELPER_SERVICE = "com.omnitoon.reader.node.NodeTunnelService"
+  const val HELPER_PACKAGE = "com.toonamora.reader.node"
+  const val HELPER_SERVICE = "com.toonamora.reader.node.NodeTunnelService"
 
   // Shared preferences owned by the reader. `node_enabled` remembers that the
   // user wanted the mirror on, so an app restart or a service kill does not
   // leave the settings switch off until it is toggled by hand.
-  const val PREFS = "omnitoon_tunnel"
+  const val PREFS = "toonamora_tunnel"
   const val PREF_NODE_ENABLED = "node_enabled"
   const val PREF_PENDING_START = "pending_start"
   // The reader keeps its process alive with a foreground service even when the

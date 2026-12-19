@@ -55,7 +55,7 @@ export const SUPABASE_TABLE = 'user_sync_items';
 // Akun ToonAmora tidak memakai email sungguhan. Supabase Auth tetap butuh
 // identitas berbentuk email, jadi username dipetakan ke alamat internal ini.
 // Alamat tersebut tidak pernah ditampilkan dan tidak untuk dikirimi pesan.
-export const USERNAME_EMAIL_DOMAIN = 'users.omnitoon.my.id';
+export const USERNAME_EMAIL_DOMAIN = 'users.toonamora.my.id';
 
 const USERNAME_PATTERN = /^[a-z0-9](?!.*\.\.)[a-z0-9._-]{1,22}[a-z0-9]$/;
 
@@ -78,7 +78,7 @@ export const supabase = isSupabaseConfigured
         autoRefreshToken: true,
         detectSessionInUrl: true,
         flowType: 'pkce',
-        storageKey: 'omnitoon_auth_v1',
+        storageKey: 'toonamora_auth_v1',
       },
     })
   : null;

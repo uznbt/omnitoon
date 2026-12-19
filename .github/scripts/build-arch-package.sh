@@ -15,7 +15,7 @@ trap 'rm -rf "$work"' EXIT
 
 mkdir -p "$work/payload" "$outdir"
 tar -xzf "$archive" -C "$work/payload"
-binary="$(find "$work/payload" -maxdepth 2 -type f -name 'omnitoon-desktop*' -perm -u+x | head -n1)"
+binary="$(find "$work/payload" -maxdepth 2 -type f -name 'toonamora-desktop*' -perm -u+x | head -n1)"
 if [ -z "$binary" ]; then
   echo "binary desktop tidak ditemukan di $archive" >&2
   exit 1
@@ -51,7 +51,7 @@ Name=ToonAmora
 Comment=Rak baca manga dan node katalog Komiku/Wurmz/CGBUM
 Exec=toonamora
 StartupWMClass=toonamora
-Icon=omnitoon-mark
+Icon=toonamora-mark
 Terminal=false
 Categories=Network;Viewer;
 DESKTOP
@@ -62,7 +62,7 @@ pkgver=${PKGVER}
 pkgrel=1
 pkgdesc="ToonAmora — rak baca manga dan node katalog Komiku/Wurmz/CGBUM"
 arch=(x86_64)
-url="https://omnitoon.my.id"
+url="https://toonamora.my.id"
 license=(MIT)
 depends=(webkit2gtk-4.1 gtk3 librsvg libayatana-appindicator)
 options=("!strip")
@@ -77,8 +77,8 @@ package() {
   fi
   mkdir -p "\$pkgdir/usr/bin"
   ln -s /usr/lib/toonamora/toonamora "\$pkgdir/usr/bin/toonamora"
-  install -Dm644 /icon-128.png "\$pkgdir/usr/share/icons/hicolor/128x128/apps/omnitoon-mark.png"
-  install -Dm644 /icon-256.png "\$pkgdir/usr/share/icons/hicolor/256x256/apps/omnitoon-mark.png"
+  install -Dm644 /icon-128.png "\$pkgdir/usr/share/icons/hicolor/128x128/apps/toonamora-mark.png"
+  install -Dm644 /icon-256.png "\$pkgdir/usr/share/icons/hicolor/256x256/apps/toonamora-mark.png"
   install -Dm644 /home/builder/build/ToonAmora.desktop "\$pkgdir/usr/share/applications/ToonAmora.desktop"
 }
 EOF

@@ -1,6 +1,6 @@
 # Sync katalog Wurmz & CGBUM
 
-`omnitoon-sync` mengisi tabel `web_manga_detail` di `play.db` dengan metadata
+`toonamora-sync` mengisi tabel `web_manga_detail` di `play.db` dengan metadata
 dan daftar chapter dari Wurmz dan CGBUM. Gambar chapter **tidak** diunduh.
 Daftar chapter langsung ditulis memakai `models::encode_chapters`, jadi
 hasilnya sama dengan format ringkas yang dipakai server dan container.
@@ -10,7 +10,7 @@ Tidak ada dependensi Python.
 
 ```sh
 cd rust-server
-cargo build --release --bin omnitoon-sync
+cargo build --release --bin toonamora-sync
 ```
 
 ## Pemakaian
@@ -18,27 +18,27 @@ cargo build --release --bin omnitoon-sync
 Uji beberapa judul:
 
 ```sh
-./target/release/omnitoon-sync --source wurmz --source cgbum --limit 20
+./target/release/toonamora-sync --source wurmz --source cgbum --limit 20
 ```
 
 Atau lewat Cargo:
 
 ```sh
-cargo run --release --bin omnitoon-sync -- \
+cargo run --release --bin toonamora-sync -- \
   --source wurmz --source cgbum --limit 20
 ```
 
 Sinkronisasi penuh (resume otomatis, aman dihentikan dengan Ctrl+C):
 
 ```sh
-./target/release/omnitoon-sync --source wurmz --source cgbum \
+./target/release/toonamora-sync --source wurmz --source cgbum \
   --workers 4 --delay 0.25
 ```
 
 Coba lagi URL yang gagal:
 
 ```sh
-./target/release/omnitoon-sync --source wurmz --source cgbum \
+./target/release/toonamora-sync --source wurmz --source cgbum \
   --retry-failed
 ```
 
@@ -75,7 +75,7 @@ jaringan. Setelah akses tersedia, jalankan preloader Rust yang sudah ada:
 ```sh
 ./run.sh --all
 # atau
-cd rust-server && cargo run --release --bin omnitoon-preload -- --all
+cd rust-server && cargo run --release --bin toonamora-preload -- --all
 ```
 
 Preloader menulis ke `play.db` yang sama, sehingga hasilnya otomatis
@@ -100,9 +100,9 @@ baru lalu commit ketiganya:
 
 ```sh
 cd rust-server
-cargo run --release --bin omnitoon-dbpack -- compact ../play.db
-cargo run --release --bin omnitoon-dbpack -- pack ../play.db ../play.db.omz --level 19
-cargo run --release --bin omnitoon-dbpack -- check ../play.db.omz
+cargo run --release --bin toonamora-dbpack -- compact ../play.db
+cargo run --release --bin toonamora-dbpack -- pack ../play.db ../play.db.omz --level 19
+cargo run --release --bin toonamora-dbpack -- check ../play.db.omz
 cd ..
 xz -9 -T0 -c play.db > play.db.xz
 git add -f play.db play.db.xz
@@ -110,7 +110,7 @@ git add play.db.omz
 git commit -m "Perbarui katalog"
 ```
 
-Container memakai chunk zstd 512 KiB dan dibuka lewat VFS `omnitoon`, jadi
+Container memakai chunk zstd 512 KiB dan dibuka lewat VFS `toonamora`, jadi
 tidak perlu ekstrak database mentah. Di Android, container disalin ke folder
 data saat pertama dijalankan. Saat APK diperbarui, baris katalog yang belum
 ada di database lokal ditambahkan dari bundel; baris yang sudah ada dibiarkan

@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://github.com/uznbt/toonamora/releases/latest"><img src="https://img.shields.io/github/v/release/uznbt/toonamora?label=rilis&color=ff4e33" alt="Rilis terbaru"></a>
   <a href="https://github.com/uznbt/toonamora/releases"><img src="https://img.shields.io/github/downloads/uznbt/toonamora/total?label=unduhan&color=ff4e33" alt="Total unduhan"></a>
-  <a href="https://omnitoon.my.id"><img src="https://img.shields.io/badge/Situs_web-omnitoon.my.id-ff4e33?logo=googlechrome&logoColor=white" alt="Situs web ToonAmora"></a>
+  <a href="https://toonamora.my.id"><img src="https://img.shields.io/badge/Situs_web-toonamora.my.id-ff4e33?logo=googlechrome&logoColor=white" alt="Situs web ToonAmora"></a>
   <img src="https://img.shields.io/badge/Android-7.0%2B-3ddc84?logo=android&logoColor=white" alt="Android 7.0+">
   <img src="https://img.shields.io/badge/Windows-10%2F11-0078d4?logo=windows&logoColor=white" alt="Windows 10/11">
   <img src="https://img.shields.io/badge/Linux-x86__64-fcc624?logo=linux&logoColor=black" alt="Linux x86_64">
@@ -109,7 +109,7 @@ akan meminta izin pemasangan sekali.
 | `ToonAmora_<versi>_x64-setup.exe` | Installer NSIS |
 | `ToonAmora_<versi>_x64_en-US.msi` | Installer MSI |
 | `ToonAmora-<versi>-windows-x64-portable.zip` | Versi portable |
-| [omnitoon-desktop.exe](https://github.com/uznbt/toonamora/releases/latest/download/omnitoon-desktop.exe) | Binary langsung tanpa installer |
+| [toonamora-desktop.exe](https://github.com/uznbt/toonamora/releases/latest/download/toonamora-desktop.exe) | Binary langsung tanpa installer |
 
 > [!WARNING]
 > Paket Windows belum ditandatangani. SmartScreen bisa menampilkan peringatan.
@@ -268,9 +268,9 @@ publik.
 </p>
 
 Server lokal berjalan di `http://127.0.0.1:47821`. Aplikasi desktop juga
-membuka `127.0.0.1:8080` untuk cloudflared. Binary mandiri `omnitoon-server`
+membuka `127.0.0.1:8080` untuk cloudflared. Binary mandiri `toonamora-server`
 dan server pengembangan Vite juga bind ke loopback secara default; buka ke LAN
-hanya secara sadar dengan `OMNITOON_HOST=0.0.0.0` atau `npm run dev -- --host 0.0.0.0`.
+hanya secara sadar dengan `TOONAMORA_HOST=0.0.0.0` atau `npm run dev -- --host 0.0.0.0`.
 
 ## Source code
 
@@ -309,7 +309,7 @@ Letakkan cloudflared di `src/main/jniLibs/<abi>/libcloudflared.so`, lalu:
 
 ```sh
 cd komiku-reader/node-helper
-../src-tauri/gen/android/gradlew assembleRelease -PomnitoonAbi=arm64-v8a
+../src-tauri/gen/android/gradlew assembleRelease -PtoonamoraAbi=arm64-v8a
 ```
 
 Build resmi memakai release key dan secret tunnel; instruksi lengkap ada di

@@ -40,7 +40,7 @@ static APK_DOWNLOAD_LOCK: Lazy<tokio::sync::Mutex<()>> =
 fn update_client() -> &'static reqwest::Client {
     static CLIENT: Lazy<reqwest::Client> = Lazy::new(|| {
         reqwest::Client::builder()
-            .user_agent("Omnitoon-Updater/1.0")
+            .user_agent("ToonAmora-Updater/1.0")
             .timeout(Duration::from_secs(30))
             .redirect(reqwest::redirect::Policy::limited(10))
             .build()

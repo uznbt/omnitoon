@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://download.omnitoon.my.id/sitemap.xml
+Sitemap: https://download.toonamora.my.id/sitemap.xml

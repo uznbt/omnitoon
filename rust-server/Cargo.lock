@@ -1168,38 +1168,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "omnitoon"
-version = "1.0.45"
-dependencies = [
- "ab_glyph",
- "axum",
- "base64 0.22.1",
- "crc32fast",
- "fs2",
- "futures",
- "hex",
- "image",
- "libc",
- "mime_guess",
- "once_cell",
- "rand 0.9.5",
- "regex",
- "reqwest",
- "rusqlite",
- "scraper",
- "serde",
- "serde_json",
- "sha2",
- "tokio",
- "tokio-util",
- "tower",
- "tower-http",
- "url",
- "urlencoding",
- "zstd",
-]
-
-[[package]]
 name = "once_cell"
 version = "1.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2092,6 +2060,38 @@ dependencies = [
  "futures-sink",
  "pin-project-lite",
  "tokio",
+]
+
+[[package]]
+name = "toonamora"
+version = "1.0.45"
+dependencies = [
+ "ab_glyph",
+ "axum",
+ "base64 0.22.1",
+ "crc32fast",
+ "fs2",
+ "futures",
+ "hex",
+ "image",
+ "libc",
+ "mime_guess",
+ "once_cell",
+ "rand 0.9.5",
+ "regex",
+ "reqwest",
+ "rusqlite",
+ "scraper",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tokio",
+ "tokio-util",
+ "tower",
+ "tower-http",
+ "url",
+ "urlencoding",
+ "zstd",
 ]
 
 [[package]]

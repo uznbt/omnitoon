@@ -43,8 +43,8 @@ export function SyncProvider({ children }) {
 
   useEffect(() => {
     const refresh = () => setSummary(getLocalSummary());
-    window.addEventListener('omnitoon:sync-applied', refresh);
-    return () => window.removeEventListener('omnitoon:sync-applied', refresh);
+    window.addEventListener('toonamora:sync-applied', refresh);
+    return () => window.removeEventListener('toonamora:sync-applied', refresh);
   }, []);
 
   const value = useMemo(() => ({

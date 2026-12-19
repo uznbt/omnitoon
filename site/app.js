@@ -327,7 +327,7 @@ async function loadRelease() {
 
 function readStoredTheme() {
   try {
-    const saved = localStorage.getItem("omnitoon-site-theme");
+    const saved = localStorage.getItem("toonamora-site-theme");
     return saved === "ink" || saved === "paper" ? saved : null;
   } catch (error) {
     return null;
@@ -336,7 +336,7 @@ function readStoredTheme() {
 
 function storeTheme(theme) {
   try {
-    localStorage.setItem("omnitoon-site-theme", theme);
+    localStorage.setItem("toonamora-site-theme", theme);
   } catch (error) {
     // Tema tetap berlaku untuk sesi ini walau penyimpanan diblokir.
   }

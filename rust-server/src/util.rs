@@ -237,7 +237,7 @@ pub fn base_dir() -> PathBuf {
     static BASE: OnceLock<PathBuf> = OnceLock::new();
     BASE.get_or_init(|| {
         if let Ok(value) =
-            std::env::var("MANGATERMUX_BASE_DIR").or_else(|_| std::env::var("OMNITOON_BASE_DIR"))
+            std::env::var("MANGATERMUX_BASE_DIR").or_else(|_| std::env::var("TOONAMORA_BASE_DIR"))
         {
             return PathBuf::from(value);
         }
@@ -254,16 +254,16 @@ pub fn base_dir() -> PathBuf {
 /// APK served by `/api/apk` to mobile-web visitors.
 ///
 /// Android writes the installed APK's path to `apk.path`; desktop installs can
-/// drop `omnitoon.apk` into the data dir or point `OMNITOON_APK` at a file.
+/// drop `toonamora.apk` into the data dir or point `TOONAMORA_APK` at a file.
 pub fn apk_path() -> Option<PathBuf> {
-    if let Ok(value) = std::env::var("OMNITOON_APK").or_else(|_| std::env::var("MANGATERMUX_APK"))
+    if let Ok(value) = std::env::var("TOONAMORA_APK").or_else(|_| std::env::var("MANGATERMUX_APK"))
     {
         let path = PathBuf::from(value);
         if path.is_file() {
             return Some(path);
         }
     }
-    let bundled = base_dir().join("omnitoon.apk");
+    let bundled = base_dir().join("toonamora.apk");
     if bundled.is_file() {
         return Some(bundled);
     }
@@ -277,7 +277,7 @@ pub fn db_path() -> PathBuf {
         return path.clone();
     }
     std::env::var("MANGATERMUX_DB")
-        .or_else(|_| std::env::var("OMNITOON_DB"))
+        .or_else(|_| std::env::var("TOONAMORA_DB"))
         .map(PathBuf::from)
         .unwrap_or_else(|_| base_dir().join("play.db"))
 }
@@ -287,7 +287,7 @@ pub fn dist_dir() -> PathBuf {
         return path.clone();
     }
     std::env::var("MANGATERMUX_DIST")
-        .or_else(|_| std::env::var("OMNITOON_DIST"))
+        .or_else(|_| std::env::var("TOONAMORA_DIST"))
         .map(PathBuf::from)
         .unwrap_or_else(|_| base_dir().join("komiku-reader").join("dist"))
 }

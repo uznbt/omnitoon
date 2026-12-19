@@ -1,7 +1,7 @@
 # ToonAmora desktop
 
 Shell Tauri 2 untuk ToonAmora. Frontend React tetap di `komiku-reader/`, core
-Rust tetap di `rust-server/` sebagai crate `omnitoon`.
+Rust tetap di `rust-server/` sebagai crate `toonamora`.
 
 ## Cara kerja
 
@@ -31,7 +31,7 @@ npx tauri build --no-bundle
 Binary hasil build:
 
 ```
-src-tauri/target/release/omnitoon-desktop
+src-tauri/target/release/toonamora-desktop
 ```
 
 Untuk paket `.deb`/AppImage:
@@ -78,9 +78,9 @@ pilih **Open** untuk melewati Gatekeeper.
 
 | OS | Lokasi |
 |---|---|
-| Linux | `~/.local/share/com.omnitoon.reader/` |
-| Windows | `%APPDATA%\com.omnitoon.reader\` |
-| macOS | `~/Library/Application Support/com.omnitoon.reader/` |
+| Linux | `~/.local/share/com.toonamora.reader/` |
+| Windows | `%APPDATA%\com.toonamora.reader\` |
+| macOS | `~/Library/Application Support/com.toonamora.reader/` |
 
 Isinya: `play.db`, `cache/`, dan `.env` opsional.
 
@@ -103,7 +103,7 @@ Toolchain portable:
 
 ```sh
 bash ../rust-server/scripts/setup-android-portable.sh
-source ~/Android/Omnitoon/env.sh
+source ~/Android/ToonAmora/env.sh
 npx tauri android init
 npx tauri android build --apk --target aarch64
 ```
@@ -114,7 +114,7 @@ APK debug:
 src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk
 ```
 
-Frontend Android ikut ter-embed di `libomnitoon_desktop_lib.so`; tidak ada
+Frontend Android ikut ter-embed di `libtoonamora_desktop_lib.so`; tidak ada
 folder `dist` di perangkat. Build ini sudah diuji di Redmi Note 9 Pro
 (Android 12): beranda, detail komik, tema terang/gelap, dan status bar.
 
@@ -140,14 +140,14 @@ UI bisa memuat server loopback internal.
 
 Ada dua paket Android terpisah:
 
-- **APK utama** (`com.omnitoon.reader`) — reader-only, tanpa cloudflared dan
+- **APK utama** (`com.toonamora.reader`) — reader-only, tanpa cloudflared dan
   tanpa vault. Ini yang diunduh dari `/api/apk`, situs, dan rilis utama.
-- **Aplikasi dukungan node** (`com.omnitoon.reader.node`) — APK terpisah tanpa
+- **Aplikasi dukungan node** (`com.toonamora.reader.node`) — APK terpisah tanpa
   activity dan tanpa ikon peluncur, jadi tidak muncul di daftar aplikasi.
   Isinya hanya `NodeTunnelService` dan `libcloudflared.so`; tidak ada vault,
   token, atau UI. Hanya bisa diikat oleh APK utama yang ditandatangani dengan
   release key yang sama lewat izin signature
-  `com.omnitoon.reader.permission.CONTROL_NODE`.
+  `com.toonamora.reader.permission.CONTROL_NODE`.
 
 Alurnya:
 
@@ -209,15 +209,15 @@ ada salinan kedua:
 
 ```sh
 cd komiku-reader/node-helper
-../src-tauri/gen/android/gradlew assembleRelease -PomnitoonAbi=arm64-v8a
+../src-tauri/gen/android/gradlew assembleRelease -PtoonamoraAbi=arm64-v8a
 ```
 
-Untuk build bertanda tangan rilis, isi `OMNITOON_ANDROID_KEYSTORE`,
-`OMNITOON_ANDROID_KEYSTORE_PASSWORD`, `OMNITOON_ANDROID_KEY_ALIAS`, dan
-`OMNITOON_ANDROID_KEY_PASSWORD`. Tanpa itu build jatuh ke debug key dan tidak
+Untuk build bertanda tangan rilis, isi `TOONAMORA_ANDROID_KEYSTORE`,
+`TOONAMORA_ANDROID_KEYSTORE_PASSWORD`, `TOONAMORA_ANDROID_KEY_ALIAS`, dan
+`TOONAMORA_ANDROID_KEY_PASSWORD`. Tanpa itu build jatuh ke debug key dan tidak
 bisa diikat oleh APK utama rilis.
 
-APK utama selalu reader-only; tidak ada lagi `OMNITOON_NODE_MODE` atau
+APK utama selalu reader-only; tidak ada lagi `TOONAMORA_NODE_MODE` atau
 `libcloudflared.so` di proyek `gen/android/app`.
 
 Workflow rilis reader (`.github/workflows/release.yml`) membuat APK utama untuk
@@ -289,7 +289,7 @@ loopback `http://127.0.0.1:47821`.
 
 Build desktop tidak membutuhkan secret. Workflow
 `.github/workflows/node-release.yml` yang membuat vault dari
-`OMNITOON_TUNNEL_TOKEN` + `OMNITOON_TUNNEL_PASSPHRASE`, mengunduh cloudflared
+`TOONAMORA_TUNNEL_TOKEN` + `TOONAMORA_TUNNEL_PASSPHRASE`, mengunduh cloudflared
 resmi untuk Linux/Windows/macOS, dan mempublikasikan semuanya ke rilis
 `node-data`. Build lokal tanpa akses ke rilis itu tetap bisa membaca katalog;
 perintah tunnel akan melaporkan kegagalan unduh saat `kunci` dipakai.
@@ -297,10 +297,10 @@ perintah tunnel akan melaporkan kegagalan unduh saat `kunci` dipakai.
 ### Halaman unduh APK
 
 Halaman `/download` dan tautannya hanya muncul di host loopback
-(`127.0.0.1`/`localhost`). Situs publik `omnitoon.my.id` tidak menampilkan
+(`127.0.0.1`/`localhost`). Situs publik `toonamora.my.id` tidak menampilkan
 tautan unduhan, dan deep link `/download` langsung dialihkan ke beranda.
 Pilihan "Lanjut baca di browser" disimpan di localStorage
-(`omnitoon_app_prompt`), dan aplikasi native tidak pernah menampilkan halaman
+(`toonamora_app_prompt`), dan aplikasi native tidak pernah menampilkan halaman
 ini.
 
 `/api/apk` menyajikan APK yang sedang berjalan sebagai streaming tanpa cache.
@@ -309,13 +309,13 @@ loopback dan header Cloudflare (`CF-Ray`, `CF-Connecting-IP`,
 `X-Forwarded-For`) harus tidak ada. Request publik mendapat 404 biasa. Sumber
 berkas dicari berurutan:
 
-1. environment `OMNITOON_APK` atau `MANGATERMUX_APK`
-2. `<base_dir>/omnitoon.apk`
+1. environment `TOONAMORA_APK` atau `MANGATERMUX_APK`
+2. `<base_dir>/toonamora.apk`
 3. path yang tertulis di `<base_dir>/apk.path`
 
 Di Android, `MainActivity` menulis `applicationInfo.sourceDir` ke `apk.path`
 setiap activity dibuat, jadi APK dasar tidak perlu disalin ke folder data. Di
-desktop, letakkan `omnitoon.apk` di folder data atau set `OMNITOON_APK`.
+desktop, letakkan `toonamora.apk` di folder data atau set `TOONAMORA_APK`.
 
 Peringatan:
 

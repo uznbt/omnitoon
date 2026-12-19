@@ -29,8 +29,8 @@ function BookmarkDesktop() {
     };
 
     refreshLists();
-    window.addEventListener('omnitoon:bookmarks', refreshLists);
-    window.addEventListener('omnitoon:history', refreshLists);
+    window.addEventListener('toonamora:bookmarks', refreshLists);
+    window.addEventListener('toonamora:history', refreshLists);
 
     const cachedRecs = readRecommendationCache();
     if (cachedRecs?.data?.list?.length) {
@@ -65,8 +65,8 @@ function BookmarkDesktop() {
     }
 
     return () => {
-      window.removeEventListener('omnitoon:bookmarks', refreshLists);
-      window.removeEventListener('omnitoon:history', refreshLists);
+      window.removeEventListener('toonamora:bookmarks', refreshLists);
+      window.removeEventListener('toonamora:history', refreshLists);
     };
   }, []);
 

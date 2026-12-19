@@ -96,7 +96,7 @@ export async function notifyUpdate(info) {
   return sendSystemNotification(
     `ToonAmora v${info.latest} tersedia`,
     `Versi baru sudah bisa dipasang. Kamu memakai v${info.current}.`,
-    `omnitoon-${info.latest}`,
+    `toonamora-${info.latest}`,
     '/?mobile_view=settings',
   );
 }
@@ -113,6 +113,6 @@ export async function notifyTest() {
   return sendSystemNotification(
     'Notifikasi ToonAmora aktif',
     'Kabar chapter dan rilis baru akan muncul seperti ini.',
-    'omnitoon-test',
+    'toonamora-test',
   );
 }

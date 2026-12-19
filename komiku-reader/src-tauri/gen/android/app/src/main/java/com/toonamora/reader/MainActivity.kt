@@ -1,4 +1,4 @@
-package com.omnitoon.reader
+package com.toonamora.reader
 
 import android.Manifest
 import android.app.ActivityManager
@@ -425,7 +425,7 @@ class MainActivity : TauriActivity() {
         override fun handleOnBackPressed() {
           if (readerBackActive) {
             webView.evaluateJavascript(
-              "window.__omnitoonReaderBack && window.__omnitoonReaderBack();",
+              "window.__toonamoraReaderBack && window.__toonamoraReaderBack();",
               null,
             )
             return
@@ -558,30 +558,30 @@ class MainActivity : TauriActivity() {
           put("notificationVisible", NodeService.notificationVisible(this@MainActivity))
           put(
             "chapterNotificationsBlocked",
-            OmnitoonMessagingService.channelBlocked(
+            ToonAmoraMessagingService.channelBlocked(
               this@MainActivity,
-              OmnitoonMessagingService.KIND_CHAPTER,
+              ToonAmoraMessagingService.KIND_CHAPTER,
             ),
           )
           put(
             "newSeriesNotificationsBlocked",
-            OmnitoonMessagingService.channelBlocked(
+            ToonAmoraMessagingService.channelBlocked(
               this@MainActivity,
-              OmnitoonMessagingService.KIND_NEW_SERIES,
+              ToonAmoraMessagingService.KIND_NEW_SERIES,
             ),
           )
           put(
             "releaseNotificationsBlocked",
-            OmnitoonMessagingService.channelBlocked(
+            ToonAmoraMessagingService.channelBlocked(
               this@MainActivity,
-              OmnitoonMessagingService.KIND_RELEASE,
+              ToonAmoraMessagingService.KIND_RELEASE,
             ),
           )
           put(
             "reminderNotificationsBlocked",
-            OmnitoonMessagingService.channelBlocked(
+            ToonAmoraMessagingService.channelBlocked(
               this@MainActivity,
-              OmnitoonMessagingService.KIND_REMINDER,
+              ToonAmoraMessagingService.KIND_REMINDER,
             ),
           )
           put("oem", oemTag())
@@ -592,14 +592,14 @@ class MainActivity : TauriActivity() {
         // update from GitHub/FCM.
         @JavascriptInterface
         fun testNotification(): String = try {
-          val blocked = OmnitoonMessagingService.channelBlocked(
+          val blocked = ToonAmoraMessagingService.channelBlocked(
             this@MainActivity,
-            OmnitoonMessagingService.KIND_CHAPTER,
+            ToonAmoraMessagingService.KIND_CHAPTER,
           )
           if (!blocked) {
-            OmnitoonMessagingService.show(
+            ToonAmoraMessagingService.show(
               this@MainActivity,
-              OmnitoonMessagingService.KIND_CHAPTER,
+              ToonAmoraMessagingService.KIND_CHAPTER,
               "Notifikasi ToonAmora aktif",
               "Kabar chapter baru, judul baru, dan rilis muncul seperti ini.",
               "/?mobile_view=settings",
@@ -855,7 +855,7 @@ class MainActivity : TauriActivity() {
           }
         }
       },
-      "OmnitoonNative",
+      "ToonAmoraNative",
     )
   }
 
@@ -961,7 +961,7 @@ class MainActivity : TauriActivity() {
 
   private fun inferUpdateKind(url: String): String {
     val name = url.substringAfterLast('/').substringBefore('?')
-    return if (url.contains("/node-data/") || name.startsWith("Omnitoon-node-")) {
+    return if (url.contains("/node-data/") || name.startsWith("ToonAmora-node-")) {
       UPDATE_KIND_NODE
     } else {
       UPDATE_KIND_READER
@@ -1027,7 +1027,7 @@ class MainActivity : TauriActivity() {
       // cookie jar, so authenticate its local URLs with the session header.
       if (isLoopbackHost(uri.host)) {
         val token = coreToken()
-        if (token.isNotEmpty()) download.addRequestHeader("X-Omnitoon-Token", token)
+        if (token.isNotEmpty()) download.addRequestHeader("X-ToonAmora-Token", token)
       }
       val manager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
       updateHandled = false
@@ -1354,7 +1354,7 @@ class MainActivity : TauriActivity() {
     val quoted = JSONObject.quote(payload)
     view.post {
       view.evaluateJavascript(
-        "window.__omnitoonUpdate && window.__omnitoonUpdate($quoted);",
+        "window.__toonamoraUpdate && window.__toonamoraUpdate($quoted);",
         null,
       )
     }
@@ -1363,12 +1363,12 @@ class MainActivity : TauriActivity() {
   /** Create every channel up front so Android notification settings show them. */
   private fun createNotificationChannels() {
     for (kind in listOf(
-      OmnitoonMessagingService.KIND_RELEASE,
-      OmnitoonMessagingService.KIND_CHAPTER,
-      OmnitoonMessagingService.KIND_NEW_SERIES,
-      OmnitoonMessagingService.KIND_REMINDER,
+      ToonAmoraMessagingService.KIND_RELEASE,
+      ToonAmoraMessagingService.KIND_CHAPTER,
+      ToonAmoraMessagingService.KIND_NEW_SERIES,
+      ToonAmoraMessagingService.KIND_REMINDER,
     )) {
-      OmnitoonMessagingService.ensureChannel(this, kind)
+      ToonAmoraMessagingService.ensureChannel(this, kind)
     }
   }
 
@@ -1419,7 +1419,7 @@ class MainActivity : TauriActivity() {
     val quoted = JSONObject.quote(link)
     view.post {
       view.evaluateJavascript(
-        "window.__omnitoonDeepLink && window.__omnitoonDeepLink($quoted);",
+        "window.__toonamoraDeepLink && window.__toonamoraDeepLink($quoted);",
         null,
       )
     }
@@ -1445,13 +1445,13 @@ class MainActivity : TauriActivity() {
 
   companion object {
     private const val NOTIFICATION_REQUEST = 47822
-    private const val REMINDER_WORK = "omnitoon-reminder"
-    private const val UPDATE_PREFS = "omnitoon_update"
+    private const val REMINDER_WORK = "toonamora-reminder"
+    private const val UPDATE_PREFS = "toonamora_update"
     private const val UPDATE_KIND_READER = "reader"
     private const val UPDATE_KIND_NODE = "node"
-    private const val UPDATE_FILE_READER = "omnitoon-reader-update.apk"
-    private const val UPDATE_FILE_NODE = "omnitoon-node-update.apk"
-    private const val LEGACY_UPDATE_FILE = "omnitoon-update.apk"
+    private const val UPDATE_FILE_READER = "toonamora-reader-update.apk"
+    private const val UPDATE_FILE_NODE = "toonamora-node-update.apk"
+    private const val LEGACY_UPDATE_FILE = "toonamora-update.apk"
     private const val PREF_PENDING_UPDATE_URL = "pending_update_url"
     private const val PREF_PENDING_UPDATE_KIND = "pending_update_kind"
     private const val PREF_PENDING_UPDATE_SIZE = "pending_update_size"

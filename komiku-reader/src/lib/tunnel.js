@@ -1,12 +1,12 @@
 // The tunnel passphrase is entered as `kunci <passphrase>` in the app search
 // box. Web builds have no native bridge, so the same command is refused there.
-// Android exposes window.OmnitoonNative; desktop exposes Tauri IPC because
+// Android exposes window.ToonAmoraNative; desktop exposes Tauri IPC because
 // tauri.conf.json enables withGlobalTauri.
 
 const COMMAND = /^kunci(?:\s+|$)/i;
 
 function androidBridge() {
-  const bridge = window.OmnitoonNative;
+  const bridge = window.ToonAmoraNative;
   if (!bridge || typeof bridge.nodeStatus !== 'function') return null;
   return bridge;
 }

@@ -28,7 +28,7 @@ pub fn ttl() -> Duration {
     static TTL: OnceLock<Duration> = OnceLock::new();
     *TTL.get_or_init(|| {
         Duration::from_secs(
-            env_number("OMNITOON_IMAGE_CACHE_DAYS", DEFAULT_TTL_DAYS) * 24 * 60 * 60,
+            env_number("TOONAMORA_IMAGE_CACHE_DAYS", DEFAULT_TTL_DAYS) * 24 * 60 * 60,
         )
     })
 }
@@ -39,7 +39,7 @@ pub fn ttl_secs() -> u64 {
 
 fn max_bytes() -> u64 {
     static MAX: OnceLock<u64> = OnceLock::new();
-    *MAX.get_or_init(|| env_number("OMNITOON_IMAGE_CACHE_MB", DEFAULT_MAX_MB) * 1024 * 1024)
+    *MAX.get_or_init(|| env_number("TOONAMORA_IMAGE_CACHE_MB", DEFAULT_MAX_MB) * 1024 * 1024)
 }
 
 fn cache_root() -> PathBuf {
@@ -341,7 +341,7 @@ mod tests {
     fn temp_dir(tag: &str) -> PathBuf {
         let next = NEXT.fetch_add(1, Ordering::Relaxed);
         let dir = std::env::temp_dir().join(format!(
-            "omnitoon-image-cache-test-{}-{tag}-{next}",
+            "toonamora-image-cache-test-{}-{tag}-{next}",
             std::process::id()
         ));
         let _ = std::fs::remove_dir_all(&dir);

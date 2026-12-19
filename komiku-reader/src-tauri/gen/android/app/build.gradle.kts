@@ -7,10 +7,14 @@ plugins {
     id("rust")
 }
 
-// google-services.json is restored from a CI secret and never committed. Skip
-// the plugin when it is absent so an ordinary local build still compiles; the
-// push code checks Firebase initialization at runtime.
-if (file("google-services.json").exists()) {
+// google-services.json is restored from a CI secret and never committed. Apply
+// the plugin only when it was registered for this package; push code checks
+// Firebase initialization at runtime.
+val googleServicesFile = file("google-services.json")
+val googleServicesReady = googleServicesFile.isFile &&
+    Regex("\"package_name\"\\s*:\\s*\"com\\.toonamora\\.reader\"")
+        .containsMatchIn(googleServicesFile.readText())
+if (googleServicesReady) {
     apply(plugin = "com.google.gms.google-services")
 }
 
@@ -22,26 +26,26 @@ val tauriProperties = Properties().apply {
 }
 
 // The reader APK is always reader-only. cloudflared and the tunnel supervisor
-// live in the separate com.omnitoon.reader.node helper, built from
+// live in the separate com.toonamora.reader.node helper, built from
 // komiku-reader/node-helper and published in the node-data release. The vault
 // is fetched from that release only after the user types the passphrase.
 android {
     compileSdk = 37
-    namespace = "com.omnitoon.reader"
+    namespace = "com.toonamora.reader"
 
     // CI restores the release keystore from secrets and passes its path and
     // credentials through the environment. Local builds without them fall
     // back to the debug key below.
-    val releaseKeystorePath = System.getenv("OMNITOON_ANDROID_KEYSTORE")?.trim().orEmpty()
+    val releaseKeystorePath = System.getenv("TOONAMORA_ANDROID_KEYSTORE")?.trim().orEmpty()
     val releaseKeystoreFile = releaseKeystorePath.takeIf { it.isNotEmpty() }?.let { project.file(it) }
     signingConfigs {
         if (releaseKeystoreFile?.isFile == true) {
-            val storePasswordValue = System.getenv("OMNITOON_ANDROID_KEYSTORE_PASSWORD").orEmpty()
-            val keyAliasValue = System.getenv("OMNITOON_ANDROID_KEY_ALIAS").orEmpty()
-            val keyPasswordValue = System.getenv("OMNITOON_ANDROID_KEY_PASSWORD").orEmpty()
+            val storePasswordValue = System.getenv("TOONAMORA_ANDROID_KEYSTORE_PASSWORD").orEmpty()
+            val keyAliasValue = System.getenv("TOONAMORA_ANDROID_KEY_ALIAS").orEmpty()
+            val keyPasswordValue = System.getenv("TOONAMORA_ANDROID_KEY_PASSWORD").orEmpty()
             require(storePasswordValue.isNotEmpty() && keyAliasValue.isNotEmpty() && keyPasswordValue.isNotEmpty()) {
-                "Keystore rilis ada, tetapi OMNITOON_ANDROID_KEYSTORE_PASSWORD, " +
-                    "OMNITOON_ANDROID_KEY_ALIAS, dan OMNITOON_ANDROID_KEY_PASSWORD harus diisi."
+                "Keystore rilis ada, tetapi TOONAMORA_ANDROID_KEYSTORE_PASSWORD, " +
+                    "TOONAMORA_ANDROID_KEY_ALIAS, dan TOONAMORA_ANDROID_KEY_PASSWORD harus diisi."
             }
             create("release") {
                 storeFile = releaseKeystoreFile
@@ -55,7 +59,7 @@ android {
 
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "true"
-        applicationId = "com.omnitoon.reader"
+        applicationId = "com.toonamora.reader"
         minSdk = 24
         targetSdk = 37
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()

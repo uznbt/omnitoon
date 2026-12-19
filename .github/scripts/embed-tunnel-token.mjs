@@ -28,7 +28,7 @@ const legacyDirs = [
 ];
 const legacyFiles = [
   join(appDir, 'token.vault.properties'),
-  join(appDir, 'src/main/java/com/omnitoon/reader/TokenVaultData.kt'),
+  join(appDir, 'src/main/java/com/toonamora/reader/TokenVaultData.kt'),
 ];
 const chunkPattern = /^tkn_[0-9a-f]{8}\.bin$/;
 const CHUNKS = 8;
@@ -62,7 +62,7 @@ function clearLegacy() {
 }
 
 function parseArgs(argv) {
-  const args = { clear: false, json: process.env.OMNITOON_VAULT_JSON || '' };
+  const args = { clear: false, json: process.env.TOONAMORA_VAULT_JSON || '' };
   for (let index = 0; index < argv.length; index += 1) {
     const value = argv[index];
     if (value === '--clear') {
@@ -91,18 +91,18 @@ if (!args.json) {
   process.exit(1);
 }
 
-const token = readSecret('OMNITOON_TUNNEL_TOKEN', 'OMNITOON_TUNNEL_TOKEN');
+const token = readSecret('TOONAMORA_TUNNEL_TOKEN', 'TOONAMORA_TUNNEL_TOKEN');
 if (!token) {
   clearLegacy();
   console.log('vault: reader-only (token kosong)');
   process.exit(0);
 }
 
-const passphrase = readSecret('OMNITOON_TUNNEL_PASSPHRASE', 'OMNITOON_TUNNEL_PASSPHRASE');
+const passphrase = readSecret('TOONAMORA_TUNNEL_PASSPHRASE', 'TOONAMORA_TUNNEL_PASSPHRASE');
 if (!passphrase) {
   clearLegacy();
   throw new Error(
-    'OMNITOON_TUNNEL_PASSPHRASE kosong. Token tidak boleh disegel dengan kunci yang ikut dikirim.',
+    'TOONAMORA_TUNNEL_PASSPHRASE kosong. Token tidak boleh disegel dengan kunci yang ikut dikirim.',
   );
 }
 

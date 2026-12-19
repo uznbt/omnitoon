@@ -1,7 +1,7 @@
 import { loadServiceAccount, getAccessToken, sendMessage } from './fcm.mjs';
 
 // Sends one data-only FCM message to the release topic. Data-only keeps the
-// notification under the app's control: OmnitoonMessagingService picks the
+// notification under the app's control: ToonAmoraMessagingService picks the
 // channel, the grouping, and the tap target.
 const account = loadServiceAccount();
 if (!account) {
@@ -14,8 +14,8 @@ const version = tag.replace(/^v/, '') || 'baru';
 const title = process.env.FCM_TITLE || `ToonAmora v${version} tersedia`;
 const body = process.env.FCM_BODY
   || 'Versi baru sudah bisa dipasang. Ketuk untuk membuka Pengaturan > Pembaruan.';
-const topic = process.env.FCM_TOPIC || 'omnitoon-release';
-const url = process.env.FCM_URL || 'https://omnitoon.my.id/settings';
+const topic = process.env.FCM_TOPIC || 'toonamora-release';
+const url = process.env.FCM_URL || 'https://toonamora.my.id/settings';
 const kind = process.env.FCM_KIND || 'release';
 
 const accessToken = await getAccessToken(account);

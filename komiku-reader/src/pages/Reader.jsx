@@ -377,7 +377,7 @@ export default function Reader() {
   // queue dedupes by URL, so repeated renders never enqueue the same chapter.
   useEffect(() => {
     if (!offlineDownloads) return;
-    const autoCount = parseInt(localStorage.getItem('omnitoon_auto_download_next') || '0', 10);
+    const autoCount = parseInt(localStorage.getItem('toonamora_auto_download_next') || '0', 10);
     if (!autoCount || autoCount < 1 || !navigator.onLine) return;
     if (!mangaInfo || currentChapterIndex < 0) return;
 
@@ -417,27 +417,27 @@ export default function Reader() {
         setAutoScrollSpeedIndex(saved);
       }
     };
-    window.addEventListener('omnitoon:settings', refreshSettings);
-    return () => window.removeEventListener('omnitoon:settings', refreshSettings);
+    window.addEventListener('toonamora:settings', refreshSettings);
+    return () => window.removeEventListener('toonamora:settings', refreshSettings);
   }, []);
 
   const selectAutoScrollSpeed = useCallback((index) => {
     setAutoScrollSpeedIndex(index);
     localStorage.setItem('komiku_autoscroll_speed', String(index));
-    window.dispatchEvent(new Event('omnitoon:settings'));
+    window.dispatchEvent(new Event('toonamora:settings'));
   }, []);
 
   const cycleAutoScrollSpeed = useCallback(() => {
     const next = (autoScrollSpeedIndex + 1) % AUTO_SCROLL_SPEEDS.length;
     setAutoScrollSpeedIndex(next);
     localStorage.setItem('komiku_autoscroll_speed', String(next));
-    window.dispatchEvent(new Event('omnitoon:settings'));
+    window.dispatchEvent(new Event('toonamora:settings'));
   }, [autoScrollSpeedIndex]);
 
   const toggleFullscreen = () => {
     // Android WebView does not implement the Fullscreen API. The native shell
     // exposes an immersive-mode bridge instead.
-    const nativeBridge = window.OmnitoonNative;
+    const nativeBridge = window.ToonAmoraNative;
     if (nativeBridge && typeof nativeBridge.setImmersive === 'function') {
       const next = !isFullscreen;
       nativeBridge.setImmersive(next);
@@ -478,8 +478,8 @@ export default function Reader() {
   };
 
   useEffect(() => {
-    const bridge = window.OmnitoonNative;
-    window.__omnitoonReaderBack = () => {
+    const bridge = window.ToonAmoraNative;
+    window.__toonamoraReaderBack = () => {
       readerBackHandlerRef.current?.();
       return true;
     };
@@ -487,7 +487,7 @@ export default function Reader() {
       try { bridge.setReaderBack(true); } catch (e) {}
     }
     return () => {
-      delete window.__omnitoonReaderBack;
+      delete window.__toonamoraReaderBack;
       if (bridge && typeof bridge.setReaderBack === 'function') {
         try { bridge.setReaderBack(false); } catch (e) {}
       }
@@ -576,7 +576,7 @@ export default function Reader() {
   }, [applyReaderZoom, loading, loadedChapters.length]);
 
   useEffect(() => () => {
-    const nativeBridge = window.OmnitoonNative;
+    const nativeBridge = window.ToonAmoraNative;
     if (nativeBridge && typeof nativeBridge.setImmersive === 'function') {
       nativeBridge.setImmersive(false);
     }
@@ -894,7 +894,7 @@ export default function Reader() {
     filtered.unshift(newItem);
 
     localStorage.setItem('komiku_history', JSON.stringify(filtered.slice(0, 30)));
-    window.dispatchEvent(new Event('omnitoon:history'));
+    window.dispatchEvent(new Event('toonamora:history'));
   }, [mangaInfo, activeChapter, slug]);
 
   // Chapter dianggap sudah dibuka begitu muncul di reader, bukan hanya saat
@@ -954,7 +954,7 @@ export default function Reader() {
             history[idx].progress = newProgress;
             history[idx].timestamp = Date.now();
             localStorage.setItem('komiku_history', JSON.stringify(history));
-            window.dispatchEvent(new Event('omnitoon:history'));
+            window.dispatchEvent(new Event('toonamora:history'));
           }
         }
 

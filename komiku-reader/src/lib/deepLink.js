@@ -1,4 +1,4 @@
-const OMNITOON_HOSTS = new Set(['omnitoon.my.id']);
+const TOONAMORA_HOSTS = new Set(['toonamora.my.id']);
 const KOMIKU_HOSTS = new Set(['komiku.org', 'm.komiku.org']);
 const WURMZ_HOSTS = new Set(['wurmz.net']);
 const CGBUM_HOSTS = new Set(['cgbum.com']);
@@ -45,7 +45,7 @@ export function parseDeepLinkRoute(raw) {
     .filter(Boolean)
     .map(decodeSegment);
 
-  if (OMNITOON_HOSTS.has(host)) {
+  if (TOONAMORA_HOSTS.has(host)) {
     if (segments.length === 0) return '/';
     if (segments[0] === 'manga' && segments[1]) {
       return `/manga/${encodeURIComponent(segments[1])}`;

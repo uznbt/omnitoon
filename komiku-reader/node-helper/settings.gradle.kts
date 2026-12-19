@@ -16,4 +16,4 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "omnitoon-node"
+rootProject.name = "toonamora-node"

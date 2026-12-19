@@ -1,8 +1,8 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use omnitoon::db_vfs::{self, PackOptions};
-use omnitoon::models::{decode_chapters, encode_chapters};
+use toonamora::db_vfs::{self, PackOptions};
+use toonamora::models::{decode_chapters, encode_chapters};
 use rusqlite::{Connection, params};
 
 fn main() -> ExitCode {
@@ -28,7 +28,7 @@ fn main() -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
-            eprintln!("[omnitoon-dbpack] {err}");
+            eprintln!("[toonamora-dbpack] {err}");
             ExitCode::FAILURE
         }
     }
@@ -37,12 +37,12 @@ fn main() -> ExitCode {
 fn usage() {
     eprintln!(
         "pemakaian:
-  omnitoon-dbpack compact <play.db>
-  omnitoon-dbpack pack <play.db> [play.db.omz] [--chunk-size N] [--level 1..19] [--no-verify] [--quiet]
-  omnitoon-dbpack info <play.db.omz>
-  omnitoon-dbpack check <play.db.omz>
-  omnitoon-dbpack unpack <play.db.omz> <hasil.db>
-  omnitoon-dbpack sql <play.db.omz> \"<sql>\""
+  toonamora-dbpack compact <play.db>
+  toonamora-dbpack pack <play.db> [play.db.omz] [--chunk-size N] [--level 1..19] [--no-verify] [--quiet]
+  toonamora-dbpack info <play.db.omz>
+  toonamora-dbpack check <play.db.omz>
+  toonamora-dbpack unpack <play.db.omz> <hasil.db>
+  toonamora-dbpack sql <play.db.omz> \"<sql>\""
     );
 }
 
@@ -106,7 +106,7 @@ fn pack(args: &[String]) -> Result<(), String> {
         verbose: !args.iter().any(|arg| arg == "--quiet"),
     };
     eprintln!(
-        "[omnitoon-dbpack] pack {} -> {} (chunk {} KiB, zstd {level})",
+        "[toonamora-dbpack] pack {} -> {} (chunk {} KiB, zstd {level})",
         source.display(),
         container.display(),
         chunk_size / 1024

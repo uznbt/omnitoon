@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "ToonAmora",
-  "version": "1.0.59",
-  "identifier": "com.omnitoon.reader",
+  "version": "1.0.60",
+  "identifier": "com.toonamora.reader",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:5173",
@@ -40,36 +40,36 @@
     ],
     "resources": {
       "../dist/": "dist",
-      "icons/linux/omnitoon-mark-128.png": "icons/notification.png"
+      "icons/linux/toonamora-mark-128.png": "icons/notification.png"
     },
     "linux": {
       "deb": {
-        "desktopTemplate": "linux/omnitoon.desktop",
+        "desktopTemplate": "linux/toonamora.desktop",
         "files": {
-          "/usr/share/icons/hicolor/32x32/apps/omnitoon-mark.png": "icons/linux/omnitoon-mark-32.png",
-          "/usr/share/icons/hicolor/64x64/apps/omnitoon-mark.png": "icons/linux/omnitoon-mark-64.png",
-          "/usr/share/icons/hicolor/128x128/apps/omnitoon-mark.png": "icons/linux/omnitoon-mark-128.png",
-          "/usr/share/icons/hicolor/256x256/apps/omnitoon-mark.png": "icons/linux/omnitoon-mark-256.png",
-          "/usr/share/icons/hicolor/512x512/apps/omnitoon-mark.png": "icons/linux/omnitoon-mark-512.png"
+          "/usr/share/icons/hicolor/32x32/apps/toonamora-mark.png": "icons/linux/toonamora-mark-32.png",
+          "/usr/share/icons/hicolor/64x64/apps/toonamora-mark.png": "icons/linux/toonamora-mark-64.png",
+          "/usr/share/icons/hicolor/128x128/apps/toonamora-mark.png": "icons/linux/toonamora-mark-128.png",
+          "/usr/share/icons/hicolor/256x256/apps/toonamora-mark.png": "icons/linux/toonamora-mark-256.png",
+          "/usr/share/icons/hicolor/512x512/apps/toonamora-mark.png": "icons/linux/toonamora-mark-512.png"
         }
       },
       "rpm": {
-        "desktopTemplate": "linux/omnitoon.desktop",
+        "desktopTemplate": "linux/toonamora.desktop",
         "files": {
-          "/usr/share/icons/hicolor/32x32/apps/omnitoon-mark.png": "icons/linux/omnitoon-mark-32.png",
-          "/usr/share/icons/hicolor/64x64/apps/omnitoon-mark.png": "icons/linux/omnitoon-mark-64.png",
-          "/usr/share/icons/hicolor/128x128/apps/omnitoon-mark.png": "icons/linux/omnitoon-mark-128.png",
-          "/usr/share/icons/hicolor/256x256/apps/omnitoon-mark.png": "icons/linux/omnitoon-mark-256.png",
-          "/usr/share/icons/hicolor/512x512/apps/omnitoon-mark.png": "icons/linux/omnitoon-mark-512.png"
+          "/usr/share/icons/hicolor/32x32/apps/toonamora-mark.png": "icons/linux/toonamora-mark-32.png",
+          "/usr/share/icons/hicolor/64x64/apps/toonamora-mark.png": "icons/linux/toonamora-mark-64.png",
+          "/usr/share/icons/hicolor/128x128/apps/toonamora-mark.png": "icons/linux/toonamora-mark-128.png",
+          "/usr/share/icons/hicolor/256x256/apps/toonamora-mark.png": "icons/linux/toonamora-mark-256.png",
+          "/usr/share/icons/hicolor/512x512/apps/toonamora-mark.png": "icons/linux/toonamora-mark-512.png"
         }
       },
       "appimage": {
         "files": {
-          "/usr/share/icons/hicolor/32x32/apps/omnitoon-mark.png": "icons/linux/omnitoon-mark-32.png",
-          "/usr/share/icons/hicolor/64x64/apps/omnitoon-mark.png": "icons/linux/omnitoon-mark-64.png",
-          "/usr/share/icons/hicolor/128x128/apps/omnitoon-mark.png": "icons/linux/omnitoon-mark-128.png",
-          "/usr/share/icons/hicolor/256x256/apps/omnitoon-mark.png": "icons/linux/omnitoon-mark-256.png",
-          "/usr/share/icons/hicolor/512x512/apps/omnitoon-mark.png": "icons/linux/omnitoon-mark-512.png"
+          "/usr/share/icons/hicolor/32x32/apps/toonamora-mark.png": "icons/linux/toonamora-mark-32.png",
+          "/usr/share/icons/hicolor/64x64/apps/toonamora-mark.png": "icons/linux/toonamora-mark-64.png",
+          "/usr/share/icons/hicolor/128x128/apps/toonamora-mark.png": "icons/linux/toonamora-mark-128.png",
+          "/usr/share/icons/hicolor/256x256/apps/toonamora-mark.png": "icons/linux/toonamora-mark-256.png",
+          "/usr/share/icons/hicolor/512x512/apps/toonamora-mark.png": "icons/linux/toonamora-mark-512.png"
         }
       }
     },

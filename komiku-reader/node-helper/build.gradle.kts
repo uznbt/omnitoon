@@ -25,7 +25,7 @@ val appVersionCode = if (versionParts.size >= 3) {
     1
 }
 
-val helperAbi = (findProperty("omnitoonAbi") as String?)?.trim().orEmpty()
+val helperAbi = (findProperty("toonamoraAbi") as String?)?.trim().orEmpty()
 val helperAbis = if (helperAbi.isNotEmpty()) {
     listOf(helperAbi)
 } else {
@@ -39,25 +39,25 @@ if (helperAbi.isNotEmpty()) {
 }
 
 android {
-    namespace = "com.omnitoon.reader.node"
+    namespace = "com.toonamora.reader.node"
     compileSdk = 37
 
     // CI restores the same release key as the main app. The signature-level
     // service permission only lets the matching ToonAmora package bind.
-    val releaseKeystorePath = System.getenv("OMNITOON_ANDROID_KEYSTORE")?.trim().orEmpty()
+    val releaseKeystorePath = System.getenv("TOONAMORA_ANDROID_KEYSTORE")?.trim().orEmpty()
     val releaseKeystoreFile = releaseKeystorePath.takeIf { it.isNotEmpty() }?.let { file(it) }
     signingConfigs {
         if (releaseKeystoreFile?.isFile == true) {
-            val storePasswordValue = System.getenv("OMNITOON_ANDROID_KEYSTORE_PASSWORD").orEmpty()
-            val keyAliasValue = System.getenv("OMNITOON_ANDROID_KEY_ALIAS").orEmpty()
-            val keyPasswordValue = System.getenv("OMNITOON_ANDROID_KEY_PASSWORD").orEmpty()
+            val storePasswordValue = System.getenv("TOONAMORA_ANDROID_KEYSTORE_PASSWORD").orEmpty()
+            val keyAliasValue = System.getenv("TOONAMORA_ANDROID_KEY_ALIAS").orEmpty()
+            val keyPasswordValue = System.getenv("TOONAMORA_ANDROID_KEY_PASSWORD").orEmpty()
             require(
                 storePasswordValue.isNotEmpty() &&
                     keyAliasValue.isNotEmpty() &&
                     keyPasswordValue.isNotEmpty()
             ) {
-                "Keystore rilis ada, tetapi OMNITOON_ANDROID_KEYSTORE_PASSWORD, " +
-                    "OMNITOON_ANDROID_KEY_ALIAS, dan OMNITOON_ANDROID_KEY_PASSWORD harus diisi."
+                "Keystore rilis ada, tetapi TOONAMORA_ANDROID_KEYSTORE_PASSWORD, " +
+                    "TOONAMORA_ANDROID_KEY_ALIAS, dan TOONAMORA_ANDROID_KEY_PASSWORD harus diisi."
             }
             create("release") {
                 storeFile = releaseKeystoreFile
@@ -70,7 +70,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.omnitoon.reader.node"
+        applicationId = "com.toonamora.reader.node"
         minSdk = 24
         targetSdk = 37
         versionCode = appVersionCode

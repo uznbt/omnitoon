@@ -15,13 +15,13 @@
          helper's service requires this signature permission; only packages
          signed with the same release key can bind it. -->
     <permission
-        android:name="com.omnitoon.reader.permission.CONTROL_NODE"
+        android:name="com.toonamora.reader.permission.CONTROL_NODE"
         android:protectionLevel="signature" />
-    <uses-permission android:name="com.omnitoon.reader.permission.CONTROL_NODE" />
+    <uses-permission android:name="com.toonamora.reader.permission.CONTROL_NODE" />
 
     <!-- Android 11+ package visibility for the helper version check and bind. -->
     <queries>
-        <package android:name="com.omnitoon.reader.node" />
+        <package android:name="com.toonamora.reader.node" />
     </queries>
 
     <!-- AndroidTV support -->
@@ -31,7 +31,7 @@
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:label="@string/app_name"
-        android:theme="@style/Theme.omnitoon_desktop"
+        android:theme="@style/Theme.toonamora_desktop"
         android:usesCleartextTraffic="${usesCleartextTraffic}">
         <activity
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode"
@@ -53,7 +53,7 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="omnitoon.my.id" />
+                <data android:scheme="https" android:host="toonamora.my.id" />
             </intent-filter>
 
             <!-- Komik links from WhatsApp. We do not own these domains, so they
@@ -115,7 +115,7 @@
 
         <!-- FCM delivery: runs even after the activity is swiped away. -->
         <service
-            android:name=".OmnitoonMessagingService"
+            android:name=".ToonAmoraMessagingService"
             android:exported="false">
             <intent-filter>
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
@@ -123,9 +123,9 @@
         </service>
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"
-            android:value="omnitoon_updates" />
+            android:value="toonamora_updates" />
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_icon"
-            android:resource="@drawable/ic_stat_omnitoon" />
+            android:resource="@drawable/ic_stat_toonamora" />
     </application>
 </manifest>

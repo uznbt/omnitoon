@@ -1192,7 +1192,7 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn shares_concurrent_detail_fetch() {
-        let slug = "omnitoon-single-flight-test";
+        let slug = "toonamora-single-flight-test";
         let calls = Arc::new(AtomicUsize::new(0));
 
         let mut tasks = Vec::new();

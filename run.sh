@@ -41,8 +41,8 @@ BOLD="\033[1m"
 
 # Backend and preloader are native Rust binaries.
 RUST_DIR="rust-server"
-RUST_WEB_BIN="$RUST_DIR/target/release/omnitoon-server"
-PRELOAD_BIN="$RUST_DIR/target/release/omnitoon-preload"
+RUST_WEB_BIN="$RUST_DIR/target/release/toonamora-server"
+PRELOAD_BIN="$RUST_DIR/target/release/toonamora-preload"
 MIN_RUST_VERSION="1.85.0"
 
 SERVICES_TYPE="web"
@@ -61,7 +61,7 @@ fi
 
 # The standalone server binds loopback by default. Only expose it to the LAN
 # when the user opts in explicitly; tunnels connect through localhost anyway.
-WEB_HOST="${OMNITOON_HOST:-${MANGATERMUX_HOST:-127.0.0.1}}"
+WEB_HOST="${TOONAMORA_HOST:-${MANGATERMUX_HOST:-127.0.0.1}}"
 
 log_installed_pkg() {
     PKG_NAME=$1
@@ -617,11 +617,11 @@ if [ "$TUNNEL_TYPE" == "cloudflare" ]; then
 fi
 
 # Jalankan tunnel Cloudflare. Jika token tunnel bernama tersedia, pakai itu
-# supaya domain tetap (mis. omnitoon.my.id). Jika tidak, pakai quick tunnel.
+# supaya domain tetap (mis. toonamora.my.id). Jika tidak, pakai quick tunnel.
 start_cloudflare_tunnel() {
     local log_file="logs/cf_tunnel.log"
-    local token_file="${CF_TOKEN_FILE:-$HOME/.cloudflared/omnitoon.token}"
-    local named_domain="${CF_TUNNEL_DOMAIN:-omnitoon.my.id}"
+    local token_file="${CF_TOKEN_FILE:-$HOME/.cloudflared/toonamora.token}"
+    local named_domain="${CF_TUNNEL_DOMAIN:-toonamora.my.id}"
     local use_named=0
     [ -f "$token_file" ] && [ -n "$named_domain" ] && use_named=1
 
@@ -749,8 +749,8 @@ fi
 
 # 4. Running the Services
 echo -e "\n${YELLOW}[*] Memeriksa dan mematikan skrip yang sedang berjalan...${RESET}"
-pkill -9 -f omnitoon-server &>/dev/null
-pkill -9 -f omnitoon-preload &>/dev/null
+pkill -9 -f toonamora-server &>/dev/null
+pkill -9 -f toonamora-preload &>/dev/null
 pkill -9 -f cloudflared &>/dev/null
 pkill -9 -f ngrok &>/dev/null
 pkill -9 -f vite &>/dev/null
@@ -833,14 +833,14 @@ if [ "$pilihan" == "2" ]; then
         if [ "$WEB_HOST" == "0.0.0.0" ] || [ "$WEB_HOST" == "::" ]; then
             echo -e "   Lokal Jaringan : http://$LOCAL_IP:8080"
         else
-            echo -e "   Hanya perangkat ini (bind 127.0.0.1; set OMNITOON_HOST=0.0.0.0 untuk LAN)"
+            echo -e "   Hanya perangkat ini (bind 127.0.0.1; set TOONAMORA_HOST=0.0.0.0 untuk LAN)"
         fi
         if [ -n "$PUBLIC_URL" ]; then
             echo -e "   ONLINE TUNNEL : ${GREEN}${BOLD}$PUBLIC_URL${RESET}"
         fi
         echo -e "${CYAN}-------------------------------------------------------${RESET}"
     fi
-    echo -e "${YELLOW}[*] Untuk mematikan, ketik: pkill -f omnitoon-server && pkill -f omnitoon-preload && pkill -f cloudflared && pkill -f ngrok${RESET}"
+    echo -e "${YELLOW}[*] Untuk mematikan, ketik: pkill -f toonamora-server && pkill -f toonamora-preload && pkill -f cloudflared && pkill -f ngrok${RESET}"
 else
     echo -e "${CYAN}[*] Menjalankan layanan terpilih...${RESET}"
     activate_wake_lock
@@ -881,7 +881,7 @@ else
         if [ "$WEB_HOST" == "0.0.0.0" ] || [ "$WEB_HOST" == "::" ]; then
             echo -e "   Lokal Jaringan : http://$LOCAL_IP:8080"
         else
-            echo -e "   Hanya perangkat ini (bind 127.0.0.1; set OMNITOON_HOST=0.0.0.0 untuk LAN)"
+            echo -e "   Hanya perangkat ini (bind 127.0.0.1; set TOONAMORA_HOST=0.0.0.0 untuk LAN)"
         fi
         if [ -n "$PUBLIC_URL" ]; then
             echo -e "   ONLINE TUNNEL : ${GREEN}${BOLD}$PUBLIC_URL${RESET}"

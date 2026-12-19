@@ -48,7 +48,7 @@ export default function AgeGate() {
       }
     }
 
-    window.dispatchEvent(new Event('omnitoon:settings'));
+    window.dispatchEvent(new Event('toonamora:settings'));
     setIsOpen(false);
     document.body.style.overflow = '';
     sessionStorage.clear();

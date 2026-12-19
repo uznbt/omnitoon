@@ -1,4 +1,4 @@
-package com.omnitoon.reader
+package com.toonamora.reader
 
 import android.content.Context
 import androidx.work.Worker
@@ -14,9 +14,9 @@ class ReminderWorker(context: Context, params: WorkerParameters) : Worker(contex
     if (title.isBlank()) return Result.success()
     val body = inputData.getString("body").orEmpty()
     val url = inputData.getString("url")
-    OmnitoonMessagingService.show(
+    ToonAmoraMessagingService.show(
       applicationContext,
-      OmnitoonMessagingService.KIND_REMINDER,
+      ToonAmoraMessagingService.KIND_REMINDER,
       title,
       body,
       url,

@@ -7,14 +7,14 @@
   <meta name="description" content="Unduh ToonAmora, rak baca manga untuk Android, Windows, macOS, dan Linux. Pilih installer, DMG, AppImage, atau APK dari rilis GitHub terbaru.">
   <meta name="theme-color" content="#f2ece1">
   <meta name="color-scheme" content="light dark">
-  <link rel="canonical" href="https://download.omnitoon.my.id/">
+  <link rel="canonical" href="https://download.toonamora.my.id/">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="id_ID">
   <meta property="og:site_name" content="ToonAmora">
-  <meta property="og:url" content="https://download.omnitoon.my.id/">
+  <meta property="og:url" content="https://download.toonamora.my.id/">
   <meta property="og:title" content="Unduh ToonAmora">
   <meta property="og:description" content="Rak baca manga untuk Android, Windows, macOS, dan Linux.">
-  <meta property="og:image" content="https://download.omnitoon.my.id/assets/og.png?v=2">
+  <meta property="og:image" content="https://download.toonamora.my.id/assets/og.png?v=2">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="ToonAmora: baca manga di layar yang kamu punya. Tersedia untuk Android, Windows, macOS, dan Linux.">
@@ -28,12 +28,12 @@
   "@graph": [
     {
       "@type": "Organization",
-      "@id": "https://download.omnitoon.my.id/#organization",
+      "@id": "https://download.toonamora.my.id/#organization",
       "name": "ToonAmora",
-      "url": "https://download.omnitoon.my.id/",
+      "url": "https://download.toonamora.my.id/",
       "logo": {
         "@type": "ImageObject",
-        "url": "https://download.omnitoon.my.id/assets/icons/icon-512.png?v=2",
+        "url": "https://download.toonamora.my.id/assets/icons/icon-512.png?v=2",
         "width": 512,
         "height": 512
       },
@@ -44,8 +44,8 @@
     },
     {
       "@type": "WebSite",
-      "@id": "https://download.omnitoon.my.id/#website",
-      "url": "https://download.omnitoon.my.id/",
+      "@id": "https://download.toonamora.my.id/#website",
+      "url": "https://download.toonamora.my.id/",
       "name": "ToonAmora",
       "alternateName": [
         "ToonAmora Download",
@@ -53,39 +53,39 @@
       ],
       "inLanguage": "id-ID",
       "publisher": {
-        "@id": "https://download.omnitoon.my.id/#organization"
+        "@id": "https://download.toonamora.my.id/#organization"
       }
     },
     {
       "@type": "WebPage",
-      "@id": "https://download.omnitoon.my.id/#webpage",
-      "url": "https://download.omnitoon.my.id/",
+      "@id": "https://download.toonamora.my.id/#webpage",
+      "url": "https://download.toonamora.my.id/",
       "name": "Unduh ToonAmora untuk Android, Windows, macOS, dan Linux",
       "description": "Unduh ToonAmora, rak baca manga untuk Android, Windows, macOS, dan Linux. Pilih installer, DMG, AppImage, atau APK dari rilis GitHub terbaru.",
       "isPartOf": {
-        "@id": "https://download.omnitoon.my.id/#website"
+        "@id": "https://download.toonamora.my.id/#website"
       },
       "inLanguage": "id-ID",
       "publisher": {
-        "@id": "https://download.omnitoon.my.id/#organization"
+        "@id": "https://download.toonamora.my.id/#organization"
       }
     },
     {
       "@type": "SoftwareApplication",
-      "@id": "https://download.omnitoon.my.id/#app",
+      "@id": "https://download.toonamora.my.id/#app",
       "name": "ToonAmora",
       "applicationCategory": "EntertainmentApplication",
       "operatingSystem": "Android, Windows, macOS, Linux",
-      "url": "https://download.omnitoon.my.id/",
+      "url": "https://download.toonamora.my.id/",
       "downloadUrl": "https://github.com/uznbt/toonamora/releases/latest",
-      "softwareHelp": "https://download.omnitoon.my.id/pasang",
+      "softwareHelp": "https://download.toonamora.my.id/pasang",
       "offers": {
         "@type": "Offer",
         "price": "0",
         "priceCurrency": "IDR"
       },
       "publisher": {
-        "@id": "https://download.omnitoon.my.id/#organization"
+        "@id": "https://download.toonamora.my.id/#organization"
       },
       "inLanguage": "id-ID"
     }
@@ -98,7 +98,7 @@
     (() => {
       const theme = (() => {
         try {
-          const saved = localStorage.getItem('omnitoon-site-theme');
+          const saved = localStorage.getItem('toonamora-site-theme');
           if (saved === 'ink' || saved === 'paper') return saved;
         } catch (error) {
           // Penyimpanan diblokir; ikuti tema sistem.
@@ -267,7 +267,7 @@
               <summary>Windows</summary>
               <div class="details-body">
                 <p><strong>Installer .exe</strong> adalah pilihan termudah. Jalankan file, ikuti wizard, lalu buka ToonAmora dari Start Menu. Kalau SmartScreen muncul, pilih <strong>More info</strong>, lalu <strong>Run anyway</strong>.</p>
-                <p><strong>MSI</strong> juga memakai wizard installer. <strong>Zip portable</strong> tidak perlu instalasi: ekstrak ke folder biasa, lalu jalankan <code>omnitoon-desktop.exe</code>. <strong>Exe langsung</strong> bisa dijalankan tanpa installer, tetapi tetap memicu peringatan yang sama.</p>
+                <p><strong>MSI</strong> juga memakai wizard installer. <strong>Zip portable</strong> tidak perlu instalasi: ekstrak ke folder biasa, lalu jalankan <code>toonamora-desktop.exe</code>. <strong>Exe langsung</strong> bisa dijalankan tanpa installer, tetapi tetap memicu peringatan yang sama.</p>
                 <p>Dibutuhkan Windows 10 atau 11 64-bit. Kalau ragu, pakai installer .exe.</p>
               </div>
             </details>

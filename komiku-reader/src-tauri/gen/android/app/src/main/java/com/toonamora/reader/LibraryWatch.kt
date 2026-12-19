@@ -1,4 +1,4 @@
-package com.omnitoon.reader
+package com.toonamora.reader
 
 import android.content.Context
 import android.net.Uri
@@ -33,7 +33,7 @@ import org.json.JSONObject
  * chapter landed; both paths share the same cooldown and notification ids.
  */
 object LibraryWatch {
-  private const val PREFS = "omnitoon_library_watch"
+  private const val PREFS = "toonamora_library_watch"
   private const val KEY_BOOKMARKS = "bookmarks"
   private const val KEY_CHAPTERS = "chapters_enabled"
   private const val KEY_NEW_SERIES = "new_series_enabled"
@@ -45,14 +45,14 @@ object LibraryWatch {
   private const val KEY_LAST_NEW_DIGEST_AT = "last_new_digest_at"
   private const val KEY_LAST_CHECK = "last_check"
 
-  private const val UNIQUE_PERIODIC = "omnitoon-library-periodic"
-  private const val UNIQUE_NOW = "omnitoon-library-now"
+  private const val UNIQUE_PERIODIC = "toonamora-library-periodic"
+  private const val UNIQUE_NOW = "toonamora-library-now"
   private const val PERIODIC_MINUTES = 15L
   private const val CHECK_INTERVAL_MS = 15 * 60 * 1000L
   private const val CHAPTER_COOLDOWN_MS = 3 * 60 * 60 * 1000L
   private const val DAY_MS = 24 * 60 * 60 * 1000L
   private const val KEEP_MS = 60 * DAY_MS
-  private const val API_HOME = "https://omnitoon.my.id/api/home"
+  private const val API_HOME = "https://toonamora.my.id/api/home"
   private const val MAX_BOOKMARKS = 400
   private val NUMBER_REGEX = Regex("\\d+(?:\\.\\d+)?")
   private val WIB = TimeZone.getTimeZone("Asia/Jakarta")
@@ -254,9 +254,9 @@ object LibraryWatch {
       if (update.num > previousNum) {
         val lastSent = sent.optLong(update.slug, 0L)
         if (chaptersOn && (lastSent <= 0L || now - lastSent >= CHAPTER_COOLDOWN_MS)) {
-          OmnitoonMessagingService.show(
+          ToonAmoraMessagingService.show(
             app,
-            OmnitoonMessagingService.KIND_CHAPTER,
+            ToonAmoraMessagingService.KIND_CHAPTER,
             truncate(update.title, 45),
             "${update.label} sudah terbit.",
             "/manga/${Uri.encode(update.slug)}",
@@ -343,9 +343,9 @@ object LibraryWatch {
       )
       url = "/"
     }
-    OmnitoonMessagingService.show(
+    ToonAmoraMessagingService.show(
       context,
-      OmnitoonMessagingService.KIND_NEW_SERIES,
+      ToonAmoraMessagingService.KIND_NEW_SERIES,
       title,
       body,
       url,
@@ -415,7 +415,7 @@ object LibraryWatch {
     connection.readTimeout = 20_000
     connection.instanceFollowRedirects = true
     connection.setRequestProperty("Accept", "application/json")
-    connection.setRequestProperty("User-Agent", "Omnitoon-Android/1.0")
+    connection.setRequestProperty("User-Agent", "ToonAmora-Android/1.0")
     try {
       val code = connection.responseCode
       if (code !in 200..299) throw IOException("HTTP $code")
@@ -483,7 +483,7 @@ class LibraryNotificationWorker(
       LibraryWatch.check(applicationContext)
       Result.success()
     } catch (error: Exception) {
-      Log.w("OmnitoonLibrary", "Pemeriksaan pustaka gagal: ${error.message}")
+      Log.w("ToonAmoraLibrary", "Pemeriksaan pustaka gagal: ${error.message}")
       if (runAttemptCount < 2) Result.retry() else Result.success()
     }
   }

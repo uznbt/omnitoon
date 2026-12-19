@@ -1,4 +1,4 @@
-package com.omnitoon.reader
+package com.toonamora.reader
 
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
@@ -38,9 +38,9 @@ internal object TokenVault {
     "https://github.com/uznbt/toonamora/releases/download/node-data/vault.json"
   private const val NODE_DIR = "node"
   private const val VAULT_FILE = "vault.json"
-  private const val PREFS = "omnitoon_tunnel"
+  private const val PREFS = "toonamora_tunnel"
   private const val PREF_TOKEN = "token"
-  private const val KEY_ALIAS = "omnitoon_tunnel_token"
+  private const val KEY_ALIAS = "toonamora_tunnel_token"
   private const val MAX_VAULT_BYTES = 1_000_000
   private val lock = Any()
 
@@ -206,7 +206,7 @@ internal object TokenVault {
       instanceFollowRedirects = true
       useCaches = false
       setRequestProperty("Accept", "application/octet-stream")
-      setRequestProperty("User-Agent", "Omnitoon-Android")
+      setRequestProperty("User-Agent", "ToonAmora-Android")
     }
     try {
       val code = connection.responseCode

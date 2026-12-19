@@ -1,27 +1,27 @@
 [package]
-name = "omnitoon"
+name = "toonamora"
 version = "1.0.45"
 edition = "2024"
 license = "GPL-3.0-only"
 
 [lib]
-name = "omnitoon"
+name = "toonamora"
 path = "src/lib.rs"
 
 [[bin]]
-name = "omnitoon-server"
+name = "toonamora-server"
 path = "src/main.rs"
 
 [[bin]]
-name = "omnitoon-dbpack"
+name = "toonamora-dbpack"
 path = "src/dbpack_main.rs"
 
 [[bin]]
-name = "omnitoon-preload"
+name = "toonamora-preload"
 path = "src/preload_main.rs"
 
 [[bin]]
-name = "omnitoon-sync"
+name = "toonamora-sync"
 path = "src/sync_main.rs"
 
 [dependencies]

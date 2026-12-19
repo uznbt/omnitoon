@@ -181,11 +181,11 @@ export default function Home() {
     };
     const refreshBookmarks = () => setBookmarks(readList('komiku_bookmarks'));
     const refreshHistory = () => setHistory(readList('komiku_history'));
-    window.addEventListener('omnitoon:bookmarks', refreshBookmarks);
-    window.addEventListener('omnitoon:history', refreshHistory);
+    window.addEventListener('toonamora:bookmarks', refreshBookmarks);
+    window.addEventListener('toonamora:history', refreshHistory);
     return () => {
-      window.removeEventListener('omnitoon:bookmarks', refreshBookmarks);
-      window.removeEventListener('omnitoon:history', refreshHistory);
+      window.removeEventListener('toonamora:bookmarks', refreshBookmarks);
+      window.removeEventListener('toonamora:history', refreshHistory);
     };
   }, []);
 
@@ -905,7 +905,7 @@ export default function Home() {
       }];
     localStorage.setItem('komiku_bookmarks', JSON.stringify(next));
     setBookmarks(next);
-    window.dispatchEvent(new Event('omnitoon:bookmarks'));
+    window.dispatchEvent(new Event('toonamora:bookmarks'));
   };
   const heroSaved = Boolean(dailyHeroManga && bookmarks.find(item => item.slug === dailyHeroManga.slug));
 

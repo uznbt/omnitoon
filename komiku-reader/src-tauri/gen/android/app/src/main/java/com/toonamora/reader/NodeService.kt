@@ -1,4 +1,4 @@
-package com.omnitoon.reader
+package com.toonamora.reader
 
 import android.annotation.SuppressLint
 import android.app.Notification
@@ -595,7 +595,7 @@ class NodeService : Service() {
     if (wakeLock != null) return
     val power = getSystemService(PowerManager::class.java) ?: return
     wakeLock = power
-      .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "omnitoon:node")
+      .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "toonamora:node")
       .apply {
         setReferenceCounted(false)
         acquire()
@@ -608,20 +608,20 @@ class NodeService : Service() {
   }
 
   companion object {
-    private const val TAG = "OmnitoonNode"
-    private const val CHANNEL_ID = "omnitoon_node"
-    private const val NOTIFICATION_GROUP = "omnitoon_background"
+    private const val TAG = "ToonAmoraNode"
+    private const val CHANNEL_ID = "toonamora_node"
+    private const val NOTIFICATION_GROUP = "toonamora_background"
     private const val NOTIFICATION_ID = 47821
     private const val CORE_PORT = 8080
     private const val HEARTBEAT_INTERVAL_MS = 1_000L
     private const val RAPID_ATTEMPTS = 60
     private const val RAPID_INTERVAL_MS = 50L
-    const val ACTION_STOP = "com.omnitoon.reader.STOP_NODE"
-    const val ACTION_TUNNEL_ON = "com.omnitoon.reader.TUNNEL_ON"
-    const val ACTION_TUNNEL_OFF = "com.omnitoon.reader.TUNNEL_OFF"
-    const val ACTION_RESTORE_NOTIFICATION = "com.omnitoon.reader.RESTORE_NOTIFICATION"
-    const val ACTION_REASSERT_BURST = "com.omnitoon.reader.REASSERT_BURST"
-    const val ACTION_KEEP_ALIVE_ONLY = "com.omnitoon.reader.KEEP_ALIVE_ONLY"
+    const val ACTION_STOP = "com.toonamora.reader.STOP_NODE"
+    const val ACTION_TUNNEL_ON = "com.toonamora.reader.TUNNEL_ON"
+    const val ACTION_TUNNEL_OFF = "com.toonamora.reader.TUNNEL_OFF"
+    const val ACTION_RESTORE_NOTIFICATION = "com.toonamora.reader.RESTORE_NOTIFICATION"
+    const val ACTION_REASSERT_BURST = "com.toonamora.reader.REASSERT_BURST"
+    const val ACTION_KEEP_ALIVE_ONLY = "com.toonamora.reader.KEEP_ALIVE_ONLY"
 
     @Volatile
     private var active = false

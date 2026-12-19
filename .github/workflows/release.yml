@@ -19,7 +19,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: omnitoon-release-${{ github.ref }}
+  group: toonamora-release-${{ github.ref }}
   cancel-in-progress: false
 
 env:
@@ -54,9 +54,9 @@ jobs:
     needs: prepare
     runs-on: ubuntu-latest
     env:
-      OMNITOON_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
-      OMNITOON_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
-      OMNITOON_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
+      TOONAMORA_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
+      TOONAMORA_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
+      TOONAMORA_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
     strategy:
       fail-fast: false
       matrix:
@@ -139,13 +139,13 @@ jobs:
             echo "::error::Secret ANDROID_RELEASE_KEYSTORE_B64 belum diisi. APK tidak bisa ditandatangani dengan release key."
             exit 1
           fi
-          KEYSTORE="$RUNNER_TEMP/omnitoon-release.p12"
+          KEYSTORE="$RUNNER_TEMP/toonamora-release.p12"
           printf '%s' "$KEYSTORE_B64" | base64 -d > "$KEYSTORE"
           chmod 600 "$KEYSTORE"
           keytool -list -keystore "$KEYSTORE" -storetype PKCS12 \
-            -storepass "$OMNITOON_ANDROID_KEYSTORE_PASSWORD" \
-            -alias "$OMNITOON_ANDROID_KEY_ALIAS" >/dev/null
-          echo "OMNITOON_ANDROID_KEYSTORE=$KEYSTORE" >> "$GITHUB_ENV"
+            -storepass "$TOONAMORA_ANDROID_KEYSTORE_PASSWORD" \
+            -alias "$TOONAMORA_ANDROID_KEY_ALIAS" >/dev/null
+          echo "TOONAMORA_ANDROID_KEYSTORE=$KEYSTORE" >> "$GITHUB_ENV"
           echo "Keystore rilis siap."
 
       - name: Siapkan Android SDK
@@ -208,17 +208,17 @@ jobs:
 
           check_badging() {
             local apk="$1"
-            local badging
+            local badging certs cert_sha256
+            cert_sha256="8f78bf158ae20165e847ba9b184c869a6b3ce5cd94cf97c0ef47b597672edf99"
             badging="$("$TOOLS/aapt2" dump badging "$apk")"
             echo "$badging" | head -n 1
-            echo "$badging" | grep -q "package: name='com.omnitoon.reader'" \
+            echo "$badging" | grep -q "package: name='com.toonamora.reader'" \
               || { echo "::error::Package name salah di $apk."; exit 1; }
             echo "$badging" | grep -q "versionName='$VERSION'" \
               || { echo "::error::Versi salah di $apk."; exit 1; }
-            local certs
             certs="$("$TOOLS/apksigner" verify --print-certs "$apk")"
             echo "$certs" | head -n 3
-            echo "$certs" | grep -q "CN=Omnitoon" \
+            echo "$certs" | grep -qi "SHA-256 digest: $cert_sha256" \
               || { echo "::error::$apk tidak ditandatangani release key ToonAmora."; exit 1; }
           }
 
@@ -234,7 +234,7 @@ jobs:
               exit 1
             fi
             for abi in "$@"; do
-              unzip -p "$apk" "lib/$abi/libomnitoon_desktop_lib.so" | grep -a -q 'omnitoon-zstd-v1' \
+              unzip -p "$apk" "lib/$abi/libtoonamora_desktop_lib.so" | grep -a -q 'toonamora-zstd-v1' \
                 || { echo "::error::$apk tidak memuat katalog $abi."; exit 1; }
             done
           }
@@ -307,21 +307,21 @@ jobs:
       - name: Uji katalog tertanam
         run: |
           set -euo pipefail
-          BIN="$(find komiku-reader/src-tauri/target/release -maxdepth 1 -type f -executable -name 'omnitoon-desktop*' | head -n1)"
+          BIN="$(find komiku-reader/src-tauri/target/release -maxdepth 1 -type f -executable -name 'toonamora-desktop*' | head -n1)"
           test -n "$BIN"
           echo "binary: $BIN"
-          rm -rf /tmp/omni-seed
-          OMNITOON_SEED_ONLY=1 OMNITOON_BASE_DIR=/tmp/omni-seed "$BIN"
-          test -s /tmp/omni-seed/play.db.omz
-          test -f /tmp/omni-seed/play.db.omz.installed
-          test ! -f /tmp/omni-seed/play.db
-          FORMAT="$(sqlite3 /tmp/omni-seed/play.db.omz "select value from meta where key='format';")"
-          test "$FORMAT" = "omnitoon-zstd-v1"
-          CHECK="$(sqlite3 /tmp/omni-seed/play.db.omz "pragma quick_check;")"
+          rm -rf /tmp/toonamora-seed
+          TOONAMORA_SEED_ONLY=1 TOONAMORA_BASE_DIR=/tmp/toonamora-seed "$BIN"
+          test -s /tmp/toonamora-seed/play.db.omz
+          test -f /tmp/toonamora-seed/play.db.omz.installed
+          test ! -f /tmp/toonamora-seed/play.db
+          FORMAT="$(sqlite3 /tmp/toonamora-seed/play.db.omz "select value from meta where key='format';")"
+          test "$FORMAT" = "toonamora-zstd-v1" || test "$FORMAT" = "omnitoon-zstd-v1"
+          CHECK="$(sqlite3 /tmp/toonamora-seed/play.db.omz "pragma quick_check;")"
           test "$CHECK" = "ok"
-          LOGICAL="$(sqlite3 /tmp/omni-seed/play.db.omz "select value from meta where key='logical_size';")"
+          LOGICAL="$(sqlite3 /tmp/toonamora-seed/play.db.omz "select value from meta where key='logical_size';")"
           test "$LOGICAL" -gt 100000000
-          ls -lh /tmp/omni-seed/play.db.omz
+          ls -lh /tmp/toonamora-seed/play.db.omz
           echo "Katalog desktop tertanam dan tersemai dengan benar."
 
       - name: Kumpulkan paket Linux
@@ -333,8 +333,8 @@ jobs:
           find "$BUNDLE/deb" -name '*.deb' -exec cp {} "$OUT/" \;
           find "$BUNDLE/rpm" -name '*.rpm' -exec cp {} "$OUT/" \;
           find "$BUNDLE/appimage" -name '*.AppImage' -exec cp {} "$OUT/" \;
-          BIN="$(find komiku-reader/src-tauri/target/release -maxdepth 1 -type f -executable -name 'omnitoon-desktop*' | head -n1)"
-          STAGE="$RUNNER_TEMP/omnitoon-portable"
+          BIN="$(find komiku-reader/src-tauri/target/release -maxdepth 1 -type f -executable -name 'toonamora-desktop*' | head -n1)"
+          STAGE="$RUNNER_TEMP/toonamora-portable"
           rm -rf "$STAGE"
           mkdir -p "$STAGE"
           cp "$BIN" "$STAGE/"
@@ -400,13 +400,13 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $bin = Get-ChildItem komiku-reader/src-tauri/target/release -Filter "omnitoon-desktop*.exe" |
+          $bin = Get-ChildItem komiku-reader/src-tauri/target/release -Filter "toonamora-desktop*.exe" |
             Where-Object { -not $_.PSIsContainer } | Select-Object -First 1
           if (-not $bin) { throw "binary desktop tidak ditemukan" }
-          $base = Join-Path $env:RUNNER_TEMP "omni-seed"
+          $base = Join-Path $env:RUNNER_TEMP "toonamora-seed"
           Remove-Item -Recurse -Force $base -ErrorAction SilentlyContinue
-          $env:OMNITOON_SEED_ONLY = "1"
-          $env:OMNITOON_BASE_DIR = $base
+          $env:TOONAMORA_SEED_ONLY = "1"
+          $env:TOONAMORA_BASE_DIR = $base
           $proc = Start-Process -FilePath $bin.FullName -Wait -PassThru
           if ($proc.ExitCode -ne 0) { throw "seed katalog gagal (exit $($proc.ExitCode))" }
           $container = Join-Path $base "play.db.omz"
@@ -426,10 +426,10 @@ jobs:
           $bundle = "komiku-reader/src-tauri/target/release/bundle"
           Get-ChildItem "$bundle/nsis" -Filter "*.exe" -File | Copy-Item -Destination $out
           Get-ChildItem "$bundle/msi" -Filter "*.msi" -File | Copy-Item -Destination $out
-          $bin = Get-ChildItem komiku-reader/src-tauri/target/release -Filter "omnitoon-desktop*.exe" |
+          $bin = Get-ChildItem komiku-reader/src-tauri/target/release -Filter "toonamora-desktop*.exe" |
             Where-Object { -not $_.PSIsContainer } | Select-Object -First 1
           Copy-Item $bin.FullName -Destination $out
-          $stage = Join-Path $env:RUNNER_TEMP "omnitoon-portable"
+          $stage = Join-Path $env:RUNNER_TEMP "toonamora-portable"
           Remove-Item -Recurse -Force $stage -ErrorAction SilentlyContinue
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
           Copy-Item $bin.FullName -Destination $stage
@@ -507,21 +507,21 @@ jobs:
 
             HOST_ARCH="$(uname -m)"
             if [ "$TARGET" = "universal-apple-darwin" ] || [ "$HOST_ARCH" = "$ARCH" ]; then
-              BIN="$(find "src-tauri/target/$TARGET/release" -maxdepth 1 -type f -perm -111 -name 'omnitoon-desktop*' | head -n1)"
+              BIN="$(find "src-tauri/target/$TARGET/release" -maxdepth 1 -type f -perm -111 -name 'toonamora-desktop*' | head -n1)"
               test -n "$BIN"
               echo "binary: $BIN"
-              rm -rf /tmp/omni-seed
-              OMNITOON_SEED_ONLY=1 OMNITOON_BASE_DIR=/tmp/omni-seed "$BIN"
-              test -s /tmp/omni-seed/play.db.omz
-              test -f /tmp/omni-seed/play.db.omz.installed
-              test ! -f /tmp/omni-seed/play.db
-              FORMAT="$(sqlite3 /tmp/omni-seed/play.db.omz "select value from meta where key='format';")"
-              test "$FORMAT" = "omnitoon-zstd-v1"
-              CHECK="$(sqlite3 /tmp/omni-seed/play.db.omz "pragma quick_check;")"
+              rm -rf /tmp/toonamora-seed
+              TOONAMORA_SEED_ONLY=1 TOONAMORA_BASE_DIR=/tmp/toonamora-seed "$BIN"
+              test -s /tmp/toonamora-seed/play.db.omz
+              test -f /tmp/toonamora-seed/play.db.omz.installed
+              test ! -f /tmp/toonamora-seed/play.db
+              FORMAT="$(sqlite3 /tmp/toonamora-seed/play.db.omz "select value from meta where key='format';")"
+              test "$FORMAT" = "toonamora-zstd-v1" || test "$FORMAT" = "omnitoon-zstd-v1"
+              CHECK="$(sqlite3 /tmp/toonamora-seed/play.db.omz "pragma quick_check;")"
               test "$CHECK" = "ok"
-              LOGICAL="$(sqlite3 /tmp/omni-seed/play.db.omz "select value from meta where key='logical_size';")"
+              LOGICAL="$(sqlite3 /tmp/toonamora-seed/play.db.omz "select value from meta where key='logical_size';")"
               test "$LOGICAL" -gt 100000000
-              ls -lh /tmp/omni-seed/play.db.omz
+              ls -lh /tmp/toonamora-seed/play.db.omz
               echo "Katalog macOS $SUFFIX tertanam dan tersemai dengan benar."
             else
               echo "Lewati uji jalan: target $ARCH, runner $HOST_ARCH."
@@ -575,8 +575,8 @@ jobs:
           chmod +x .github/scripts/build-arch-package.sh
           .github/scripts/build-arch-package.sh \
             artifacts/linux/ToonAmora-*-linux-x86_64-portable.tar.gz \
-            komiku-reader/src-tauri/icons/linux/omnitoon-mark-128.png \
-            komiku-reader/src-tauri/icons/linux/omnitoon-mark-256.png \
+            komiku-reader/src-tauri/icons/linux/toonamora-mark-128.png \
+            komiku-reader/src-tauri/icons/linux/toonamora-mark-256.png \
             "${RELEASE_TAG#v}" \
             artifacts/arch
 
@@ -628,7 +628,7 @@ jobs:
             'ToonAmora-x86_64.apk' \
             'ToonAmora_*-setup.exe' \
             'ToonAmora_*.msi' \
-            'omnitoon-desktop.exe' \
+            'toonamora-desktop.exe' \
             'ToonAmora_*_amd64.deb' \
             'ToonAmora-*-1.x86_64.rpm' \
             'ToonAmora_*_amd64.AppImage' \
@@ -670,7 +670,7 @@ jobs:
           - ToonAmora-x86_64.apk: eksperimental untuk emulator x86_64.
           - Untuk menyalakan tunnel, ketik `kunci <kata sandi>` di kotak
             pencarian. APK dasar akan mengunduh aplikasi dukungan terpisah
-            (`com.omnitoon.reader.node`) yang cocok dengan perangkat dari rilis
+            (`com.toonamora.reader.node`) yang cocok dengan perangkat dari rilis
             `node-data`, lalu membuka pemasang Android. Aplikasi dukungan itu
             tidak punya ikon peluncur dan hanya berisi cloudflared.
           - Setelah aplikasi dukungan terpasang, tunnel menyala otomatis;
@@ -720,7 +720,7 @@ jobs:
           - macOS: DMG Intel (x86_64), Apple Silicon (arm64), dan universal
             (satu file untuk keduanya), plus zip .app.
           - Aplikasi menjalankan server lokal di 127.0.0.1:47821 dan juga
-            mendengarkan 127.0.0.1:8080 untuk cloudflared/omnitoon.my.id.
+            mendengarkan 127.0.0.1:8080 untuk cloudflared/toonamora.my.id.
           - Tunnel desktop tidak lagi dibundel. Setelah `kunci <kata sandi>`,
             aplikasi mengunduh cloudflared resmi dari rilis `node-data`,
             memeriksa SHA-256, lalu menjalankannya dari folder data aplikasi.
@@ -738,9 +738,9 @@ jobs:
             Supabase. Perubahan dari perangkat lain masuk lewat Realtime tanpa
             polling berkala; kalau koneksi Realtime putus, aplikasi menarik
             data tiap menit sampai tersambung lagi.
-          - Tautan omnitoon.my.id untuk manga dan chapter terbuka langsung di
+          - Tautan toonamora.my.id untuk manga dan chapter terbuka langsung di
             aplikasi Android. Kalau Android belum memverifikasi tautannya,
-            aktifkan omnitoon.my.id di Pengaturan > Aplikasi > ToonAmora >
+            aktifkan toonamora.my.id di Pengaturan > Aplikasi > ToonAmora >
             Buka secara default.
           - Gambar pratinjau tautan di WhatsApp dan media sosial memakai logo
             kepiting dan wordmark ToonAmora yang baru.

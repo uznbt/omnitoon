@@ -8,11 +8,11 @@ import {
   stableStringify,
 } from './syncMerge';
 
-const OWNER_KEY = 'omnitoon_local_owner_v1';
-const BACKUP_PREFIX = 'omnitoon_local_backup_v1:';
-const STATE_PREFIX = 'omnitoon_sync_state_v1:';
-const DEVICE_KEY = 'omnitoon_device_id_v1';
-const LAST_SYNC_PREFIX = 'omnitoon_sync_last_v1:';
+const OWNER_KEY = 'toonamora_local_owner_v1';
+const BACKUP_PREFIX = 'toonamora_local_backup_v1:';
+const STATE_PREFIX = 'toonamora_sync_state_v1:';
+const DEVICE_KEY = 'toonamora_device_id_v1';
+const LAST_SYNC_PREFIX = 'toonamora_sync_last_v1:';
 
 const PAGE_SIZE = 500;
 const PUSH_CHUNK = 200;
@@ -60,16 +60,16 @@ const SETTINGS = {
     write: (value) => writeRaw('komiku_smart_recommendation', value === false ? 'false' : 'true'),
   },
   downloadRetention: {
-    storageKey: 'omnitoon_download_retention_days',
+    storageKey: 'toonamora_download_retention_days',
     defaultValue: '0',
     read: (raw) => String(raw ?? '0'),
-    write: (value) => writeRaw('omnitoon_download_retention_days', String(value ?? '0')),
+    write: (value) => writeRaw('toonamora_download_retention_days', String(value ?? '0')),
   },
   autoDownloadNext: {
-    storageKey: 'omnitoon_auto_download_next',
+    storageKey: 'toonamora_auto_download_next',
     defaultValue: '0',
     read: (raw) => String(raw ?? '0'),
-    write: (value) => writeRaw('omnitoon_auto_download_next', String(value ?? '0')),
+    write: (value) => writeRaw('toonamora_auto_download_next', String(value ?? '0')),
   },
   autoscrollSpeed: {
     storageKey: 'komiku_autoscroll_speed',
@@ -81,13 +81,13 @@ const SETTINGS = {
     write: (value) => writeRaw('komiku_autoscroll_speed', String(Number(value) || 2)),
   },
   notifyPrefs: {
-    storageKey: 'omnitoon_notify_prefs_v1',
+    storageKey: 'toonamora_notify_prefs_v1',
     defaultValue: { release: true, chapters: true, newSeries: true, reminder: true },
     read: (raw) => {
       const parsed = readJSONValue(raw, {});
       return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
     },
-    write: (value) => writeRaw('omnitoon_notify_prefs_v1', JSON.stringify(value && typeof value === 'object' ? value : {})),
+    write: (value) => writeRaw('toonamora_notify_prefs_v1', JSON.stringify(value && typeof value === 'object' ? value : {})),
   },
 };
 
@@ -284,8 +284,8 @@ function applySettings(settings) {
   }
 
   if (changed && typeof window !== 'undefined') {
-    window.dispatchEvent(new Event('omnitoon:notify-prefs'));
-    window.dispatchEvent(new Event('omnitoon:settings'));
+    window.dispatchEvent(new Event('toonamora:notify-prefs'));
+    window.dispatchEvent(new Event('toonamora:settings'));
   }
 }
 
@@ -304,7 +304,7 @@ function applySnapshotUnsafe(snapshot, collections) {
     const items = Object.values(snapshot.bookmarks || {})
       .sort((left, right) => (right.timestamp || 0) - (left.timestamp || 0));
     writeJSON(BOOKMARKS_KEY, items);
-    window.dispatchEvent(new Event('omnitoon:bookmarks'));
+    window.dispatchEvent(new Event('toonamora:bookmarks'));
   }
 
   if (collections.has('history')) {
@@ -312,7 +312,7 @@ function applySnapshotUnsafe(snapshot, collections) {
       .sort((left, right) => (right.timestamp || 0) - (left.timestamp || 0))
       .slice(0, 30);
     writeJSON(HISTORY_KEY, items);
-    window.dispatchEvent(new Event('omnitoon:history'));
+    window.dispatchEvent(new Event('toonamora:history'));
   }
 
   if (collections.has('read')) {
@@ -322,14 +322,14 @@ function applySnapshotUnsafe(snapshot, collections) {
       if (chapters.length) store[slug] = chapters;
     }
     writeJSON(READ_KEY, store);
-    window.dispatchEvent(new Event('omnitoon:read-chapters'));
+    window.dispatchEvent(new Event('toonamora:read-chapters'));
   }
 
   if (collections.has('settings')) {
     applySettings(snapshot.settings || {});
   }
 
-  window.dispatchEvent(new Event('omnitoon:sync-applied'));
+  window.dispatchEvent(new Event('toonamora:sync-applied'));
 }
 
 function captureLocalPayload() {
@@ -914,7 +914,7 @@ function handleRealtimeRow(payload) {
 function subscribeRealtime() {
   if (!supabase || !activeUserId) return;
   const nextChannel = supabase
-    .channel(`omnitoon-sync-${activeUserId}`)
+    .channel(`toonamora-sync-${activeUserId}`)
     .on(
       'postgres_changes',
       {
@@ -1001,12 +1001,12 @@ export function startSync(userId) {
     pending: pendingCount(),
   };
 
-  window.addEventListener('omnitoon:bookmarks', onLocalChange);
-  window.addEventListener('omnitoon:history', onLocalChange);
-  window.addEventListener('omnitoon:history-remove', onHistoryRemove);
-  window.addEventListener('omnitoon:read-chapters', onLocalChange);
-  window.addEventListener('omnitoon:settings', onLocalChange);
-  window.addEventListener('omnitoon:notify-prefs', onLocalChange);
+  window.addEventListener('toonamora:bookmarks', onLocalChange);
+  window.addEventListener('toonamora:history', onLocalChange);
+  window.addEventListener('toonamora:history-remove', onHistoryRemove);
+  window.addEventListener('toonamora:read-chapters', onLocalChange);
+  window.addEventListener('toonamora:settings', onLocalChange);
+  window.addEventListener('toonamora:notify-prefs', onLocalChange);
   window.addEventListener('online', onOnline);
   document.addEventListener('visibilitychange', onVisibility);
 
@@ -1028,12 +1028,12 @@ export function stopSync() {
   debounceTimer = null;
   queued = false;
 
-  window.removeEventListener('omnitoon:bookmarks', onLocalChange);
-  window.removeEventListener('omnitoon:history', onLocalChange);
-  window.removeEventListener('omnitoon:history-remove', onHistoryRemove);
-  window.removeEventListener('omnitoon:read-chapters', onLocalChange);
-  window.removeEventListener('omnitoon:settings', onLocalChange);
-  window.removeEventListener('omnitoon:notify-prefs', onLocalChange);
+  window.removeEventListener('toonamora:bookmarks', onLocalChange);
+  window.removeEventListener('toonamora:history', onLocalChange);
+  window.removeEventListener('toonamora:history-remove', onHistoryRemove);
+  window.removeEventListener('toonamora:read-chapters', onLocalChange);
+  window.removeEventListener('toonamora:settings', onLocalChange);
+  window.removeEventListener('toonamora:notify-prefs', onLocalChange);
   window.removeEventListener('online', onOnline);
   document.removeEventListener('visibilitychange', onVisibility);
 

@@ -1,4 +1,4 @@
-package com.omnitoon.reader
+package com.toonamora.reader
 
 import android.content.Context
 import android.content.pm.PackageInfo
@@ -12,7 +12,7 @@ import java.net.URL
 
 /**
  * Reads the public `node-data` manifest. The reader app uses it to install and
- * update the separate `com.omnitoon.reader.node` helper for this device ABI.
+ * update the separate `com.toonamora.reader.node` helper for this device ABI.
  */
 internal object NodeManifest {
   private const val ORIGIN =
@@ -178,7 +178,7 @@ internal object NodeManifest {
       instanceFollowRedirects = true
       useCaches = false
       setRequestProperty("Accept", "application/json")
-      setRequestProperty("User-Agent", "Omnitoon-Android")
+      setRequestProperty("User-Agent", "ToonAmora-Android")
     }
     try {
       val code = connection.responseCode

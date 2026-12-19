@@ -4,12 +4,12 @@ import { notifySystem, notifyUpdate } from '../lib/systemNotify';
 import { readNotifyPrefs, onNotifyPrefsChange } from '../lib/notifyPrefs';
 import { syncNotificationTopics } from '../lib/notificationTopics';
 
-const NOTIFIED_KEY = 'omnitoon_update_notified_v1';
-const LAST_CHECK_KEY = 'omnitoon_update_last_check_v1';
-const SEEN_KEY = 'omnitoon_library_seen_v1';
-const COOLDOWN_KEY = 'omnitoon_chapter_notified_v1';
-const NEW_SEEN_KEY = 'omnitoon_new_series_seen_v1';
-const NEW_LAST_KEY = 'omnitoon_new_series_last_v1';
+const NOTIFIED_KEY = 'toonamora_update_notified_v1';
+const LAST_CHECK_KEY = 'toonamora_update_last_check_v1';
+const SEEN_KEY = 'toonamora_library_seen_v1';
+const COOLDOWN_KEY = 'toonamora_chapter_notified_v1';
+const NEW_SEEN_KEY = 'toonamora_new_series_seen_v1';
+const NEW_LAST_KEY = 'toonamora_new_series_last_v1';
 const INITIAL_DELAY_MS = 3000;
 const MIN_GAP_MS = 30 * 60 * 1000;
 const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
@@ -23,7 +23,7 @@ const REMINDER_DAYS = 7;
 
 function deviceAbi() {
   try {
-    return window.OmnitoonNative?.deviceAbi?.() || '';
+    return window.ToonAmoraNative?.deviceAbi?.() || '';
   } catch {
     return '';
   }
@@ -293,14 +293,14 @@ function useLibraryWatch() {
       if (document.visibilityState === 'visible') run();
     };
     document.addEventListener('visibilitychange', onVisible);
-    window.addEventListener('omnitoon:bookmarks', run);
+    window.addEventListener('toonamora:bookmarks', run);
 
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
       window.clearInterval(interval);
       document.removeEventListener('visibilitychange', onVisible);
-      window.removeEventListener('omnitoon:bookmarks', run);
+      window.removeEventListener('toonamora:bookmarks', run);
     };
   }, []);
 }
@@ -406,7 +406,7 @@ function useReleaseWatch() {
 function useAndroidNotifications() {
   useEffect(() => {
     if (!isNativeShell()) return undefined;
-    const bridge = window.OmnitoonNative;
+    const bridge = window.ToonAmoraNative;
 
     const apply = () => {
       const prefs = readNotifyPrefs();
@@ -431,7 +431,7 @@ function useAndroidNotifications() {
         bridge.scheduleReminder(
           title,
           body,
-          `https://omnitoon.my.id/manga/${encodeURIComponent(last.slug)}`,
+          `https://toonamora.my.id/manga/${encodeURIComponent(last.slug)}`,
           REMINDER_DAYS,
         );
       } catch {
@@ -441,14 +441,14 @@ function useAndroidNotifications() {
 
     apply();
     const offPrefs = onNotifyPrefsChange(apply);
-    window.addEventListener('omnitoon:bookmarks', apply);
-    window.addEventListener('omnitoon:history', apply);
+    window.addEventListener('toonamora:bookmarks', apply);
+    window.addEventListener('toonamora:history', apply);
     document.addEventListener('visibilitychange', apply);
 
     return () => {
       offPrefs();
-      window.removeEventListener('omnitoon:bookmarks', apply);
-      window.removeEventListener('omnitoon:history', apply);
+      window.removeEventListener('toonamora:bookmarks', apply);
+      window.removeEventListener('toonamora:history', apply);
       document.removeEventListener('visibilitychange', apply);
     };
   }, []);

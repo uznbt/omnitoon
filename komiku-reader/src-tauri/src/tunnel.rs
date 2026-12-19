@@ -97,7 +97,7 @@ fn node_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
 
 fn client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
-        .user_agent(concat!("Omnitoon/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("ToonAmora/", env!("CARGO_PKG_VERSION")))
         .connect_timeout(Duration::from_secs(15))
         .timeout(Duration::from_secs(300))
         .build()
@@ -176,7 +176,7 @@ async fn fetch_manifest(app: &tauri::AppHandle) -> Result<Manifest, String> {
                     let _ = std::fs::create_dir_all(dir);
                 }
                 if let Err(err) = std::fs::write(&cache, &bytes) {
-                    eprintln!("[OMNITOON] gagal menyimpan manifest node: {err}");
+                    eprintln!("[TOONAMORA] gagal menyimpan manifest node: {err}");
                 }
                 Ok(manifest)
             }
@@ -208,7 +208,7 @@ async fn fetch_vault(app: &tauri::AppHandle, manifest: &Manifest) -> Result<Vec<
                 let _ = std::fs::create_dir_all(dir);
             }
             if let Err(err) = std::fs::write(&cache, &bytes) {
-                eprintln!("[OMNITOON] gagal menyimpan vault: {err}");
+                eprintln!("[TOONAMORA] gagal menyimpan vault: {err}");
             }
             Ok(bytes)
         }
@@ -339,7 +339,7 @@ fn running(state: &TunnelState) -> bool {
         Ok(Some(status)) => {
             *slot = None;
             if state.desired.load(Ordering::SeqCst) {
-                eprintln!("[OMNITOON] cloudflared berhenti ({status}); mencoba menyambung ulang");
+                eprintln!("[TOONAMORA] cloudflared berhenti ({status}); mencoba menyambung ulang");
             }
             false
         }
@@ -466,7 +466,7 @@ fn ensure_monitor(app: &tauri::AppHandle) {
                 Ok(()) => failures = 0,
                 Err(error) => {
                     failures = failures.saturating_add(1);
-                    eprintln!("[OMNITOON] gagal menyambung ulang tunnel: {error}");
+                    eprintln!("[TOONAMORA] gagal menyambung ulang tunnel: {error}");
                     let delay = match failures {
                         0 | 1 => 2,
                         2 | 3 => 15,

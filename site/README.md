@@ -73,5 +73,5 @@ Tambahkan di Project Settings → Environment Variables, lalu redeploy. Tanpa to
 ## Catatan
 
 - Tangkapan layar dan wordmark disalin dari `promo/assets`. Kalau tampilan aplikasi berubah, ganti file di `assets/shots` dan `assets/brand` lalu deploy ulang.
-- Situs produksi berjalan di `https://download.omnitoon.my.id`. `canonical`, `og:url`, dan `og:image` menunjuk ke domain itu. Kalau domainnya berubah, perbarui ketiganya di `index.html`.
+- Situs produksi berjalan di `https://download.toonamora.my.id`. `canonical`, `og:url`, dan `og:image` menunjuk ke domain itu. Kalau domainnya berubah, perbarui ketiganya di `index.html`.
 - Aset di `/assets` di-cache seminggu. Nama file sengaja tidak memakai hash, jadi setelah mengganti gambar, pertimbangkan mengganti nama file atau menunggu cache kedaluwarsa.

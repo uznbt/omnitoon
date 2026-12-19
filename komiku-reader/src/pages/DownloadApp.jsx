@@ -94,7 +94,7 @@ export default function DownloadApp() {
               <a
                 className="btn-primary download-button"
                 href="/api/apk"
-                download="omnitoon.apk"
+                download="toonamora.apk"
               >
                 <Download className="h-4 w-4" aria-hidden="true" />
                 <span>Unduh APK</span>

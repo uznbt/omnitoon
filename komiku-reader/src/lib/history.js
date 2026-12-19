@@ -20,6 +20,6 @@ export function removeHistoryItem(slug) {
     return;
   }
 
-  window.dispatchEvent(new Event('omnitoon:history'));
-  window.dispatchEvent(new CustomEvent('omnitoon:history-remove', { detail: { slug } }));
+  window.dispatchEvent(new Event('toonamora:history'));
+  window.dispatchEvent(new CustomEvent('toonamora:history-remove', { detail: { slug } }));
 }

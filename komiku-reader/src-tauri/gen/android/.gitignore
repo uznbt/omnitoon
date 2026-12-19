@@ -11,7 +11,7 @@
 build
 /captures
 app/token.vault.properties
-app/src/main/java/com/omnitoon/reader/TokenVaultData.kt
+app/src/main/java/com/toonamora/reader/TokenVaultData.kt
 app/src/main/assets/vault/tkn_*.bin
 .externalNativeBuild
 .cxx

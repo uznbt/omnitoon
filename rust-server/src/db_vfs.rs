@@ -45,10 +45,14 @@ use rusqlite::ffi::{
 use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
 
 /// Name used by `SQLITE_OPEN_VFS` / `Connection::open_with_flags_and_vfs`.
-pub const VFS_NAME: &str = "omnitoon";
+pub const VFS_NAME: &str = "toonamora";
 
 /// Marker stored in the container's `meta` table.
-pub const FORMAT: &str = "omnitoon-zstd-v1";
+pub const FORMAT: &str = "toonamora-zstd-v1";
+
+/// Container marker written before the rename. Still accepted so the bundled
+/// catalog opens until it is repacked with the current format.
+pub const LEGACY_FORMAT: &str = "omnitoon-zstd-v1";
 
 /// Default container chunk size. Setiap koneksi SQLite membuka cache chunk
 /// sendiri, jadi chunk besar membuat pembacaan acak jauh lebih lambat.
@@ -163,9 +167,9 @@ pub fn read_meta(container: &Path) -> Result<ContainerMeta> {
             row.get(0)
         })
         .map_err(|err| format!("container tidak dikenal (meta.format): {err}"))?;
-    if format != FORMAT {
+    if format != FORMAT && format != LEGACY_FORMAT {
         return Err(format!(
-            "format container {format:?} tidak didukung (butuh {FORMAT:?})"
+            "format container {format:?} tidak didukung (butuh {FORMAT:?} atau {LEGACY_FORMAT:?})"
         ));
     }
     let chunk_size: i64 = read_meta_i64(&conn, "chunk_size")?;
@@ -750,7 +754,7 @@ fn copy_chunk(buf: &[u8], offset: usize, out: &mut [u8]) {
 }
 
 fn cache_bytes() -> usize {
-    std::env::var("OMNITOON_DB_CACHE_MB")
+    std::env::var("TOONAMORA_DB_CACHE_MB")
         .ok()
         .and_then(|value| value.parse::<usize>().ok())
         .filter(|value| *value > 0)
@@ -759,7 +763,7 @@ fn cache_bytes() -> usize {
 }
 
 fn write_level() -> i32 {
-    std::env::var("OMNITOON_DB_WRITE_LEVEL")
+    std::env::var("TOONAMORA_DB_WRITE_LEVEL")
         .ok()
         .and_then(|value| value.parse::<i32>().ok())
         .map(|value| value.clamp(1, 19))
@@ -871,7 +875,7 @@ fn check_reserved(shared: &Shared) -> bool {
 // ---------------------------------------------------------------------------
 
 #[repr(C)]
-struct OmniFile {
+struct ToonFile {
     base: sqlite3_file,
     kind: FileKind,
 }
@@ -893,10 +897,10 @@ unsafe impl Send for MethodsHolder {}
 
 static OMNI_VFS: VfsHolder = VfsHolder(std::cell::UnsafeCell::new(sqlite3_vfs {
     iVersion: 1,
-    szOsFile: std::mem::size_of::<OmniFile>() as c_int,
+    szOsFile: std::mem::size_of::<ToonFile>() as c_int,
     mxPathname: 4096,
     pNext: ptr::null_mut(),
-    zName: b"omnitoon\0".as_ptr() as *const c_char,
+    zName: b"toonamora\0".as_ptr() as *const c_char,
     pAppData: ptr::null_mut(),
     xOpen: Some(vfs_open),
     xDelete: Some(vfs_delete),
@@ -1013,10 +1017,10 @@ unsafe extern "C" fn vfs_open(
     let read_only = flags & ffi::SQLITE_OPEN_READONLY != 0;
     match Store::open(shared, read_only) {
         Ok(store) => {
-            let omni = file as *mut OmniFile;
+            let toon = file as *mut ToonFile;
             ptr::write(
-                omni,
-                OmniFile {
+                toon,
+                ToonFile {
                     base: sqlite3_file {
                         pMethods: &COMPRESSED_IO.0,
                     },
@@ -1029,7 +1033,7 @@ unsafe extern "C" fn vfs_open(
             ffi::SQLITE_OK
         }
         Err(err) => {
-            eprintln!("[omnitoon-vfs] {err}");
+            eprintln!("[toonamora-vfs] {err}");
             ffi::SQLITE_CANTOPEN
         }
     }
@@ -1084,10 +1088,10 @@ unsafe fn delegate_open(
     if !out_flags.is_null() {
         *out_flags = flags;
     }
-    let omni = file as *mut OmniFile;
+    let toon = file as *mut ToonFile;
     ptr::write(
-        omni,
-        OmniFile {
+        toon,
+        ToonFile {
             base: sqlite3_file {
                 pMethods: &DELEGATE_IO.0,
             },
@@ -1212,7 +1216,7 @@ unsafe extern "C" fn vfs_get_last_error(
     out: *mut c_char,
 ) -> c_int {
     if !out.is_null() && n_bytes > 0 {
-        let text = b"omnitoon compressed vfs\0";
+        let text = b"toonamora compressed vfs\0";
         let count = (n_bytes as usize).min(text.len());
         ptr::copy_nonoverlapping(text.as_ptr(), out as *mut u8, count);
         *out.add(count - 1) = 0;
@@ -1226,8 +1230,8 @@ unsafe fn compressed_store<'a>(file: *mut sqlite3_file) -> Option<&'a mut Store>
     if file.is_null() {
         return None;
     }
-    let omni = &mut *(file as *mut OmniFile);
-    match &mut omni.kind {
+    let toon = &mut *(file as *mut ToonFile);
+    match &mut toon.kind {
         FileKind::Compressed(store) => Some(store.as_mut()),
         FileKind::Delegated { .. } => None,
     }
@@ -1237,7 +1241,7 @@ unsafe extern "C" fn compressed_close(file: *mut sqlite3_file) -> c_int {
     if file.is_null() {
         return ffi::SQLITE_IOERR_CLOSE;
     }
-    ptr::drop_in_place(file as *mut OmniFile);
+    ptr::drop_in_place(file as *mut ToonFile);
     ffi::SQLITE_OK
 }
 
@@ -1261,7 +1265,7 @@ unsafe extern "C" fn compressed_read(
         Ok(read) if read == amount as usize => ffi::SQLITE_OK,
         Ok(_) => ffi::SQLITE_IOERR_SHORT_READ,
         Err(err) => {
-            eprintln!("[omnitoon-vfs] read: {err}");
+            eprintln!("[toonamora-vfs] read: {err}");
             ffi::SQLITE_IOERR_READ
         }
     }
@@ -1286,7 +1290,7 @@ unsafe extern "C" fn compressed_write(
     match store.write(offset as u64, data) {
         Ok(()) => ffi::SQLITE_OK,
         Err(err) => {
-            eprintln!("[omnitoon-vfs] write: {err}");
+            eprintln!("[toonamora-vfs] write: {err}");
             ffi::SQLITE_IOERR_WRITE
         }
     }
@@ -1305,7 +1309,7 @@ unsafe extern "C" fn compressed_truncate(
     match store.truncate(size as u64) {
         Ok(()) => ffi::SQLITE_OK,
         Err(err) => {
-            eprintln!("[omnitoon-vfs] truncate: {err}");
+            eprintln!("[toonamora-vfs] truncate: {err}");
             ffi::SQLITE_IOERR_TRUNCATE
         }
     }
@@ -1321,7 +1325,7 @@ unsafe extern "C" fn compressed_sync(
     match store.sync() {
         Ok(()) => ffi::SQLITE_OK,
         Err(err) => {
-            eprintln!("[omnitoon-vfs] sync: {err}");
+            eprintln!("[toonamora-vfs] sync: {err}");
             ffi::SQLITE_IOERR_FSYNC
         }
     }
@@ -1451,8 +1455,8 @@ unsafe fn delegated(
     if file.is_null() {
         return None;
     }
-    let omni = &*(file as *const OmniFile);
-    match &omni.kind {
+    let toon = &*(file as *const ToonFile);
+    match &toon.kind {
         FileKind::Delegated { child, .. } => {
             let child = *child;
             if child.is_null() {
@@ -1469,8 +1473,8 @@ unsafe extern "C" fn delegate_close(file: *mut sqlite3_file) -> c_int {
     if file.is_null() {
         return ffi::SQLITE_IOERR_CLOSE;
     }
-    let omni = &mut *(file as *mut OmniFile);
-    let (child, alloc) = match &omni.kind {
+    let toon = &mut *(file as *mut ToonFile);
+    let (child, alloc) = match &toon.kind {
         FileKind::Delegated { child, alloc } => (*child, *alloc),
         FileKind::Compressed(_) => return ffi::SQLITE_IOERR_CLOSE,
     };
@@ -1481,7 +1485,7 @@ unsafe extern "C" fn delegate_close(file: *mut sqlite3_file) -> c_int {
         }
     }
     ffi::sqlite3_free(alloc as *mut c_void);
-    ptr::drop_in_place(file as *mut OmniFile);
+    ptr::drop_in_place(file as *mut ToonFile);
     rc
 }
 
@@ -1828,7 +1832,7 @@ fn temp_path(dir: &Path, tag: &str) -> PathBuf {
         .unwrap_or_default()
         .as_nanos();
     dir.join(format!(
-        ".omnitoon-{tag}-{}-{stamp}",
+        ".toonamora-{tag}-{}-{stamp}",
         std::process::id()
     ))
 }
@@ -1898,7 +1902,7 @@ fn pack_inner(
                 done * 100 / raw_bytes as usize
             };
             eprintln!(
-                "[omnitoon-dbpack] {percent:3}%  {} / {} MiB",
+                "[toonamora-dbpack] {percent:3}%  {} / {} MiB",
                 done / (1024 * 1024),
                 raw_bytes as usize / (1024 * 1024)
             );
@@ -2113,7 +2117,7 @@ mod tests {
     fn temp_dir(tag: &str) -> PathBuf {
         let next = NEXT.fetch_add(1, Ordering::Relaxed);
         let dir = std::env::temp_dir().join(format!(
-            "omnitoon-vfs-test-{}-{tag}-{next}",
+            "toonamora-vfs-test-{}-{tag}-{next}",
             std::process::id()
         ));
         let _ = fs::remove_dir_all(&dir);

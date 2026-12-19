@@ -5,10 +5,10 @@ cd /d "%~dp0"
 cls
 
 :: =====================================================
-::   OMNITOON LAUNCHER (WINDOWS, RUST ONLY)
+::   TOONAMORA LAUNCHER (WINDOWS, RUST ONLY)
 :: =====================================================
 echo ========================================================
-echo            OMNITOON LAUNCHER (RUST)
+echo            TOONAMORA LAUNCHER (RUST)
 echo ========================================================
 echo.
 
@@ -30,8 +30,8 @@ if not exist "rust-server\Cargo.toml" (
         exit /b 1
     )
 
-    set "DL_ZIP=%TEMP%\omnitoon_dl_%RANDOM%.zip"
-    set "DL_DIR=%TEMP%\omnitoon_ex_%RANDOM%"
+    set "DL_ZIP=%TEMP%\toonamora_dl_%RANDOM%.zip"
+    set "DL_DIR=%TEMP%\toonamora_ex_%RANDOM%"
 
     echo [*] Mengunduh dari GitHub...
     powershell -NoProfile -NonInteractive -Command ^
@@ -135,8 +135,8 @@ if not exist "!VSWHERE!" (
 )
 
 :: ---- BUILD BINARI RUST ----
-set "RUST_WEB_BIN=rust-server\target\release\omnitoon-server.exe"
-set "PRELOAD_BIN=rust-server\target\release\omnitoon-preload.exe"
+set "RUST_WEB_BIN=rust-server\target\release\toonamora-server.exe"
+set "PRELOAD_BIN=rust-server\target\release\toonamora-preload.exe"
 set NEEDS_BUILD=0
 if not exist "!RUST_WEB_BIN!" set NEEDS_BUILD=1
 if not exist "!PRELOAD_BIN!" set NEEDS_BUILD=1
@@ -189,7 +189,7 @@ if exist ".env" (
 
 set "WEB_HOST=127.0.0.1"
 if defined MANGATERMUX_HOST set "WEB_HOST=!MANGATERMUX_HOST!"
-if defined OMNITOON_HOST set "WEB_HOST=!OMNITOON_HOST!"
+if defined TOONAMORA_HOST set "WEB_HOST=!TOONAMORA_HOST!"
 
 :: =====================================================
 :: 3. PARSE ARGUMEN PRELOADER
@@ -354,7 +354,7 @@ goto :eof
 :run_preloader
 echo.
 echo ========================================================
-echo                OMNITOON PRELOADER (RUST)
+echo                TOONAMORA PRELOADER (RUST)
 echo ========================================================
 if "!PRELOAD_KIND!"=="all" echo Target: semua genre
 if "!PRELOAD_KIND!"=="chapter" echo Target: pencarian manga interaktif
@@ -518,8 +518,8 @@ if not defined PUBLIC_URL if !NG_ATTEMPTS! lss 15 goto wait_ngrok
 :: =====================================================
 echo.
 echo [*] Memeriksa dan mematikan proses lama...
-taskkill /f /im omnitoon-server.exe >nul 2>&1
-taskkill /f /im omnitoon-preload.exe >nul 2>&1
+taskkill /f /im toonamora-server.exe >nul 2>&1
+taskkill /f /im toonamora-preload.exe >nul 2>&1
 
 :start_services
 echo [*] Menjalankan Web Server...
@@ -545,7 +545,7 @@ echo    Lokal Komputer : http://localhost:8080
 if "!WEB_HOST!"=="0.0.0.0" (
     echo    Lokal Jaringan : http://!LOCAL_IP!:8080
 ) else (
-    echo    Hanya perangkat ini ^(bind 127.0.0.1; set OMNITOON_HOST=0.0.0.0 untuk LAN^)
+    echo    Hanya perangkat ini ^(bind 127.0.0.1; set TOONAMORA_HOST=0.0.0.0 untuk LAN^)
 )
 if defined PUBLIC_URL (
     echo    ONLINE TUNNEL  : !PUBLIC_URL!
@@ -571,7 +571,7 @@ echo [*] Memeriksa pembaruan dari GitHub ^(git pull^)...
 git pull origin main
 echo.
 echo [*] Merestart layanan...
-taskkill /f /im omnitoon-server.exe >nul 2>&1
+taskkill /f /im toonamora-server.exe >nul 2>&1
 timeout /t 1 /nobreak >nul
 goto start_services
 
@@ -579,7 +579,7 @@ goto start_services
 echo.
 echo [*] Status proses saat ini:
 set "WEB_RUNNING=0"
-tasklist /fi "imagename eq omnitoon-server.exe" 2>nul | findstr /i "omnitoon-server.exe" >nul
+tasklist /fi "imagename eq toonamora-server.exe" 2>nul | findstr /i "toonamora-server.exe" >nul
 if not errorlevel 1 set "WEB_RUNNING=1"
 
 if "!WEB_RUNNING!"=="1" (
@@ -592,7 +592,7 @@ goto check_alive
 
 :check_alive
 set "SERVICE_DOWN=0"
-tasklist /fi "imagename eq omnitoon-server.exe" 2>nul | findstr /i "omnitoon-server.exe" >nul
+tasklist /fi "imagename eq toonamora-server.exe" 2>nul | findstr /i "toonamora-server.exe" >nul
 if errorlevel 1 set "SERVICE_DOWN=1"
 if "!SERVICE_DOWN!"=="1" goto service_died
 goto monitor_loop
@@ -605,15 +605,15 @@ if errorlevel 2 goto stop_all
 echo [*] Memeriksa pembaruan dari GitHub ^(git pull^)...
 git pull origin main
 echo [*] Memulai ulang layanan...
-taskkill /f /im omnitoon-server.exe >nul 2>&1
+taskkill /f /im toonamora-server.exe >nul 2>&1
 timeout /t 1 /nobreak >nul
 goto start_services
 
 :stop_all
 echo.
 echo [!] Menghentikan seluruh layanan dan keluar...
-taskkill /f /im omnitoon-server.exe >nul 2>&1
-taskkill /f /im omnitoon-preload.exe >nul 2>&1
+taskkill /f /im toonamora-server.exe >nul 2>&1
+taskkill /f /im toonamora-preload.exe >nul 2>&1
 if "!TUNNEL_TYPE!"=="ngrok" taskkill /f /im ngrok.exe >nul 2>&1
 if "!TUNNEL_TYPE!"=="cloudflare" taskkill /f /im cloudflared.exe >nul 2>&1
 echo [*] Seluruh proses berhasil dihentikan. Sampai jumpa!
@@ -628,8 +628,8 @@ exit /b 0
 echo.
 echo [!] Memulai proses uninstalasi ToonAmora...
 echo.
-taskkill /f /im omnitoon-server.exe >nul 2>&1
-taskkill /f /im omnitoon-preload.exe >nul 2>&1
+taskkill /f /im toonamora-server.exe >nul 2>&1
+taskkill /f /im toonamora-preload.exe >nul 2>&1
 taskkill /f /im ngrok.exe >nul 2>&1
 taskkill /f /im cloudflared.exe >nul 2>&1
 

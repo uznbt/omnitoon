@@ -129,7 +129,7 @@ fn catalog_fingerprint(bytes: &[u8]) -> String {
 
     const SAMPLE: usize = 64 * 1024;
     let mut hasher = Sha256::new();
-    hasher.update(b"omnitoon-catalog-v2");
+    hasher.update(b"toonamora-catalog-v2");
     hasher.update((bytes.len() as u64).to_le_bytes());
     hasher.update(&bytes[..bytes.len().min(SAMPLE)]);
     hasher.update(&bytes[bytes.len().saturating_sub(SAMPLE)..]);
@@ -167,13 +167,13 @@ pub fn seed_compressed_store_from(embedded: &[u8]) -> Result<(), String> {
             match merge_bundled_catalog(&container, embedded) {
                 Ok(added) => {
                     if added > 0 {
-                        eprintln!("[omnitoon] katalog: {added} baris baru ditambahkan dari bundel");
+                        eprintln!("[toonamora] katalog: {added} baris baru ditambahkan dari bundel");
                     }
                     true
                 }
                 Err(err) => {
                     eprintln!(
-                        "[omnitoon] katalog: merge gagal ({err}); memasang bundel sebagai gantinya"
+                        "[toonamora] katalog: merge gagal ({err}); memasang bundel sebagai gantinya"
                     );
                     false
                 }
@@ -2253,7 +2253,7 @@ mod tests {
     fn temp_dir(tag: &str) -> PathBuf {
         let next = NEXT.fetch_add(1, Ordering::Relaxed);
         let dir = std::env::temp_dir().join(format!(
-            "omnitoon-db-test-{}-{tag}-{next}",
+            "toonamora-db-test-{}-{tag}-{next}",
             std::process::id()
         ));
         let _ = std::fs::remove_dir_all(&dir);

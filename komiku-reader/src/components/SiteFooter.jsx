@@ -1,4 +1,4 @@
-const DOWNLOAD_SITE = 'https://download.omnitoon.my.id';
+const DOWNLOAD_SITE = 'https://download.toonamora.my.id';
 
 const FOOTER_LINKS = [
   { label: 'Android', href: `${DOWNLOAD_SITE}/android` },
@@ -19,7 +19,7 @@ export default function SiteFooter() {
       <div className="footer-wordmark footer-wrap" aria-hidden="true">
         <img
           className="footer-ink"
-          src="/assets/brand/wordmark-all-ink.png"
+          src="/assets/brand/wordmark-all-ink.png?v=2"
           width="1472"
           height="274"
           alt=""
@@ -28,7 +28,7 @@ export default function SiteFooter() {
         />
         <img
           className="footer-light"
-          src="/assets/brand/wordmark-paper.png"
+          src="/assets/brand/wordmark-paper.png?v=2"
           width="1472"
           height="274"
           alt=""

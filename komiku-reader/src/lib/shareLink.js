@@ -1,4 +1,4 @@
-const SITE_ORIGIN = 'https://omnitoon.my.id';
+const SITE_ORIGIN = 'https://toonamora.my.id';
 
 export function mangaShareUrl(slug) {
   return `${SITE_ORIGIN}/manga/${encodeURIComponent(slug)}`;
@@ -14,7 +14,7 @@ export function chapterShareUrl(slug, chapterUrl) {
  * left the app so the caller can show feedback when nothing opened.
  */
 export async function shareLink({ title, text, url }) {
-  const bridge = window.OmnitoonNative;
+  const bridge = window.ToonAmoraNative;
   if (bridge && typeof bridge.shareText === 'function') {
     try {
       const body = [title, url].filter(Boolean).join('\n');

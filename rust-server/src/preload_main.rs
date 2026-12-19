@@ -3,8 +3,8 @@
 
 use std::io::{self, Write};
 
-use omnitoon::util::UserFilters;
-use omnitoon::{CoreConfig, db, init, komiku, models::MangaDetail, util};
+use toonamora::util::UserFilters;
+use toonamora::{CoreConfig, db, init, komiku, models::MangaDetail, util};
 use serde_json::Value;
 
 const STANDARD_GENRES: &[&str] = &[
@@ -115,11 +115,11 @@ fn usage() {
     println!("ToonAmora preloader (Rust)");
     println!();
     println!("Pemakaian:");
-    println!("  omnitoon-preload --genre <genre> [-f] [--limit N]");
-    println!("  omnitoon-preload --manga <slug>");
-    println!("  omnitoon-preload --chapter [kata-kunci]");
-    println!("  omnitoon-preload --slug-file <path> [--workers N]");
-    println!("  omnitoon-preload --all [-f] [--limit N]");
+    println!("  toonamora-preload --genre <genre> [-f] [--limit N]");
+    println!("  toonamora-preload --manga <slug>");
+    println!("  toonamora-preload --chapter [kata-kunci]");
+    println!("  toonamora-preload --slug-file <path> [--workers N]");
+    println!("  toonamora-preload --all [-f] [--limit N]");
     println!();
     println!("  -f          mulai dari halaman genre terakhir");
     println!("  --limit N   batasi jumlah judul per halaman genre (untuk uji coba)");
@@ -501,7 +501,7 @@ fn all_genres() -> Vec<String> {
 #[tokio::main]
 async fn main() {
     if let Err(err) = init(CoreConfig::from_env()) {
-        eprintln!("[OMNITOON PRELOAD] {err}");
+        eprintln!("[TOONAMORA PRELOAD] {err}");
         std::process::exit(1);
     }
 

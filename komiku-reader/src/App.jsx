@@ -55,7 +55,7 @@ const PageLoader = () => (
 function RailChrome() {
   const [railCollapsed, setRailCollapsed] = useState(() => {
     try {
-      return localStorage.getItem('omnitoon_rail_collapsed_v2') === '1';
+      return localStorage.getItem('toonamora_rail_collapsed_v2') === '1';
     } catch {
       return false;
     }
@@ -64,7 +64,7 @@ function RailChrome() {
   useLayoutEffect(() => {
     document.documentElement.classList.toggle('rail-collapsed', railCollapsed);
     try {
-      localStorage.setItem('omnitoon_rail_collapsed_v2', railCollapsed ? '1' : '0');
+      localStorage.setItem('toonamora_rail_collapsed_v2', railCollapsed ? '1' : '0');
     } catch {
       /* localStorage can be unavailable; the rail still works for this session. */
     }
@@ -158,11 +158,11 @@ function DeepLinkBridge() {
   const navigate = useNavigate();
 
   useEffect(() => {
-    window.__omnitoonNavigate = (route) => navigate(route, { replace: true });
-    const pending = window.__omnitoonTakeDeepLink?.();
+    window.__toonamoraNavigate = (route) => navigate(route, { replace: true });
+    const pending = window.__toonamoraTakeDeepLink?.();
     if (pending) navigate(pending, { replace: true });
     return () => {
-      delete window.__omnitoonNavigate;
+      delete window.__toonamoraNavigate;
     };
   }, [navigate]);
 

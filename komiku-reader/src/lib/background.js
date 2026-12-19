@@ -3,7 +3,7 @@
 // the feature as unsupported.
 
 function androidBridge() {
-  const bridge = window.OmnitoonNative;
+  const bridge = window.ToonAmoraNative;
   if (!bridge || typeof bridge.backgroundStatus !== 'function') return null;
   return bridge;
 }
@@ -69,7 +69,7 @@ export function setKeepAliveEnabled(enabled) {
 
 export function openBatterySettings() {
   try {
-    window.OmnitoonNative?.openBatterySettings?.();
+    window.ToonAmoraNative?.openBatterySettings?.();
   } catch {
     /* The settings button still works as a no-op on older builds. */
   }
@@ -77,14 +77,14 @@ export function openBatterySettings() {
 
 export function openNotificationSettings() {
   try {
-    window.OmnitoonNative?.openNotificationSettings?.();
+    window.ToonAmoraNative?.openNotificationSettings?.();
   } catch {
     /* Older shells ignore the call. */
   }
 }
 
 export function testNativeNotification() {
-  const bridge = window.OmnitoonNative;
+  const bridge = window.ToonAmoraNative;
   if (!bridge || typeof bridge.testNotification !== 'function') {
     return { ok: false, blocked: false };
   }
@@ -98,7 +98,7 @@ export function testNativeNotification() {
 
 export function openAutostartSettings() {
   try {
-    window.OmnitoonNative?.openAutostartSettings?.();
+    window.ToonAmoraNative?.openAutostartSettings?.();
   } catch {
     /* Older shells ignore the call. */
   }

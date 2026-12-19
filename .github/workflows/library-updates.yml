@@ -46,5 +46,5 @@ jobs:
       - name: Kirim notifikasi
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          OMNITOON_API_BASE: ${{ vars.OMNITOON_API_BASE || 'https://omnitoon.my.id' }}
+          TOONAMORA_API_BASE: ${{ vars.TOONAMORA_API_BASE || 'https://toonamora.my.id' }}
         run: node .github/scripts/library-updates.mjs

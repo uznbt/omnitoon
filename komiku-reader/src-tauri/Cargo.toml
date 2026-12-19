@@ -1,12 +1,12 @@
 [package]
-name = "omnitoon-desktop"
-version = "1.0.59"
+name = "toonamora-desktop"
+version = "1.0.60"
 description = "ToonAmora desktop"
 edition = "2021"
 license = "GPL-3.0-only"
 
 [lib]
-name = "omnitoon_desktop_lib"
+name = "toonamora_desktop_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
@@ -14,7 +14,7 @@ tauri-build = { version = "=2.7.4", features = [] }
 
 [dependencies]
 tauri = { version = "=2.12.5", features = [] }
-omnitoon = { path = "../../rust-server" }
+toonamora = { path = "../../rust-server" }
 axum = "0.8"
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "time"] }
 url = "2"

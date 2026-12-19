@@ -5,7 +5,7 @@
 
     <!-- Defined by the reader app so the grant exists before this helper is
          installed. Both packages must be signed with the same release key. -->
-    <uses-permission android:name="com.omnitoon.reader.permission.CONTROL_NODE" />
+    <uses-permission android:name="com.toonamora.reader.permission.CONTROL_NODE" />
 
     <application
         android:allowBackup="false"
@@ -20,7 +20,7 @@
         <service
             android:name=".NodeTunnelService"
             android:exported="true"
-            android:permission="com.omnitoon.reader.permission.CONTROL_NODE"
+            android:permission="com.toonamora.reader.permission.CONTROL_NODE"
             android:stopWithTask="true" />
     </application>
 </manifest>

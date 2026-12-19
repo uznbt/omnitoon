@@ -1,4 +1,4 @@
-package com.omnitoon.reader
+package com.toonamora.reader
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -17,7 +17,7 @@ import com.google.firebase.messaging.RemoteMessage
  * the grouping, and the tap target; this service still runs after the task is
  * swiped away.
  */
-class OmnitoonMessagingService : FirebaseMessagingService() {
+class ToonAmoraMessagingService : FirebaseMessagingService() {
   override fun onNewToken(token: String) {
     super.onNewToken(token)
     // A rotated token starts with no server-side topic subscriptions.
@@ -59,18 +59,18 @@ class OmnitoonMessagingService : FirebaseMessagingService() {
     const val KIND_NEW_SERIES = "new_series"
     const val KIND_REMINDER = "reminder"
 
-    const val CHANNEL_RELEASE = "omnitoon_updates"
-    const val CHANNEL_CHAPTERS = "omnitoon_chapters"
-    const val CHANNEL_NEW_SERIES = "omnitoon_new_series"
-    const val CHANNEL_REMINDER = "omnitoon_reminder"
+    const val CHANNEL_RELEASE = "toonamora_updates"
+    const val CHANNEL_CHAPTERS = "toonamora_chapters"
+    const val CHANNEL_NEW_SERIES = "toonamora_new_series"
+    const val CHANNEL_REMINDER = "toonamora_reminder"
 
-    const val TOPIC = "omnitoon-release"
-    const val GROUP_CHAPTERS = "omnitoon_chapters_group"
+    const val TOPIC = "toonamora-release"
+    const val GROUP_CHAPTERS = "toonamora_chapters_group"
 
     private const val RELEASE_NOTIFICATION_ID = 47823
     private const val NEW_SERIES_NOTIFICATION_ID = 47824
     private const val REMINDER_NOTIFICATION_ID = 47825
-    private const val DEFAULT_URL = "https://omnitoon.my.id/settings"
+    private const val DEFAULT_URL = "https://toonamora.my.id/settings"
 
     fun channelFor(kind: String): String = when (kind) {
       KIND_CHAPTER -> CHANNEL_CHAPTERS
@@ -147,7 +147,7 @@ class OmnitoonMessagingService : FirebaseMessagingService() {
       )
 
       val builder = NotificationCompat.Builder(context, channelFor(kind))
-        .setSmallIcon(R.drawable.ic_stat_omnitoon)
+        .setSmallIcon(R.drawable.ic_stat_toonamora)
         .setContentTitle(title)
         .setContentText(body)
         .setStyle(NotificationCompat.BigTextStyle().bigText(body))
@@ -179,7 +179,7 @@ class OmnitoonMessagingService : FirebaseMessagingService() {
       val value = url?.trim().orEmpty()
       if (value.isEmpty()) return DEFAULT_URL
       return if (value.startsWith("http://") || value.startsWith("https://")) value
-      else "https://omnitoon.my.id${if (value.startsWith("/")) value else "/$value"}"
+      else "https://toonamora.my.id${if (value.startsWith("/")) value else "/$value"}"
     }
 
     private fun defaultTitle(kind: String): String = when (kind) {

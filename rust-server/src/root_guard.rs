@@ -163,7 +163,7 @@ pub fn relaunch_without_root() -> Result<(), String> {
     }
 
     eprintln!(
-        "[OMNITOON] Dijalankan sebagai root/sudo; mengalihkan ke user '{user}' tanpa sudo..."
+        "[TOONAMORA] Dijalankan sebagai root/sudo; mengalihkan ke user '{user}' tanpa sudo..."
     );
     let err = command.exec();
     Err(format!("gagal menjalankan ulang sebagai '{user}': {err}"))

@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::sync::Mutex;
 use std::time::Duration;
 
-use omnitoon::CoreConfig;
+use toonamora::CoreConfig;
 use tauri::{Manager, RunEvent};
 use tokio::sync::oneshot;
 
@@ -57,7 +57,7 @@ fn resolve_dist_dir(app: &tauri::AppHandle) -> PathBuf {
 /// Android (and bundled desktop builds) keep the frontend inside the app
 /// binary, unreachable through `tokio::fs`. Expose the embedded files to the
 /// HTTP core so the loopback origin keeps working on every platform.
-fn embedded_assets(app: &tauri::AppHandle) -> omnitoon::util::AssetProvider {
+fn embedded_assets(app: &tauri::AppHandle) -> toonamora::util::AssetProvider {
     let resolver = app.asset_resolver();
     // `Assets::iter` hands back the raw brotli-compressed payload stored in
     // the binary. Reading through `get` decompresses it, which is what the
@@ -84,7 +84,7 @@ const CATALOG: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../.
 
 #[cfg(not(target_os = "android"))]
 fn seed_only_requested() -> bool {
-    std::env::var_os("OMNITOON_SEED_ONLY").is_some()
+    std::env::var_os("TOONAMORA_SEED_ONLY").is_some()
         || std::env::args().any(|arg| arg == "--seed-only")
 }
 
@@ -113,12 +113,12 @@ fn start_core(app: &tauri::App) -> Result<u16, String> {
         app_only: true,
         ..Default::default()
     };
-    omnitoon::init(config)?;
+    toonamora::init(config)?;
 
     // The recreated Android activity has no Tauri window, so its fallback
     // WebView reads the per-launch bootstrap token from app-private storage.
     #[cfg(target_os = "android")]
-    if let Some(token) = omnitoon::app_token() {
+    if let Some(token) = toonamora::app_token() {
         let _ = std::fs::write(&token_file, token);
     }
 
@@ -126,7 +126,7 @@ fn start_core(app: &tauri::App) -> Result<u16, String> {
     let (shutdown_tx, shutdown_rx) = oneshot::channel::<()>();
 
     let thread = std::thread::Builder::new()
-        .name("omnitoon-core".to_string())
+        .name("toonamora-core".to_string())
         .spawn(move || {
             let runtime = match tokio::runtime::Builder::new_multi_thread()
                 .enable_all()
@@ -140,7 +140,7 @@ fn start_core(app: &tauri::App) -> Result<u16, String> {
             };
 
             runtime.block_on(async move {
-                omnitoon::start_background_tasks();
+                toonamora::start_background_tasks();
 
                 // A stable origin keeps WebView localStorage (bookmarks,
                 // history, theme) alive between launches. Fall back to a
@@ -167,18 +167,18 @@ fn start_core(app: &tauri::App) -> Result<u16, String> {
                 // at http://127.0.0.1:8080 while the WebView keeps the stable
                 // 47821 origin. Both listeners share the same router. On
                 // desktop the extra listener lets a local cloudflared serve the
-                // same catalog for `omnitoon.my.id`.
+                // same catalog for `toonamora.my.id`.
                 let node_listener = match tokio::net::TcpListener::bind(("127.0.0.1", 8080)).await {
                     Ok(listener) => Some(listener),
                     Err(err) => {
-                        eprintln!("[OMNITOON] Port 8080 untuk tunnel tidak tersedia: {err}");
+                        eprintln!("[TOONAMORA] Port 8080 untuk tunnel tidak tersedia: {err}");
                         None
                     }
                 };
 
                 let server = axum::serve(
                     listener,
-                    omnitoon::router()
+                    toonamora::router()
                         .into_make_service_with_connect_info::<std::net::SocketAddr>(),
                 )
                 .with_graceful_shutdown(async move {
@@ -189,25 +189,25 @@ fn start_core(app: &tauri::App) -> Result<u16, String> {
                     Some(node_listener) => {
                         let node_server = axum::serve(
                             node_listener,
-                            omnitoon::router()
+                            toonamora::router()
                                 .into_make_service_with_connect_info::<std::net::SocketAddr>(),
                         );
                         tokio::select! {
                             result = server => {
                                 if let Err(err) = result {
-                                    eprintln!("[OMNITOON] Server error: {err}");
+                                    eprintln!("[TOONAMORA] Server error: {err}");
                                 }
                             }
                             result = node_server => {
                                 if let Err(err) = result {
-                                    eprintln!("[OMNITOON] Node server error: {err}");
+                                    eprintln!("[TOONAMORA] Node server error: {err}");
                                 }
                             }
                         }
                     }
                     None => {
                         if let Err(err) = server.await {
-                            eprintln!("[OMNITOON] Server error: {err}");
+                            eprintln!("[TOONAMORA] Server error: {err}");
                         }
                     }
                 }
@@ -238,8 +238,8 @@ fn start_core(app: &tauri::App) -> Result<u16, String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    if let Err(err) = omnitoon::root_guard::relaunch_without_root() {
-        eprintln!("[OMNITOON] {err}");
+    if let Err(err) = toonamora::root_guard::relaunch_without_root() {
+        eprintln!("[TOONAMORA] {err}");
         std::process::exit(1);
     }
 
@@ -247,15 +247,15 @@ pub fn run() {
     // before launching the GUI for the first time.
     #[cfg(not(target_os = "android"))]
     if seed_only_requested() {
-        let base = std::env::var_os("OMNITOON_BASE_DIR")
+        let base = std::env::var_os("TOONAMORA_BASE_DIR")
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from("."));
-        if let Err(err) = omnitoon::init(CoreConfig {
+        if let Err(err) = toonamora::init(CoreConfig {
             base_dir: Some(base),
             catalog: Some(CATALOG),
             ..Default::default()
         }) {
-            eprintln!("[OMNITOON] {err}");
+            eprintln!("[TOONAMORA] {err}");
             std::process::exit(1);
         }
         return;
@@ -285,7 +285,7 @@ pub fn run() {
             #[cfg(all(desktop, not(target_os = "macos")))]
             window.set_decorations(false)?;
             let origin = format!("http://127.0.0.1:{port}");
-            let url = match omnitoon::app_token() {
+            let url = match toonamora::app_token() {
                 Some(token) => format!("{origin}/?token={token}"),
                 None => format!("{origin}/"),
             };

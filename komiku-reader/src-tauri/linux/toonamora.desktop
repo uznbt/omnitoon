@@ -5,7 +5,7 @@ Comment={{comment}}
 {{/if}}
 Exec={{exec}}
 StartupWMClass={{exec}}
-Icon=omnitoon-mark
+Icon=toonamora-mark
 Name={{name}}
 Terminal=false
 Type=Application

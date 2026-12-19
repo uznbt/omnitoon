@@ -18,7 +18,7 @@ window.fetch = async function (resource, options = {}) {
   if (urlString.startsWith('/api/') || urlString.includes('/api/')) {
     const age = localStorage.getItem('komiku_user_age') || '99';
     const blocked = localStorage.getItem('hidden_genres') || '["harem","ecchi","adult","smut","doujinshi","gore","yaoi","yuri","hentai","mature"]';
-    const retention = localStorage.getItem('omnitoon_download_retention_days') || '0';
+    const retention = localStorage.getItem('toonamora_download_retention_days') || '0';
     
     options.headers = {
       ...options.headers,
@@ -66,18 +66,18 @@ async function migrateSensitiveGenres() {
     } catch (e) {}
     localStorage.setItem('hidden_genres', JSON.stringify([...new Set([...blocked, ...sensitive])]));
     localStorage.setItem('genre_filter_migration', GENRE_FILTER_MIGRATION);
-    window.dispatchEvent(new Event('omnitoon:genres-changed'));
-    window.dispatchEvent(new Event('omnitoon:settings'));
+    window.dispatchEvent(new Event('toonamora:genres-changed'));
+    window.dispatchEvent(new Event('toonamora:settings'));
   } catch (e) {}
 }
 migrateSensitiveGenres();
 
 // Android keeps the WebView clear of the system bars and paints the strip with
 // this colour. Follow the in-app theme so dark/paper stay consistent.
-const nativeShell = Boolean(window.OmnitoonNative);
+const nativeShell = Boolean(window.ToonAmoraNative);
 if (nativeShell) document.documentElement.classList.add('native-shell');
 const syncNativeChrome = () => {
-  const bridge = window.OmnitoonNative;
+  const bridge = window.ToonAmoraNative;
   if (!bridge || typeof bridge.setChromeColor !== 'function') return;
   const color = document.documentElement.classList.contains('light') ? '#ffffff' : '#0d0d0f';
   try {
@@ -94,22 +94,22 @@ new MutationObserver(syncNativeChrome).observe(document.documentElement, {
 // The route handler lives in App; keep the link queued until React is ready so
 // a cold start never loses it.
 let pendingDeepLinkRoute = null;
-window.__omnitoonDeepLink = (raw) => {
+window.__toonamoraDeepLink = (raw) => {
   const route = parseDeepLinkRoute(raw);
   if (!route) return false;
-  if (window.__omnitoonNavigate) {
-    window.__omnitoonNavigate(route);
+  if (window.__toonamoraNavigate) {
+    window.__toonamoraNavigate(route);
   } else {
     pendingDeepLinkRoute = route;
   }
   return true;
 };
-window.__omnitoonTakeDeepLink = () => {
+window.__toonamoraTakeDeepLink = () => {
   const route = pendingDeepLinkRoute;
   pendingDeepLinkRoute = null;
   return route;
 };
-const nativeBridge = window.OmnitoonNative;
+const nativeBridge = window.ToonAmoraNative;
 if (nativeBridge && typeof nativeBridge.ready === 'function') {
   try {
     nativeBridge.ready();

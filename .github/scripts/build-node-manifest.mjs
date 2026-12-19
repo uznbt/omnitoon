@@ -64,8 +64,8 @@ for (const [key, file] of Object.entries(platformFiles)) {
 const android = {};
 const abis = ['arm64-v8a', 'armeabi-v7a', 'x86_64'];
 for (const abi of abis) {
-  const apk = `Omnitoon-node-${abi}.apk`;
-  const metaFile = join(dir, `Omnitoon-node-${abi}.json`);
+  const apk = `ToonAmora-node-${abi}.apk`;
+  const metaFile = join(dir, `ToonAmora-node-${abi}.json`);
   if (!existsSync(metaFile)) {
     throw new Error(`metadata APK node hilang: ${basename(metaFile)}`);
   }

@@ -91,7 +91,7 @@ function resolveInstallUrl(asset) {
 
 function deviceAbi() {
   try {
-    return window.OmnitoonNative?.deviceAbi?.() || '';
+    return window.ToonAmoraNative?.deviceAbi?.() || '';
   } catch {
     return '';
   }
@@ -107,7 +107,7 @@ const genreEntry = (slug) => ({
 
 const DEFAULT_SENSITIVE_GENRES = ['harem', 'ecchi', 'adult', 'smut', 'doujinshi', 'gore', 'yaoi', 'yuri', 'hentai', 'mature'].map(genreEntry);
 const DEFAULT_OTHER_GENRES = ['action', 'adventure', 'comedy', 'drama', 'fantasy', 'historical', 'horror', 'isekai', 'josei', 'martial-arts', 'mecha', 'mystery', 'psychological', 'romance', 'school-life', 'sci-fi', 'seinen', 'shoujo', 'shounen', 'slice-of-life', 'sports', 'supernatural', 'thriller', 'tragedy'].map(genreEntry);
-const GENRE_CACHE_KEY = 'omnitoon_genre_catalog_v1';
+const GENRE_CACHE_KEY = 'toonamora_genre_catalog_v1';
 const SENSITIVE_GENRE_SLUGS = ['harem', 'ecchi', 'adult', 'smut', 'doujinshi', 'gore', 'yaoi', 'yuri', 'hentai', 'mature'];
 
 function splitGenres(genres) {
@@ -207,13 +207,13 @@ export default function SettingsMobile() {
   const prepareAbort = useRef(null);
   const [appVersion, setAppVersion] = useState(() => {
     try {
-      return window.OmnitoonNative?.appVersion?.() || '';
+      return window.ToonAmoraNative?.appVersion?.() || '';
     } catch {
       return '';
     }
   });
 
-  const nativeUpdate = Boolean(window.OmnitoonNative);
+  const nativeUpdate = Boolean(window.ToonAmoraNative);
   const updateSupported = nativeUpdate || isLocalServer();
   const updateBusy = UPDATE_BUSY_STATES.has(updateStatus.state);
   // Prefer the local server's resumable copy so a reset connection cannot
@@ -312,14 +312,14 @@ export default function SettingsMobile() {
     const savedAge = parseInt(localStorage.getItem('komiku_user_age') || '18');
     setAge(savedAge);
     setInitialAge(savedAge);
-    const savedRetention = localStorage.getItem('omnitoon_download_retention_days') || '0';
+    const savedRetention = localStorage.getItem('toonamora_download_retention_days') || '0';
     setRetentionDays(savedRetention);
     setInitialRetentionDays(savedRetention);
-    const savedAutoDownload = localStorage.getItem('omnitoon_auto_download_next') || '0';
+    const savedAutoDownload = localStorage.getItem('toonamora_auto_download_next') || '0';
     setAutoDownloadNext(savedAutoDownload);
     setInitialAutoDownloadNext(savedAutoDownload);
     setCanOpenLinks(
-      Boolean(window.OmnitoonNative && typeof window.OmnitoonNative.openLinkSettings === 'function')
+      Boolean(window.ToonAmoraNative && typeof window.ToonAmoraNative.openLinkSettings === 'function')
     );
     return () => {
       cancelled = true;
@@ -467,9 +467,9 @@ export default function SettingsMobile() {
         message: data.message || '',
       });
     };
-    window.__omnitoonUpdate = handler;
+    window.__toonamoraUpdate = handler;
     return () => {
-      if (window.__omnitoonUpdate === handler) delete window.__omnitoonUpdate;
+      if (window.__toonamoraUpdate === handler) delete window.__toonamoraUpdate;
       prepareAbort.current?.abort();
     };
   }, []);
@@ -536,7 +536,7 @@ export default function SettingsMobile() {
 
   const openLinkSettings = () => {
     try {
-      window.OmnitoonNative?.openLinkSettings?.();
+      window.ToonAmoraNative?.openLinkSettings?.();
     } catch (error) {
       console.error('Gagal membuka pengaturan tautan', error);
     }
@@ -768,7 +768,7 @@ export default function SettingsMobile() {
   };
 
   const installUpdate = async () => {
-    const bridge = window.OmnitoonNative;
+    const bridge = window.ToonAmoraNative;
     const url = installUrl;
     if (!bridge || typeof bridge.installUpdate !== 'function' || !url || !hasInstallableAsset) return;
     setUpdateStatus({ state: 'preparing', progress: 0, message: '' });
@@ -825,8 +825,8 @@ export default function SettingsMobile() {
     }
 
     localStorage.setItem('komiku_smart_recommendation', smartRec.toString());
-    localStorage.setItem('omnitoon_download_retention_days', retentionDays);
-    localStorage.setItem('omnitoon_auto_download_next', autoDownloadNext);
+    localStorage.setItem('toonamora_download_retention_days', retentionDays);
+    localStorage.setItem('toonamora_auto_download_next', autoDownloadNext);
     writeNotifyPrefs(notifyPrefs);
 
     const html = document.documentElement;
@@ -843,7 +843,7 @@ export default function SettingsMobile() {
 
     // Simpan perubahan ke antrean sync secara sinkron sebelum reload, supaya
     // edit saat offline tetap terkirim ketika aplikasi dibuka lagi.
-    window.dispatchEvent(new Event('omnitoon:settings'));
+    window.dispatchEvent(new Event('toonamora:settings'));
     sessionStorage.clear(); // Clear cached manga items
     window.location.reload();
   };
@@ -1170,8 +1170,8 @@ export default function SettingsMobile() {
             <div>
               <p className="settings-links-title">Link ToonAmora bisa terbuka langsung di aplikasi.</p>
               <p className="settings-links-copy">
-                Kalau link omnitoon.my.id masih membuka browser, buka pengaturan
-                di bawah, pilih ToonAmora, lalu aktifkan tautan omnitoon.my.id.
+                Kalau link toonamora.my.id masih membuka browser, buka pengaturan
+                di bawah, pilih ToonAmora, lalu aktifkan tautan toonamora.my.id.
                 Untuk link dari Komiku, Wurmz, dan CGBUM, centang juga ketiga
                 situs itu.
               </p>
@@ -1231,7 +1231,7 @@ export default function SettingsMobile() {
             <p className="settings-links-hint mt-2 text-amber-400" role="status">{nodeNote}</p>
           )}
           <p className="settings-links-hint mt-2">
-            Nyalakan hanya saat HP ini mau dipakai sebagai mirror omnitoon.my.id.
+            Nyalakan hanya saat HP ini mau dipakai sebagai mirror toonamora.my.id.
             Kalau layanan berhenti atau HP baru dinyalakan, buka lagi aplikasi
             ini agar mirror menyala otomatis. Mirror memakai kuota internet.
           </p>

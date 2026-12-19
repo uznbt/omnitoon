@@ -19,7 +19,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: omnitoon-node-data
+  group: toonamora-node-data
   cancel-in-progress: false
 
 env:
@@ -40,9 +40,9 @@ jobs:
     name: Aplikasi dukungan node (${{ matrix.name }})
     runs-on: ubuntu-latest
     env:
-      OMNITOON_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
-      OMNITOON_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
-      OMNITOON_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
+      TOONAMORA_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
+      TOONAMORA_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
+      TOONAMORA_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
     strategy:
       fail-fast: false
       matrix:
@@ -124,13 +124,13 @@ jobs:
             echo "::error::Secret ANDROID_RELEASE_KEYSTORE_B64 belum diisi. Aplikasi dukungan node tidak bisa ditandatangani dengan release key."
             exit 1
           fi
-          KEYSTORE="$RUNNER_TEMP/omnitoon-release.p12"
+          KEYSTORE="$RUNNER_TEMP/toonamora-release.p12"
           printf '%s' "$KEYSTORE_B64" | base64 -d > "$KEYSTORE"
           chmod 600 "$KEYSTORE"
           keytool -list -keystore "$KEYSTORE" -storetype PKCS12 \
-            -storepass "$OMNITOON_ANDROID_KEYSTORE_PASSWORD" \
-            -alias "$OMNITOON_ANDROID_KEY_ALIAS" >/dev/null
-          echo "OMNITOON_ANDROID_KEYSTORE=$KEYSTORE" >> "$GITHUB_ENV"
+            -storepass "$TOONAMORA_ANDROID_KEYSTORE_PASSWORD" \
+            -alias "$TOONAMORA_ANDROID_KEY_ALIAS" >/dev/null
+          echo "TOONAMORA_ANDROID_KEYSTORE=$KEYSTORE" >> "$GITHUB_ENV"
 
       - name: Build aplikasi dukungan
         working-directory: komiku-reader/node-helper
@@ -140,7 +140,7 @@ jobs:
           set -euo pipefail
           chmod +x ../src-tauri/gen/android/gradlew
           ../src-tauri/gen/android/gradlew --no-daemon --stacktrace \
-            assembleRelease "-PomnitoonAbi=$ABI"
+            assembleRelease "-PtoonamoraAbi=$ABI"
 
       - name: Kumpulkan dan verifikasi APK
         env:
@@ -151,14 +151,14 @@ jobs:
           SRC="$(find "$BASE" -type f -name '*.apk' ! -name '*unsigned*' | sort | head -n 1)"
           test -n "$SRC" || { echo "::error::APK dukungan node $ABI tidak ditemukan."; exit 1; }
           mkdir -p release
-          APK="release/Omnitoon-node-$ABI.apk"
+          APK="release/ToonAmora-node-$ABI.apk"
           cp "$SRC" "$APK"
 
           SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
           TOOLS="$SDK/build-tools/$ANDROID_BUILD_TOOLS"
           BADGING="$("$TOOLS/aapt2" dump badging "$APK")"
           echo "$BADGING" | head -n 3
-          echo "$BADGING" | grep -q "package: name='com.omnitoon.reader.node'" \
+          echo "$BADGING" | grep -q "package: name='com.toonamora.reader.node'" \
             || { echo "::error::Package name helper salah di $APK."; exit 1; }
           if echo "$BADGING" | grep -q "launchable-activity"; then
             echo "::error::$APK punya ikon peluncur; helper harus tidak terlihat di daftar aplikasi."
@@ -175,11 +175,12 @@ jobs:
             echo "::error::APK dukungan $APK membawa vault; seharusnya diunduh saat kunci dimasukkan."
             exit 1
           fi
-          "$TOOLS/apksigner" verify --print-certs "$APK" | grep -q "CN=Omnitoon" \
-            || { echo "::error::$APK tidak ditandatangani release key Omnitoon."; exit 1; }
+          CERT_SHA256="8f78bf158ae20165e847ba9b184c869a6b3ce5cd94cf97c0ef47b597672edf99"
+          "$TOOLS/apksigner" verify --print-certs "$APK" | grep -qi "SHA-256 digest: $CERT_SHA256" \
+            || { echo "::error::$APK tidak ditandatangani release key ToonAmora."; exit 1; }
 
           printf '{"abi":"%s","versionCode":%s,"versionName":"%s"}\n' \
-            "$ABI" "$VERSION_CODE" "$VERSION_NAME" > "release/Omnitoon-node-$ABI.json"
+            "$ABI" "$VERSION_CODE" "$VERSION_NAME" > "release/ToonAmora-node-$ABI.json"
           ls -lh "$APK"
 
       - name: Simpan APK dukungan
@@ -187,8 +188,8 @@ jobs:
         with:
           name: node-apk-${{ matrix.name }}
           path: |
-            release/Omnitoon-node-${{ matrix.abi }}.apk
-            release/Omnitoon-node-${{ matrix.abi }}.json
+            release/ToonAmora-node-${{ matrix.abi }}.apk
+            release/ToonAmora-node-${{ matrix.abi }}.json
           if-no-files-found: error
 
   node-data:
@@ -257,21 +258,21 @@ jobs:
 
       - name: Siapkan vault token
         env:
-          OMNITOON_TUNNEL_TOKEN: ${{ secrets.OMNITOON_TUNNEL_TOKEN }}
-          OMNITOON_TUNNEL_PASSPHRASE: ${{ secrets.OMNITOON_TUNNEL_PASSPHRASE }}
+          TOONAMORA_TUNNEL_TOKEN: ${{ secrets.OMNITOON_TUNNEL_TOKEN }}
+          TOONAMORA_TUNNEL_PASSPHRASE: ${{ secrets.OMNITOON_TUNNEL_PASSPHRASE }}
         run: |
           set -euo pipefail
-          if [ -z "${OMNITOON_TUNNEL_TOKEN:-}" ] || [ -z "${OMNITOON_TUNNEL_PASSPHRASE:-}" ]; then
-            echo "::error::Secret OMNITOON_TUNNEL_TOKEN dan OMNITOON_TUNNEL_PASSPHRASE wajib diisi untuk node-data."
+          if [ -z "${TOONAMORA_TUNNEL_TOKEN:-}" ] || [ -z "${TOONAMORA_TUNNEL_PASSPHRASE:-}" ]; then
+            echo "::error::Secret TOONAMORA_TUNNEL_TOKEN dan TOONAMORA_TUNNEL_PASSPHRASE wajib diisi untuk node-data."
             exit 1
           fi
-          echo "::add-mask::$OMNITOON_TUNNEL_TOKEN"
-          echo "::add-mask::$OMNITOON_TUNNEL_PASSPHRASE"
+          echo "::add-mask::$TOONAMORA_TUNNEL_TOKEN"
+          echo "::add-mask::$TOONAMORA_TUNNEL_PASSPHRASE"
           node .github/scripts/embed-tunnel-token.mjs --json .node-data/vault.json
           test -s .node-data/vault.json
           grep -q '"kdf": "pbkdf2-sha256"' .node-data/vault.json
           grep -q '"iterations": 600000' .node-data/vault.json
-          if grep -q -F -- "$OMNITOON_TUNNEL_PASSPHRASE" .node-data/vault.json; then
+          if grep -q -F -- "$TOONAMORA_TUNNEL_PASSPHRASE" .node-data/vault.json; then
             echo "::error::Kunci tunnel bocor ke vault."
             exit 1
           fi
@@ -299,9 +300,9 @@ jobs:
             .node-data/cloudflared-windows-amd64.exe
             .node-data/cloudflared-darwin-amd64
             .node-data/cloudflared-darwin-arm64
-            .node-data/Omnitoon-node-arm64-v8a.apk
-            .node-data/Omnitoon-node-armeabi-v7a.apk
-            .node-data/Omnitoon-node-x86_64.apk
+            .node-data/ToonAmora-node-arm64-v8a.apk
+            .node-data/ToonAmora-node-armeabi-v7a.apk
+            .node-data/ToonAmora-node-x86_64.apk
           )
           for asset in "${ASSETS[@]}"; do test -s "$asset" || { echo "::error::$asset kosong"; exit 1; }; done
           cat > .node-data/NOTES.md <<'EOF'

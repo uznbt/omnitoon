@@ -26,7 +26,7 @@ const PLATFORMS = [
         detail: 'Zip, tanpa instalasi',
       },
       {
-        test: /^omnitoon-desktop\.exe$/i,
+        test: /^toonamora-desktop\.exe$/i,
         label: 'Exe langsung',
         detail: 'Binary tanpa installer',
       },
@@ -180,7 +180,7 @@ function checksumUrls(assets) {
 async function fetchRelease() {
   const headers = {
     Accept: 'application/vnd.github+json',
-    'User-Agent': 'omnitoon-download-page',
+    'User-Agent': 'toonamora-download-page',
     'X-GitHub-Api-Version': '2022-11-28',
   };
 

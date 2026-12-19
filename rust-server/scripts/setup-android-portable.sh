@@ -7,18 +7,18 @@
 #   - platform-tools, platform, build-tools, NDK, CMake
 #   - Rust Android targets
 #
-# Everything lives under $OMNITOON_ANDROID_HOME (default: ~/Android/Omnitoon).
+# Everything lives under $TOONAMORA_ANDROID_HOME (default: ~/Android/ToonAmora).
 # Source the generated env.sh before running Tauri Android commands.
 set -euo pipefail
 
-ROOT="${OMNITOON_ANDROID_HOME:-$HOME/Android/Omnitoon}"
+ROOT="${TOONAMORA_ANDROID_HOME:-$HOME/Android/ToonAmora}"
 JDK_DIR="$ROOT/jdk-17"
 SDK_DIR="$ROOT/sdk"
 TMP="$ROOT/tmp"
-API="${OMNITOON_ANDROID_API:-35}"
-BUILD_TOOLS="${OMNITOON_BUILD_TOOLS:-35.0.0}"
-NDK_VERSION="${OMNITOON_NDK_VERSION:-27.2.12479018}"
-CMAKE_VERSION="${OMNITOON_CMAKE_VERSION:-3.22.1}"
+API="${TOONAMORA_ANDROID_API:-35}"
+BUILD_TOOLS="${TOONAMORA_BUILD_TOOLS:-35.0.0}"
+NDK_VERSION="${TOONAMORA_NDK_VERSION:-27.2.12479018}"
+CMAKE_VERSION="${TOONAMORA_CMAKE_VERSION:-3.22.1}"
 
 mkdir -p "$ROOT" "$TMP" "$SDK_DIR"
 

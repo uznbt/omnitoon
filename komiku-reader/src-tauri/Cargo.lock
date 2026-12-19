@@ -2938,59 +2938,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "omnitoon"
-version = "1.0.58"
-dependencies = [
- "ab_glyph",
- "axum",
- "base64 0.22.1",
- "crc32fast",
- "fs2",
- "futures",
- "hex",
- "image",
- "libc",
- "mime_guess",
- "once_cell",
- "rand 0.9.5",
- "regex",
- "reqwest 0.12.28",
- "rusqlite",
- "scraper",
- "serde",
- "serde_json",
- "sha2",
- "tokio",
- "tokio-util",
- "tower",
- "tower-http",
- "url",
- "urlencoding",
- "zstd",
-]
-
-[[package]]
-name = "omnitoon-desktop"
-version = "1.0.59"
-dependencies = [
- "aes-gcm",
- "axum",
- "base64 0.22.1",
- "hex",
- "omnitoon",
- "pbkdf2",
- "reqwest 0.12.28",
- "serde",
- "serde_json",
- "sha2",
- "tauri",
- "tauri-build",
- "tauri-plugin-notification",
- "tokio",
- "url",
-]
-
-[[package]]
 name = "once_cell"
 version = "1.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5080,6 +5027,59 @@ name = "toml_writer"
 version = "1.2.0+spec-1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
+
+[[package]]
+name = "toonamora"
+version = "1.0.45"
+dependencies = [
+ "ab_glyph",
+ "axum",
+ "base64 0.22.1",
+ "crc32fast",
+ "fs2",
+ "futures",
+ "hex",
+ "image",
+ "libc",
+ "mime_guess",
+ "once_cell",
+ "rand 0.9.5",
+ "regex",
+ "reqwest 0.12.28",
+ "rusqlite",
+ "scraper",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tokio",
+ "tokio-util",
+ "tower",
+ "tower-http",
+ "url",
+ "urlencoding",
+ "zstd",
+]
+
+[[package]]
+name = "toonamora-desktop"
+version = "1.0.60"
+dependencies = [
+ "aes-gcm",
+ "axum",
+ "base64 0.22.1",
+ "hex",
+ "pbkdf2",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-notification",
+ "tokio",
+ "toonamora",
+ "url",
+]
 
 [[package]]
 name = "tower"

@@ -1,4 +1,4 @@
-package com.omnitoon.reader.node
+package com.toonamora.reader.node
 
 import android.app.Service
 import android.content.Intent
@@ -103,7 +103,7 @@ class NodeTunnelService : Service() {
     token = supplied
     if (running.compareAndSet(false, true)) {
       watchNetwork()
-      supervisor = Thread({ supervise() }, "omnitoon-node-tunnel").also { it.start() }
+      supervisor = Thread({ supervise() }, "toonamora-node-tunnel").also { it.start() }
       replyStatus()
     } else {
       // A rotated token needs a fresh connector. Without a token change the
@@ -522,7 +522,7 @@ class NodeTunnelService : Service() {
   }
 
   companion object {
-    private const val TAG = "OmnitoonNodeTunnel"
+    private const val TAG = "ToonAmoraNodeTunnel"
     private const val CORE_WAIT_MS = 5 * 60_000L
     private const val EDGE_PORT = 7844
     private const val MAX_EDGE_ADDRS = 8

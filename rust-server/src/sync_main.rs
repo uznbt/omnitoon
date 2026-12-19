@@ -4,11 +4,11 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use futures::stream::{self, StreamExt};
-use omnitoon::catalog_sync::{self, SyncRow};
-use omnitoon::db;
-use omnitoon::external::{self, CGBUM_BASE, WURMZ_BASE, WURMZ_UA};
-use omnitoon::state;
-use omnitoon::util;
+use toonamora::catalog_sync::{self, SyncRow};
+use toonamora::db;
+use toonamora::external::{self, CGBUM_BASE, WURMZ_BASE, WURMZ_UA};
+use toonamora::state;
+use toonamora::util;
 use once_cell::sync::Lazy;
 use regex::Regex;
 use rusqlite::Connection;
@@ -98,7 +98,7 @@ fn usage() {
         "ToonAmora sync katalog Komiku/Wurmz/CGBUM
 
 Pemakaian:
-  omnitoon-sync --source komiku [--source wurmz] [--source cgbum] [opsi]
+  toonamora-sync --source komiku [--source wurmz] [--source cgbum] [opsi]
 
 Opsi:
   --source <komiku|wurmz|cgbum>  sumber yang disinkronkan (boleh diulang)
@@ -908,7 +908,7 @@ async fn run() -> Result<i32, String> {
     let db_path = options.db.clone();
     if db::uses_compressed(&db_path) {
         return Err(format!(
-            "{} adalah container; tunjuk play.db mentah atau ekstrak dulu dengan omnitoon-dbpack",
+            "{} adalah container; tunjuk play.db mentah atau ekstrak dulu dengan toonamora-dbpack",
             db_path.display()
         ));
     }
@@ -971,7 +971,7 @@ async fn main() -> ExitCode {
     match run().await {
         Ok(code) => ExitCode::from(code as u8),
         Err(err) => {
-            eprintln!("[omnitoon-sync] {err}");
+            eprintln!("[toonamora-sync] {err}");
             ExitCode::FAILURE
         }
     }

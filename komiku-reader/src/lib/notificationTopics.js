@@ -1,11 +1,11 @@
 import { isNativeShell } from './mobileApp';
 import { readNotifyPrefs } from './notifyPrefs';
 
-const SUBS_KEY = 'omnitoon_topic_subs_v1';
+const SUBS_KEY = 'toonamora_topic_subs_v1';
 const MAX_SERIES_TOPICS = 400;
 
-export const RELEASE_TOPIC = 'omnitoon-release';
-export const NEW_SERIES_TOPIC = 'omnitoon-new-series';
+export const RELEASE_TOPIC = 'toonamora-release';
+export const NEW_SERIES_TOPIC = 'toonamora-new-series';
 
 function readBookmarks() {
   try {
@@ -57,7 +57,7 @@ function desiredTopics(prefs, slugs) {
  */
 export function syncNotificationTopics() {
   if (!isNativeShell()) return;
-  const bridge = window.OmnitoonNative;
+  const bridge = window.ToonAmoraNative;
   if (!bridge) return;
   const prefs = readNotifyPrefs();
   const slugs = bookmarkSlugs();

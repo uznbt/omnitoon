@@ -2,8 +2,8 @@ import { useSyncExternalStore } from 'react';
 import { supportsOfflineDownloads } from './mobileApp';
 
 const OFFLINE_ENABLED = supportsOfflineDownloads();
-const STORAGE_KEY = 'omnitoon_download_queue';
-const PAUSE_KEY = 'omnitoon_download_queue_paused';
+const STORAGE_KEY = 'toonamora_download_queue';
+const PAUSE_KEY = 'toonamora_download_queue_paused';
 const MAX_ITEMS = 60;
 
 const listeners = new Set();

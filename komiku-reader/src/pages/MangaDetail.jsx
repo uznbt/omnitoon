@@ -324,13 +324,13 @@ export default function MangaDetail() {
     };
     const refreshRead = () => setReadChapters(readChapterSet(slug));
 
-    window.addEventListener('omnitoon:bookmarks', refreshBookmark);
-    window.addEventListener('omnitoon:history', refreshHistory);
-    window.addEventListener('omnitoon:read-chapters', refreshRead);
+    window.addEventListener('toonamora:bookmarks', refreshBookmark);
+    window.addEventListener('toonamora:history', refreshHistory);
+    window.addEventListener('toonamora:read-chapters', refreshRead);
     return () => {
-      window.removeEventListener('omnitoon:bookmarks', refreshBookmark);
-      window.removeEventListener('omnitoon:history', refreshHistory);
-      window.removeEventListener('omnitoon:read-chapters', refreshRead);
+      window.removeEventListener('toonamora:bookmarks', refreshBookmark);
+      window.removeEventListener('toonamora:history', refreshHistory);
+      window.removeEventListener('toonamora:read-chapters', refreshRead);
     };
   }, [slug]);
 
@@ -355,7 +355,7 @@ export default function MangaDetail() {
       setIsBookmarked(true);
     }
     localStorage.setItem('komiku_bookmarks', JSON.stringify(savedBookmarks));
-    window.dispatchEvent(new Event('omnitoon:bookmarks'));
+    window.dispatchEvent(new Event('toonamora:bookmarks'));
   };
 
   const handleShare = async () => {

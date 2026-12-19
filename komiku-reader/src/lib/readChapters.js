@@ -33,7 +33,7 @@ export function markChapterRead(slug, url) {
   store[slug] = [...keys, key].slice(-MAX_CHAPTERS_PER_MANGA);
   try {
     localStorage.setItem(READ_KEY, JSON.stringify(store));
-    window.dispatchEvent(new Event('omnitoon:read-chapters'));
+    window.dispatchEvent(new Event('toonamora:read-chapters'));
   } catch {
     // localStorage penuh atau diblokir: penanda tidak tersimpan.
   }

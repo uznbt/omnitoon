@@ -18,7 +18,7 @@
 
 # WorkManager stores the worker class name and recreates it by reflection after
 # an app update, so the class and its constructor must survive R8.
--keep class com.omnitoon.reader.ReminderWorker {
+-keep class com.toonamora.reader.ReminderWorker {
     public <init>(android.content.Context, androidx.work.WorkerParameters);
 }
 

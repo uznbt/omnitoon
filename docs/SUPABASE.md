@@ -35,7 +35,7 @@ ToonAmora tidak memakai email sungguhan. Supabase Auth tetap menjadi pengelola
 akun, jadi username dipetakan ke alamat internal:
 
 ```text
-<username>@users.omnitoon.my.id
+<username>@users.toonamora.my.id
 ```
 
 Alamat itu tidak pernah ditampilkan ke pengguna dan tidak untuk dikirimi pesan.
@@ -65,7 +65,7 @@ Editor:
 ```sql
 update auth.users
 set email_confirmed_at = now()
-where email = 'username@users.omnitoon.my.id';
+where email = 'username@users.toonamora.my.id';
 ```
 
 ### Batasan tanpa email
@@ -119,7 +119,7 @@ menampilkan catatan "Login belum aktif di build ini".
   yang sama), chapter terbaca digabung, pengaturan memakai nilai yang lebih
   baru saat sync rutin.
 - Satu perangkat bisa berpindah akun. Data akun lama dibackup di perangkat
-  dengan kunci `omnitoon_local_backup_v1:<user-id>` dan dipulihkan saat akun
+  dengan kunci `toonamora_local_backup_v1:<user-id>` dan dipulihkan saat akun
   itu dipakai lagi. Data akun berbeda tidak digabung.
 
 ## 5. Uji cepat
@@ -143,9 +143,9 @@ menampilkan catatan "Login belum aktif di build ini".
 - Jangan pernah menaruh secret key di `.env` yang di-commit, APK, atau workflow.
 - Password di-hash oleh Supabase Auth memakai bcrypt. Bcrypt membuat salt acak
   untuk setiap password; aplikasi tidak pernah menerima atau menyimpan hash.
-- Sesi disimpan di `localStorage` dengan kunci `omnitoon_auth_v1`. Logout hanya
+- Sesi disimpan di `localStorage` dengan kunci `toonamora_auth_v1`. Logout hanya
   menghapus sesi perangkat ini; data lokal tetap ada.
-- Alamat internal `@users.omnitoon.my.id` hanya identitas Supabase Auth. Jangan
+- Alamat internal `@users.toonamora.my.id` hanya identitas Supabase Auth. Jangan
   mengirim email ke alamat itu dan jangan menampilkannya sebagai kontak.
 
 ## 7. Troubleshooting

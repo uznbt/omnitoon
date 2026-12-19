@@ -5,7 +5,7 @@ import { getAccessToken, loadServiceAccount, sendMessage } from './fcm.mjs';
 // Watches the public home feed and pushes one FCM message per series that got
 // a new chapter. One topic per bookmarked series keeps the reach narrow: a
 // device only receives alerts for the titles it subscribed to.
-const API_BASE = (process.env.OMNITOON_API_BASE || 'https://omnitoon.my.id').replace(/\/+$/, '');
+const API_BASE = (process.env.TOONAMORA_API_BASE || 'https://toonamora.my.id').replace(/\/+$/, '');
 const STATE_PATH = process.env.STATE_PATH || '.state/library.json';
 const MAX_CHAPTER_PUSHES = Number(process.env.MAX_CHAPTER_PUSHES || 12);
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -74,7 +74,7 @@ async function fetchFeed() {
   for (let attempt = 1; attempt <= 3; attempt += 1) {
     try {
       const response = await fetch(`${API_BASE}/api/home`, {
-        headers: { 'user-agent': 'Omnitoon-Notify/1.0', 'cache-control': 'no-cache' },
+        headers: { 'user-agent': 'ToonAmora-Notify/1.0', 'cache-control': 'no-cache' },
         signal: AbortSignal.timeout(30000),
       });
       if (!response.ok) {
@@ -213,7 +213,7 @@ async function main() {
       : truncate(`${titles.join(', ')}${rest > 0 ? `, +${rest} lagi.` : '.'}`, 90);
     try {
       await sendMessage(account, accessToken, {
-        topic: 'omnitoon-new-series',
+        topic: 'toonamora-new-series',
         data: {
           kind: 'new_series',
           title: recent.length === 1 ? truncate(recent[0].title, 45) : `${recent.length} judul baru di ToonAmora`,

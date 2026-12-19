@@ -99,7 +99,7 @@ pub fn to_json(info: &InstallInfo) -> Value {
 #[cfg(target_os = "linux")]
 fn detect() -> Option<InstallInfo> {
     if Path::new("/.flatpak-info").exists() {
-        let id = non_empty_env("FLATPAK_ID").unwrap_or_else(|| "com.omnitoon.reader".to_string());
+        let id = non_empty_env("FLATPAK_ID").unwrap_or_else(|| "com.toonamora.reader".to_string());
         return Some(InstallInfo {
             kind: Kind::Flatpak,
             package: Some(id.clone()),
@@ -113,7 +113,7 @@ fn detect() -> Option<InstallInfo> {
     if env::var_os("SNAP").is_some() {
         let name = non_empty_env("SNAP_INSTANCE_NAME")
             .or_else(|| non_empty_env("SNAP_NAME"))
-            .unwrap_or_else(|| "omnitoon".to_string());
+            .unwrap_or_else(|| "toonamora".to_string());
         return Some(InstallInfo {
             kind: Kind::Snap,
             package: Some(name.clone()),
@@ -359,11 +359,11 @@ mod tests {
     #[test]
     fn reads_dpkg_owner() {
         assert_eq!(
-            dpkg_package("toon-amora: /usr/bin/omnitoon-desktop"),
+            dpkg_package("toon-amora: /usr/bin/toonamora-desktop"),
             Some("toon-amora".to_string())
         );
         assert_eq!(
-            dpkg_package("toon-amora: /usr/bin/omnitoon-desktop\nother: /usr/bin/other"),
+            dpkg_package("toon-amora: /usr/bin/toonamora-desktop\nother: /usr/bin/other"),
             Some("toon-amora".to_string())
         );
         assert_eq!(dpkg_package("dpkg-query: no path found"), None);
